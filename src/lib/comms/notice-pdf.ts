@@ -25,6 +25,7 @@ function formatTr(value: Date | string | null | undefined): string {
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    second: "2-digit",
   })
 }
 
@@ -163,13 +164,13 @@ export function buildOfficialNoticePdfHtml(notice: OfficialNoticePdfInput): stri
       <td>${recipient}</td>
     </tr>
     <tr>
-      <td class="label">Tarih</td>
+      <td class="label">Gönderilme</td>
       <td>${createdAt}</td>
     </tr>
     ${
       seenAt
-        ? `<tr><td class="label">Görüldü</td><td>${seenAt}</td></tr>`
-        : `<tr><td class="label">Görüldü</td><td>Henüz görülmedi</td></tr>`
+        ? `<tr><td class="label">Görüldü ve okundu</td><td>${seenAt}</td></tr>`
+        : `<tr><td class="label">Görüldü ve okundu</td><td>Henüz okunmadı</td></tr>`
     }
   </table>
 

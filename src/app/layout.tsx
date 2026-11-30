@@ -1,5 +1,6 @@
 "use client"
 
+import { NoticeGate } from "@/components/comms/NoticeGate"
 import { Inter } from "next/font/google"
 import "./globals.css"
 import { Sidebar } from "@/components/layout/sidebar"
@@ -32,7 +33,9 @@ function LayoutBody({
 }) {
   return (
     <body className={className}>
-      <ToastProvider>{children}</ToastProvider>
+      <ToastProvider>
+        <NoticeGate>{children}</NoticeGate>
+      </ToastProvider>
     </body>
   )
 }

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { COMMS_UNREAD_EVENT, notifyCommsUnreadChanged } from "./unread-events"
 import { commsApi, ConfirmDialog, CountBadge, Spinner } from "./shared"
 import { OverviewPanel } from "./OverviewPanel"
+import { PeoplePanel } from "./PeoplePanel"
 import { InboxPanel } from "./InboxPanel"
 import { SentPanel } from "./SentPanel"
 import { ComposeNotice, emptyDraft, isDraftDirty, type ComposeDraft } from "./ComposeNotice"
@@ -15,9 +16,9 @@ import { GroupsPanel } from "./GroupsPanel"
 import { GrantsAdmin, TemplatesAdmin } from "./AdminPanels"
 import type { CommsMe, NoticeType } from "./types"
 
-type Tab = "overview" | "inbox" | "sent" | "compose" | "requests" | "groups" | "templates" | "grants"
+type Tab = "overview" | "inbox" | "sent" | "people" | "compose" | "requests" | "groups" | "templates" | "grants"
 
-const VALID_TABS: Tab[] = ["overview", "inbox", "sent", "compose", "requests", "groups", "templates", "grants"]
+const VALID_TABS: Tab[] = ["overview", "inbox", "sent", "people", "compose", "requests", "groups", "templates", "grants"]
 
 export function CommsLayout({ kind }: { kind: "staff" | "parent" }) {
   const router = useRouter()
@@ -89,6 +90,7 @@ export function CommsLayout({ kind }: { kind: "staff" | "parent" }) {
     ]
     if (caps?.showInbox) list.push({ key: "inbox", label: "Gelen", count: badges?.unreadNotices, tone: "amber" })
     if (caps?.sendOfficial) list.push({ key: "sent", label: "Gönderilenler" })
+    if (caps?.viewAllNotices) list.push({ key: "people", label: "Kişiler" })
     list.push({
       key: "requests",
       label: caps?.approveRequests ? "Talepler" : "Taleplerim",
@@ -215,6 +217,8 @@ export function CommsLayout({ kind }: { kind: "staff" | "parent" }) {
             focusBatchId={focusId}
             onCompose={() => openCompose()}
           />
+        ) : tab === "people" && caps?.viewAllNotices ? (
+          <PeoplePanel key={panelKey} focusId={focusId} />
         ) : tab === "requests" ? (
           <RequestsPanel
             key={panelKey}

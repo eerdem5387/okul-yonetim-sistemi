@@ -29,13 +29,19 @@ export async function POST(_request: NextRequest, context: Ctx) {
     return NextResponse.json({ notice: existing, alreadySeen: true })
   }
 
-  const updated = await prisma.officialNotice.update({
-    where: { id },
+  // İlk okuma zamanı esastır: aynı anda iki cihazdan gelen onay saati değiştiremez,
+  // bu arada geri çekilen ileti okunmuş sayılmaz
+  const res = await prisma.officialNotice.updateMany({
+    where: { id, seenAt: null, deletedAt: null },
     data: { seenAt: new Date() },
+  })
+  const updated = await prisma.officialNotice.findUnique({
+    where: { id },
     include: {
       senderStaff: { select: { id: true, firstName: true, lastName: true } },
       recipientStaff: { select: { id: true, firstName: true, lastName: true } },
     },
   })
-  return NextResponse.json({ notice: updated })
+  if (!updated || updated.deletedAt) return NextResponse.json({ error: "Kayıt bulunamadı" }, { status: 404 })
+  return NextResponse.json({ notice: updated, ...(res.count ? {} : { alreadySeen: true }) })
 }

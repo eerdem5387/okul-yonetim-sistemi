@@ -148,6 +148,17 @@ export async function DELETE(
 
   try {
     const params = await context.params
+    // İhtar / talimat / duyuru kayıtları personelle birlikte silinmesin
+    const noticeCount = await prisma.officialNotice.count({
+      where: { OR: [{ recipientStaffId: params.id }, { senderStaffId: params.id }] },
+    })
+    if (noticeCount > 0) {
+      return NextResponse.json(
+        { error: `Bu personele ait ${noticeCount} resmi ileti kaydı var, silinemez. Kayıtların korunması için personeli pasife alın.` },
+        { status: 409 }
+      )
+    }
+
     await prisma.staff.delete({
       where: { id: params.id },
     })
