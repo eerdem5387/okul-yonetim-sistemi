@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { createParentSessionToken } from "@/lib/auth/session-token"
 import { prisma } from "@/lib/prisma"
 import bcrypt from "bcrypt"
+import { clearLoginAttempts, consumeLoginAttempt } from "@/lib/auth/login-throttle"
 
 /**
  * POST /api/auth/parent-login
@@ -20,12 +21,15 @@ export async function POST(request: NextRequest) {
     const { studentTcNumber, password } = body
 
     // Validasyon
-    if (!studentTcNumber || !password) {
+    if (typeof studentTcNumber !== "string" || typeof password !== "string" || !studentTcNumber || !password) {
       return NextResponse.json(
         { error: "Öğrenci TC Kimlik No ve şifre gereklidir" },
         { status: 400 }
       )
     }
+
+    const throttled = await consumeLoginAttempt("parent", studentTcNumber)
+    if (throttled) return throttled
 
     // Önce öğrenciyi bul (anne-baba bilgileri de dahil)
     const student = await prisma.student.findUnique({
@@ -46,7 +50,6 @@ export async function POST(request: NextRequest) {
     })
 
     if (!student) {
-      console.error(`[Parent Login] Öğrenci bulunamadı - TC: ${studentTcNumber}`)
       return NextResponse.json(
         { error: "Öğrenci kaydı bulunamadı" },
         { status: 404 }
@@ -74,7 +77,6 @@ export async function POST(request: NextRequest) {
     })
 
     if (!parent) {
-      console.error(`[Parent Login] Veli hesabı bulunamadı - Öğrenci TC: ${studentTcNumber}`)
       // Veli hesabı yoksa otomatik oluştur
       try {
         const newParent = await prisma.parent.create({
@@ -98,7 +100,6 @@ export async function POST(request: NextRequest) {
             },
           },
         })
-        console.log(`[Parent Login] Veli hesabı otomatik oluşturuldu - Öğrenci TC: ${studentTcNumber}`)
         
         // Anne ve baba bilgilerini ekle
         if (student.motherName && student.motherTc) {
@@ -164,6 +165,8 @@ export async function POST(request: NextRequest) {
           )
         }
         
+        await clearLoginAttempts("parent", studentTcNumber)
+
         // Son giriş tarihini güncelle
         await prisma.parent.update({
           where: { id: updatedParent.id },
@@ -218,17 +221,14 @@ export async function POST(request: NextRequest) {
     const trimmedPassword = password?.trim() || ""
     const trimmedStudentTc = studentTcNumber?.trim() || ""
 
-    console.log(`[Parent Login] Şifre kontrolü - Öğrenci TC: ${trimmedStudentTc}, Şifre: ${trimmedPassword}, Parent Password: ${parent.password ? 'VAR' : 'YOK'}`)
 
     if (!parent.password) {
       // İlk giriş: Öğrenci TC No ile giriş
       isValidPassword = trimmedPassword === trimmedStudentTc
-      console.log(`[Parent Login] İlk giriş kontrolü - Sonuç: ${isValidPassword}`)
     } else {
       // Sonraki girişler: Şifre kontrolü
       try {
         isValidPassword = await bcrypt.compare(trimmedPassword, parent.password)
-        console.log(`[Parent Login] Şifre kontrolü (bcrypt) - Sonuç: ${isValidPassword}`)
       } catch (bcryptError) {
         console.error(`[Parent Login] Bcrypt hatası:`, bcryptError)
         isValidPassword = false
@@ -236,12 +236,13 @@ export async function POST(request: NextRequest) {
     }
 
     if (!isValidPassword) {
-      console.error(`[Parent Login] Şifre kontrolü başarısız - Öğrenci TC: ${trimmedStudentTc}, Şifre: ${trimmedPassword}, Parent Password: ${parent.password ? 'VAR' : 'YOK'}`)
       return NextResponse.json(
         { error: "Öğrenci TC Kimlik No veya şifre hatalı" },
         { status: 401 }
       )
     }
+
+    await clearLoginAttempts("parent", studentTcNumber)
 
     // Son giriş tarihini güncelle
     await prisma.parent.update({

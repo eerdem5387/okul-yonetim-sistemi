@@ -62,14 +62,14 @@ export default function LoginPage() {
         const data = await response.json()
         
         // İlk giriş kontrolü
-        if (data.isFirstLogin) {
+        if (data.isFirstLogin || data.mustChangePassword) {
           localStorage.setItem("auth_role", data.role)
           localStorage.setItem("auth_token", data.token)
           localStorage.setItem("staff_id", data.staffId)
           localStorage.setItem("staff_name", data.staffName)
           localStorage.setItem("staff_department", data.department)
           persistRememberMe(tcNumber.trim())
-          window.location.href = `/change-password?first=true&tc=${tcNumber.trim()}`
+          window.location.href = `/change-password?first=${data.isFirstLogin ? "true" : "false"}&tc=${tcNumber.trim()}`
           return
         }
         

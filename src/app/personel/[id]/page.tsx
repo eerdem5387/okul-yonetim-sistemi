@@ -18,6 +18,7 @@ import {
   TrendingUp,
 } from "lucide-react"
 import type { LeaveStatus, LeaveType, StaffDepartment, StaffRetentionOutcome } from "@prisma/client"
+import { ResetPasswordButton } from "@/components/ResetPasswordButton"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { WeeklyScheduleItem } from "@/components/hr/WeeklyScheduleCalendar"
@@ -260,11 +261,17 @@ export default function StaffDetailPage() {
         <Button variant="outline" size="sm" onClick={() => router.push("/personel")}>
           <ArrowLeft className="mr-1 h-4 w-4" /> Personel Listesi
         </Button>
-        {(isSelf || isAdmin) && (
-          <Button size="sm" onClick={() => setShowLeaveDialog(true)}>
-            Yeni İzin Talebi
-          </Button>
-        )}
+        <div className="flex flex-wrap justify-end gap-2">
+          <ResetPasswordButton
+            target={{ kind: "staff", staffId }}
+            name={`${staff.firstName} ${staff.lastName}`}
+          />
+          {(isSelf || isAdmin) && (
+            <Button size="sm" onClick={() => setShowLeaveDialog(true)}>
+              Yeni İzin Talebi
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="mb-4 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">

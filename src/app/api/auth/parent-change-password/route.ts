@@ -1,91 +1,53 @@
 import { NextRequest, NextResponse } from "next/server"
-import { prisma } from "@/lib/prisma"
 import bcrypt from "bcrypt"
+import { prisma } from "@/lib/prisma"
+import { unauthorizedResponse } from "@/lib/auth/api-guard"
+import { readBearerToken, verifySessionToken } from "@/lib/auth/session-token"
 
 /**
- * POST /api/auth/parent-change-password
- * Veli şifre değiştirme
- * 
- * Body:
- * - parentId: string (Veli ID)
- * - oldPassword?: string (Eski şifre - ilk giriş hariç)
- * - newPassword: string (Yeni şifre)
- * - isFirstLogin?: boolean (İlk giriş mi?)
+ * POST /api/auth/parent-change-password — veli kendi şifresini değiştirir.
+ * Kurallar change-password ile aynıdır: hesap imzalı token'dan gelir, gövdedeki parentId /
+ * isFirstLogin dikkate alınmaz.
  */
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json()
-    const { parentId, oldPassword, newPassword, isFirstLogin } = body
+    const verified = verifySessionToken(readBearerToken(request), "parent")
+    if (!verified || verified.legacy) return unauthorizedResponse()
 
-    // Validasyon
-    if (!parentId || !newPassword) {
-      return NextResponse.json(
-        { error: "Veli ID ve yeni şifre gereklidir" },
-        { status: 400 }
-      )
-    }
+    const body = await request.json().catch(() => ({}))
+    const oldPassword = typeof body.oldPassword === "string" ? body.oldPassword.trim() : ""
+    // Veli girişi şifreyi kırparak karşılaştırır; kayıt da kırpılmış olmalı
+    const newPassword = typeof body.newPassword === "string" ? body.newPassword.trim() : ""
 
-    // Minimum şifre uzunluğu kontrolü
     if (newPassword.length < 6) {
-      return NextResponse.json(
-        { error: "Şifre en az 6 karakter olmalıdır" },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: "Şifre en az 6 karakter olmalıdır" }, { status: 400 })
     }
 
-    // Veli kaydını bul
-    const parent = await prisma.parent.findUnique({
-      where: { id: parentId },
-    })
+    const parent = await prisma.parent.findUnique({ where: { id: verified.subjectId } })
+    if (!parent || !parent.isActive) return unauthorizedResponse()
 
-    if (!parent) {
-      return NextResponse.json(
-        { error: "Veli bulunamadı" },
-        { status: 404 }
-      )
+    const matches = parent.password
+      ? await bcrypt.compare(oldPassword, parent.password)
+      : oldPassword === parent.studentTcNumber
+    if (!matches) {
+      return NextResponse.json({ error: "Mevcut şifre hatalı" }, { status: 400 })
+    }
+    if (newPassword === parent.studentTcNumber) {
+      return NextResponse.json({ error: "Yeni şifre TC Kimlik numarası olamaz" }, { status: 400 })
     }
 
-    // İlk giriş değilse, eski şifre kontrolü yap
-    if (!isFirstLogin && parent.password) {
-      if (!oldPassword) {
-        return NextResponse.json(
-          { error: "Eski şifre gereklidir" },
-          { status: 400 }
-        )
-      }
-
-      const isOldPasswordValid = await bcrypt.compare(oldPassword, parent.password)
-      if (!isOldPasswordValid) {
-        return NextResponse.json(
-          { error: "Eski şifre hatalı" },
-          { status: 401 }
-        )
-      }
-    }
-
-    // Yeni şifreyi hash'le
-    const hashedPassword = await bcrypt.hash(newPassword, 10)
-
-    // Veli kaydını güncelle
     await prisma.parent.update({
-      where: { id: parentId },
+      where: { id: parent.id },
       data: {
-        password: hashedPassword,
+        password: await bcrypt.hash(newPassword, 10),
         isFirstLogin: false,
         mustChangePassword: false,
       },
     })
 
-    return NextResponse.json({
-      success: true,
-      message: "Şifreniz başarıyla değiştirildi",
-    })
+    return NextResponse.json({ success: true, message: "Şifreniz başarıyla değiştirildi" })
   } catch (error) {
     console.error("Error changing parent password:", error)
-    return NextResponse.json(
-      { error: "Şifre değiştirilirken bir hata oluştu" },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: "Şifre değiştirilirken bir hata oluştu" }, { status: 500 })
   }
 }
-

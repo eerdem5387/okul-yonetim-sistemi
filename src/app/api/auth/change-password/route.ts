@@ -1,74 +1,47 @@
 import { NextRequest, NextResponse } from "next/server"
-import { prisma } from "@/lib/prisma"
 import bcrypt from "bcrypt"
+import { prisma } from "@/lib/prisma"
+import { unauthorizedResponse } from "@/lib/auth/api-guard"
+import { readBearerToken, verifySessionToken } from "@/lib/auth/session-token"
 
 /**
- * POST /api/auth/change-password
- * Şifre değiştirme endpoint'i
- * 
- * Body:
- * - staffId?: string (staffId veya tcNumber biri zorunlu)
- * - tcNumber?: string (staffId veya tcNumber biri zorunlu)
- * - oldPassword?: string (ilk giriş dışında zorunlu)
- * - newPassword: string (zorunlu)
- * - isFirstLogin?: boolean (ilk giriş mi?)
+ * POST /api/auth/change-password — personel kendi şifresini değiştirir.
+ *
+ * Hesap her zaman imzalı oturum token'ından belirlenir; gövdedeki staffId / tcNumber / isFirstLogin
+ * dikkate alınmaz. Şifresi olan hesapta mevcut şifre zorunludur, şifresi olmayan hesapta (ilk giriş)
+ * mevcut şifre TC kimlik numarasıdır.
+ * Hatalı mevcut şifre 400 döner: 401, istemcide oturumu kapatır.
  */
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json()
-    const { staffId, tcNumber, oldPassword, newPassword, isFirstLogin } = body
+    const verified = verifySessionToken(readBearerToken(request), "staff")
+    if (!verified || verified.legacy) return unauthorizedResponse()
 
-    // Validasyon
-    if ((!staffId && !tcNumber) || !newPassword) {
-      return NextResponse.json(
-        { error: "staffId veya tcNumber ve newPassword zorunludur" },
-        { status: 400 }
-      )
-    }
+    const body = await request.json().catch(() => ({}))
+    const oldPassword = typeof body.oldPassword === "string" ? body.oldPassword : ""
+    const newPassword = typeof body.newPassword === "string" ? body.newPassword : ""
 
-    // Yeni şifre uzunluk kontrolü
     if (newPassword.length < 6) {
-      return NextResponse.json(
-        { error: "Yeni şifre en az 6 karakter olmalıdır" },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: "Yeni şifre en az 6 karakter olmalıdır" }, { status: 400 })
     }
 
-    // Staff kaydını bul (staffId veya tcNumber ile)
-    const staff = await prisma.staff.findUnique({
-      where: staffId ? { id: staffId } : { tcNumber },
-    })
+    const staff = await prisma.staff.findUnique({ where: { id: verified.subjectId } })
+    if (!staff || !staff.isActive) return unauthorizedResponse()
 
-    if (!staff) {
-      return NextResponse.json({ error: "Personel bulunamadı" }, { status: 404 })
+    const matches = staff.password
+      ? await bcrypt.compare(oldPassword, staff.password)
+      : oldPassword === staff.tcNumber
+    if (!matches) {
+      return NextResponse.json({ error: "Mevcut şifre hatalı" }, { status: 400 })
+    }
+    if (newPassword === staff.tcNumber) {
+      return NextResponse.json({ error: "Yeni şifre TC Kimlik numaranız olamaz" }, { status: 400 })
     }
 
-    // İlk giriş değilse, eski şifre kontrolü yap
-    if (!isFirstLogin && staff.password) {
-      if (!oldPassword) {
-        return NextResponse.json(
-          { error: "Eski şifre gereklidir" },
-          { status: 400 }
-        )
-      }
-
-      const isOldPasswordValid = await bcrypt.compare(oldPassword, staff.password)
-      if (!isOldPasswordValid) {
-        return NextResponse.json(
-          { error: "Eski şifre hatalı" },
-          { status: 401 }
-        )
-      }
-    }
-
-    // Yeni şifreyi hash'le
-    const hashedPassword = await bcrypt.hash(newPassword, 10)
-
-    // Staff kaydını güncelle
     const updatedStaff = await prisma.staff.update({
       where: { id: staff.id },
       data: {
-        password: hashedPassword,
+        password: await bcrypt.hash(newPassword, 10),
         isFirstLogin: false,
         mustChangePassword: false,
         lastLoginAt: new Date(),
@@ -88,10 +61,6 @@ export async function POST(request: NextRequest) {
     })
   } catch (error) {
     console.error("Error changing password:", error)
-    return NextResponse.json(
-      { error: "Şifre değiştirilirken bir hata oluştu" },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: "Şifre değiştirilirken bir hata oluştu" }, { status: 500 })
   }
 }
-

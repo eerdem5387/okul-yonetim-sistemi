@@ -15,7 +15,6 @@ export default function ChangePasswordPage() {
   const [staffName, setStaffName] = useState("")
   const [isFirstLogin, setIsFirstLogin] = useState(false)
   const [isParent, setIsParent] = useState(false)
-  const [parentId, setParentId] = useState("")
   const [oldPassword, setOldPassword] = useState("")
   const [newPassword, setNewPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
@@ -43,10 +42,9 @@ export default function ChangePasswordPage() {
       }
       
       setIsParent(true)
-      setParentId(pId)
       setTcNumber(studentTc || "")
       setStaffName(savedParentName || (studentName ? `${studentName} Velisi` : "Veli"))
-      setIsFirstLogin(true)
+      setIsFirstLogin(firstLoginFromUrl)
       setPageLoading(false)
       return
     }
@@ -104,23 +102,15 @@ export default function ChangePasswordPage() {
       // Veli için farklı endpoint
       const endpoint = isParent ? "/api/auth/parent-change-password" : "/api/auth/change-password"
       
-      const body = isParent
-        ? {
-            parentId,
-            oldPassword: isFirstLogin ? tcNumber : oldPassword,
-            newPassword,
-            isFirstLogin,
-          }
-        : {
-            tcNumber,
-            oldPassword: isFirstLogin ? tcNumber : oldPassword,
-            newPassword,
-            isFirstLogin,
-          }
+      // Hesap sunucuda oturum token'ından belirlenir
+      const body = { oldPassword: isFirstLogin ? tcNumber : oldPassword, newPassword }
 
       const response = await fetch(endpoint, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${localStorage.getItem("auth_token") ?? ""}`,
+        },
         body: JSON.stringify(body),
       })
 

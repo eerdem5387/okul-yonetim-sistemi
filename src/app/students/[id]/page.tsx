@@ -26,6 +26,7 @@ import {
   User,
   Users,
 } from "lucide-react"
+import { ResetPasswordButton } from "@/components/ResetPasswordButton"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -462,6 +463,10 @@ export default function StudentDetailDashboardPage() {
             </div>
 
             <div className="flex flex-wrap gap-2">
+              <ResetPasswordButton
+                target={{ kind: "parent", studentId: student.id }}
+                name={`${student.firstName} ${student.lastName} velisi`}
+              />
               <select
                 className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
                 value={period}

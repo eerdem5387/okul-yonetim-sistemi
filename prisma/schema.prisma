@@ -2584,3 +2584,12 @@ model FinanceCashbookEntry {
   @@index([occurredAt])
   @@map("finance_cashbook_entries")
 }
+
+/// Hatalı giriş denemesi sayacı (bkz. src/lib/auth/login-throttle.ts). key: "staff:<sha256>" / "parent:<sha256>"
+model LoginThrottle {
+  key         String   @id
+  failures    Int      @default(0)
+  windowStart DateTime @default(now())
+
+  @@map("login_throttles")
+}

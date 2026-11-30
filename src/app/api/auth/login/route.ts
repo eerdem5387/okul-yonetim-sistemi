@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { createStaffSessionToken } from "@/lib/auth/session-token"
 import { prisma } from "@/lib/prisma"
 import bcrypt from "bcrypt"
+import { clearLoginAttempts, consumeLoginAttempt } from "@/lib/auth/login-throttle"
 
 // Aktif roller (login yetkisi olan departmanlar)
 const ACTIVE_ROLES = [
@@ -17,39 +18,18 @@ const ACTIVE_ROLES = [
 
 /**
  * POST /api/auth/login
- * Staff login endpoint - supports both username/password (legacy) and tcNumber/password
+ * Personel girişi (TC Kimlik No + şifre)
  * 
  * Body:
- * - username?: string (for legacy support - only for student_affairs)
- * - tcNumber?: string (TC Kimlik numarası - 11 haneli)
+ * - tcNumber: string (TC Kimlik numarası - 11 haneli)
  * - password: string (zorunlu)
- * - role?: string (opsiyonel - legacy support için)
  */
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
-    const { username, tcNumber, password, role } = body
+    const { tcNumber, password } = body
 
-    // Legacy support: username/password ile giriş (student_affairs için)
-    if (username && !tcNumber && role === "student_affairs") {
-      const STUDENT_AFFAIRS_USERNAME = process.env.STUDENT_AFFAIRS_USERNAME || "leventyonetim"
-      const STUDENT_AFFAIRS_PASSWORD = process.env.STUDENT_AFFAIRS_PASSWORD || "QAZWSX90"
-      
-      if (username === STUDENT_AFFAIRS_USERNAME && password === STUDENT_AFFAIRS_PASSWORD) {
-        return NextResponse.json({
-          success: true,
-          token: "student_affairs_token_" + Date.now(),
-          role: "student_affairs"
-        })
-      } else {
-        return NextResponse.json(
-          { error: "Kullanıcı adı veya şifre hatalı!" },
-          { status: 401 }
-        )
-      }
-    }
-
-    // Modern approach: TC Number ile giriş
+    // TC Number ile giriş
     if (!tcNumber) {
       return NextResponse.json(
         { error: "TC Kimlik numarası gereklidir" },
@@ -58,12 +38,15 @@ export async function POST(request: NextRequest) {
     }
 
     // TC Number validasyonu
-    if (tcNumber.length !== 11) {
+    if (typeof tcNumber !== "string" || tcNumber.length !== 11) {
       return NextResponse.json(
         { error: "Geçerli bir TC Kimlik numarası giriniz (11 haneli)" },
         { status: 400 }
       )
     }
+
+    const throttled = await consumeLoginAttempt("staff", tcNumber)
+    if (throttled) return throttled
 
     // Staff'ı TC Kimlik numarası ile bul
     const staff = await prisma.staff.findUnique({
@@ -120,6 +103,8 @@ export async function POST(request: NextRequest) {
         userRole = "teacher"
       }
 
+      await clearLoginAttempts("staff", tcNumber)
+
       // Token oluştur
       const token = createStaffSessionToken(userRole, staff.id)
       
@@ -171,6 +156,8 @@ export async function POST(request: NextRequest) {
     } else if (staff.department === "OGRETMEN") {
       userRole = "teacher"
     }
+
+    await clearLoginAttempts("staff", tcNumber)
 
     // Son giriş tarihini güncelle
     await prisma.staff.update({

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { createStaffSessionToken } from "@/lib/auth/session-token"
 import { prisma } from "@/lib/prisma"
 import bcrypt from "bcrypt"
+import { clearLoginAttempts, consumeLoginAttempt } from "@/lib/auth/login-throttle"
 
 // Aktif roller (login yetkisi olan departmanlar)
 const ACTIVE_ROLES = [
@@ -21,12 +22,15 @@ export async function POST(request: NextRequest) {
     const { tcNumber, password } = body
 
     // TC Number validasyonu
-    if (!tcNumber || tcNumber.length !== 11) {
+    if (!tcNumber || typeof tcNumber !== "string" || tcNumber.length !== 11) {
       return NextResponse.json(
         { error: "Geçerli bir TC Kimlik numarası giriniz (11 haneli)" },
         { status: 400 }
       )
     }
+
+    const throttled = await consumeLoginAttempt("staff", tcNumber)
+    if (throttled) return throttled
 
     // Staff'ı TC Kimlik numarası ile bul
     const staff = await prisma.staff.findUnique({
@@ -85,6 +89,8 @@ export async function POST(request: NextRequest) {
         role = "teacher"
       }
 
+      await clearLoginAttempts("staff", tcNumber)
+
       // Token oluştur
       const token = createStaffSessionToken(role, staff.id)
       
@@ -136,6 +142,8 @@ export async function POST(request: NextRequest) {
     } else if (staff.department === "OGRETMEN") {
       role = "teacher" // Öğretmen
     }
+
+    await clearLoginAttempts("staff", tcNumber)
 
     // Son giriş tarihini güncelle
     await prisma.staff.update({

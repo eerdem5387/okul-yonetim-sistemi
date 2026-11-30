@@ -67,9 +67,9 @@ export default function VeliLoginPage() {
         console.log("[Veli Login] 🔍 LocalStorage kontrolü - auth_role:", checkRole)
         
         // İlk giriş kontrolü
-        if (data.parent.isFirstLogin) {
+        if (data.parent.isFirstLogin || data.parent.mustChangePassword) {
           console.log("[Veli Login] 🔄 İlk giriş, /change-password'e yönlendiriliyor")
-          window.location.href = `/change-password?parent=true`
+          window.location.href = `/change-password?parent=true&first=${data.parent.isFirstLogin ? "true" : "false"}`
           return
         }
         
