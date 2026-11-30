@@ -10,10 +10,13 @@ function run(cmd) {
 
 // Canlı (production) yayında migration her zaman uygulanır; aksi halde site eksik tabloyla açılabilir.
 const isProductionDeploy = process.env.VERCEL_ENV === "production"
+// Demo projesi (mağaza incelemesi): şema scripts/setup-demo-db.cjs ile kurulur, migration geçmişi yoktur.
+const isDemo = process.env.DEMO_DEPLOYMENT === "1"
 const skipMigrate =
-  !isProductionDeploy &&
+  isDemo ||
+  (!isProductionDeploy &&
   (process.env.SKIP_PRISMA_MIGRATE_ON_BUILD === "1" ||
-    process.env.SKIP_PRISMA_MIGRATE_ON_BUILD === "true")
+    process.env.SKIP_PRISMA_MIGRATE_ON_BUILD === "true"))
 
 if (skipMigrate) {
   console.warn(
