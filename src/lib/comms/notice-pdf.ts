@@ -19,6 +19,7 @@ function formatTr(value: Date | string | null | undefined): string {
   const d = typeof value === "string" ? new Date(value) : value
   if (Number.isNaN(d.getTime())) return "—"
   return d.toLocaleString("tr-TR", {
+    timeZone: "Europe/Istanbul",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",

@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server"
 import type { CommsTemplateKind } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { resolveStaffActor } from "@/lib/hr/actor"
+import { analyzeTemplate, scopeOfKind } from "@/lib/comms/placeholders"
 import { canManageTemplates } from "@/lib/comms/access"
 
 export const dynamic = "force-dynamic"
@@ -45,6 +46,11 @@ export async function POST(request: NextRequest) {
   const text = String(body?.body || "").trim()
   if (!KINDS.includes(kind) || !title || !text) {
     return NextResponse.json({ error: "kind, title ve body zorunlu" }, { status: 400 })
+  }
+
+  const unknown = analyzeTemplate(scopeOfKind(kind), title, text).unknown
+  if (unknown.length) {
+    return NextResponse.json({ error: `Bu şablon türünde kullanılamayan alan: ${unknown.join(", ")}` }, { status: 400 })
   }
 
   const template = await prisma.commsTemplate.create({

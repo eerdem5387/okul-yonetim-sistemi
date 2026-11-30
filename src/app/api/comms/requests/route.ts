@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma"
 import { resolveStaffActor } from "@/lib/hr/actor"
 import { clampText, COMMS_LIMITS, isRequestApprover } from "@/lib/comms/access"
 import { listRequestApproverIds, notifyStaffComms } from "@/lib/comms/notify"
+import { analyzeTemplate, formatFills, missingFills, renderTemplate } from "@/lib/comms/placeholders"
+import { PERSON_SELECT, readFills, senderValues } from "@/lib/comms/personalize"
 import { REQUEST_INCLUDE } from "@/lib/comms/requests"
 
 export const dynamic = "force-dynamic"
@@ -85,11 +87,29 @@ export async function POST(request: NextRequest) {
     if (!tpl) return NextResponse.json({ error: "Talep şablonu bulunamadı" }, { status: 400 })
   }
 
+  const analysis = analyzeTemplate("request", subject, text)
+  const fills = readFills(body?.fields)
+  const missing = missingFills(analysis.fills, fills)
+  if (analysis.unknown.length || missing.length) {
+    return NextResponse.json(
+      {
+        error: analysis.unknown.length
+          ? `Tanınmayan alan: ${analysis.unknown.join(", ")}`
+          : `Doldurulmamış alan var: ${missing.join(", ")}`,
+      },
+      { status: 400 }
+    )
+  }
+  const requester = await prisma.staff.findUniqueOrThrow({ where: { id: actor.staffId }, select: PERSON_SELECT })
+  const auto = senderValues(requester, new Date())
+  const values = formatFills(fills)
+  const finalSubject = renderTemplate(subject, "request", auto, values)
+
   const row = await prisma.staffCommsRequest.create({
     data: {
       templateId,
-      subject,
-      body: text,
+      subject: finalSubject,
+      body: renderTemplate(text, "request", auto, values),
       requesterStaffId: actor.staffId,
     },
   })
@@ -98,7 +118,7 @@ export async function POST(request: NextRequest) {
   notifyStaffComms({
     staffIds: approvers,
     title: `Yeni talep · ${actor.firstName} ${actor.lastName}`.trim(),
-    body: subject,
+    body: finalSubject,
     data: { kind: "comms_request_new", tab: "requests", id: row.id },
     priority: "HIGH",
     official: true,

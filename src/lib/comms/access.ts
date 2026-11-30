@@ -89,6 +89,7 @@ export type OfficialRecipient = {
   lastName: string
   department: StaffDepartment
   subject: string | null
+  position: string | null
 }
 
 /**
@@ -107,6 +108,7 @@ export async function listOfficialNoticeRecipients(excludeStaffId?: string): Pro
       lastName: true,
       department: true,
       subject: true,
+      position: true,
     },
     orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
   })

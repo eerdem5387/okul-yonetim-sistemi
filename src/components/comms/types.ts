@@ -73,6 +73,8 @@ export type NoticeBatch = {
 
 export type BatchRecipient = {
   noticeId: string
+  subject: string
+  body: string
   staff: StaffRef
   seenAt: string | null
   remindedAt: string | null

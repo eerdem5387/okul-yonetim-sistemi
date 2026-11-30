@@ -49,7 +49,10 @@ export async function POST(request: NextRequest, context: Ctx) {
   notifyStaffComms({
     staffIds: due.map((r) => r.recipientStaffId),
     title: `Hatırlatma: ${NOTICE_TYPE_LABEL[first.type]} bekliyor`,
-    body: `${first.subject} — Lütfen açıp "Görüldü" olarak işaretleyin.`,
+    bodyById: Object.fromEntries(
+      due.map((r) => [r.recipientStaffId, `${r.subject} — Lütfen açıp "Görüldü" olarak işaretleyin.`])
+    ),
+    body: `${NOTICE_TYPE_LABEL[first.type]} — Lütfen açıp "Görüldü" olarak işaretleyin.`,
     data: { kind: "comms_notice_reminder", tab: "inbox" },
     priority: "HIGH",
     official: true,

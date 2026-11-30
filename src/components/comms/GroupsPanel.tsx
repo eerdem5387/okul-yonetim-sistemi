@@ -21,6 +21,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { notify } from "@/lib/notify"
 import { formatCommsDate } from "@/lib/comms/labels"
 import { getAuthHeaders } from "./auth"
+import { analyzeTemplate, formatFills, missingFills, type FillValues } from "@/lib/comms/placeholders"
+import { FieldInsertBar, FillForm, TemplateText, TemplateWarnings } from "./TemplateFields"
 import { notifyCommsUnreadChanged } from "./unread-events"
 import {
   clockTime,
@@ -1052,6 +1054,10 @@ function AnnouncementDialog({
   const [templateId, setTemplateId] = useState("")
   const [subject, setSubject] = useState("")
   const [body, setBody] = useState("")
+  const [fields, setFields] = useState<FillValues>({})
+  const bodyRef = useRef<HTMLTextAreaElement>(null)
+  const analysis = analyzeTemplate("class", subject, body)
+  const blocked = analysis.unknown.length > 0 || missingFills(analysis.fills, fields).length > 0
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -1066,12 +1072,13 @@ function AnnouncementDialog({
     try {
       const j = await commsApi<{ recipientCount: number }>("/api/comms/class-announcements", {
         method: "POST",
-        body: { classGroupId: groupId, templateId: templateId || undefined, subject, body },
+        body: { classGroupId: groupId, templateId: templateId || undefined, subject, body, fields },
       })
       notify(`Duyuru ${j.recipientCount} veliye gönderildi`)
       setTemplateId("")
       setSubject("")
       setBody("")
+      setFields({})
       await onSent()
     } catch (e) {
       notify(e instanceof Error ? e.message : "Duyuru gönderilemedi")
@@ -1111,18 +1118,29 @@ function AnnouncementDialog({
             </div>
           ) : null}
           <Input value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} placeholder="Konu" />
+          <FieldInsertBar scope="class" textareaRef={bodyRef} value={body} onChange={setBody} />
           <textarea
+            ref={bodyRef}
             className="min-h-[9rem] w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
             value={body}
             maxLength={10000}
             onChange={(e) => setBody(e.target.value)}
             placeholder="Duyuru metni"
           />
+          <TemplateWarnings scope="class" texts={[subject, body]} />
+          <FillForm labels={analysis.fills} values={fields} onChange={setFields} />
+          {analysis.fills.length || analysis.autos.length ? (
+            <div className="rounded-xl border border-slate-200 p-4">
+              <p className="mb-1 text-xs font-semibold text-slate-500">Önizleme: mavi alanlara her velinin kendi bilgisi yazılır</p>
+              <p className="font-semibold"><TemplateText text={subject} scope="class" fills={formatFills(fields)} /></p>
+              <div className="whitespace-pre-wrap break-words text-sm leading-6"><TemplateText text={body} scope="class" fills={formatFills(fields)} /></div>
+            </div>
+          ) : null}
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={onClose} disabled={busy}>
               Vazgeç
             </Button>
-            <Button onClick={() => void submit()} disabled={busy || !subject.trim() || !body.trim()}>
+            <Button onClick={() => void submit()} disabled={busy || blocked || !subject.trim() || !body.trim()}>
               {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Megaphone className="mr-2 h-4 w-4" />}
               Duyuruyu gönder
             </Button>

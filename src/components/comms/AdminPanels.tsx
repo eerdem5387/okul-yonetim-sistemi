@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { notify } from "@/lib/notify"
 import { TEMPLATE_KIND_LABEL } from "@/lib/comms/labels"
-import { RECIPIENT_NAME_TOKEN } from "@/lib/comms/placeholders"
-import { PlaceholderInsertBar } from "./PlaceholderInsert"
+import { analyzeTemplate, scopeOfKind } from "@/lib/comms/placeholders"
+import { FieldInsertBar, TemplateText, TemplateWarnings } from "./TemplateFields"
 import { commsApi, deptLabel, EmptyState, fullName, Spinner } from "./shared"
 import type { CommsTemplate } from "./types"
 
@@ -72,6 +72,7 @@ export function TemplatesAdmin() {
     }
   }
 
+  const scope = scopeOfKind(kind)
   const list = (templates ?? []).filter((t) => kindFilter === "ALL" || t.kind === kindFilter)
 
   if (!templates) return <Spinner />
@@ -121,18 +122,24 @@ export function TemplatesAdmin() {
             </select>
             <Input placeholder="Şablon başlığı (iletinin konusu olur)" value={title} onChange={(e) => setTitle(e.target.value)} />
           </div>
-          {kind !== "PERSONEL_TALEP" && kind !== "SINIF_DUYURU" ? (
-            <PlaceholderInsertBar textareaRef={bodyRef} value={body} onChange={setBody} />
-          ) : null}
+          <FieldInsertBar scope={scope} textareaRef={bodyRef} value={body} onChange={setBody} />
           <textarea
             ref={bodyRef}
             className="min-h-[10rem] w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-            placeholder={`Örn: Sayın ${RECIPIENT_NAME_TOKEN},\n\n…`}
+            placeholder="Şablon metni"
             value={body}
             onChange={(e) => setBody(e.target.value)}
           />
+          <TemplateWarnings scope={scope} texts={[title, body]} />
+          {body.trim() ? (
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="mb-2 text-xs font-semibold text-slate-500">Önizleme: mavi otomatik dolar, sarı gönderirken sorulur</p>
+              <p className="font-semibold"><TemplateText text={title} scope={scope} /></p>
+              <div className="mt-2 whitespace-pre-wrap break-words text-sm leading-6"><TemplateText text={body} scope={scope} /></div>
+            </div>
+          ) : null}
           <div className="flex gap-2">
-            <Button onClick={() => void save()} disabled={busy || !title.trim() || !body.trim()}>
+            <Button onClick={() => void save()} disabled={busy || analyzeTemplate(scope, title, body).unknown.length > 0 || !title.trim() || !body.trim()}>
               {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
               {editingId ? "Güncelle" : "Ekle"}
             </Button>
@@ -155,7 +162,7 @@ export function TemplatesAdmin() {
                   {t.isActive ? "" : " · Pasif"}
                 </p>
                 <p className="font-medium text-slate-900">{t.title}</p>
-                <p className="line-clamp-2 whitespace-pre-wrap text-xs text-slate-500">{t.body}</p>
+                <p className="line-clamp-2 whitespace-pre-wrap text-xs text-slate-500"><TemplateText text={t.body} scope={scopeOfKind(t.kind)} /></p>
               </div>
               <div className="flex shrink-0 gap-2">
                 <Button

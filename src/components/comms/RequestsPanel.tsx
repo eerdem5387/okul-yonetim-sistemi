@@ -1,12 +1,14 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Check, Loader2, Plus, Trash2, Undo2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { notify } from "@/lib/notify"
 import { formatCommsDate, REQUEST_STATUS_LABEL } from "@/lib/comms/labels"
+import { analyzeTemplate, formatFills, missingFills, type FillValues } from "@/lib/comms/placeholders"
+import { FillForm, TemplateText, TemplateWarnings } from "./TemplateFields"
 import { notifyCommsUnreadChanged } from "./unread-events"
 import {
   commsApi,
@@ -491,6 +493,10 @@ function NewRequestDialog({
   const [templateId, setTemplateId] = useState("")
   const [subject, setSubject] = useState("")
   const [body, setBody] = useState("")
+  const [fields, setFields] = useState<FillValues>({})
+  const bodyRef = useRef<HTMLTextAreaElement>(null)
+  const analysis = analyzeTemplate("request", subject, body)
+  const blocked = analysis.unknown.length > 0 || missingFills(analysis.fills, fields).length > 0
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -505,12 +511,13 @@ function NewRequestDialog({
     try {
       await commsApi("/api/comms/requests", {
         method: "POST",
-        body: { templateId: templateId || undefined, subject, body },
+        body: { templateId: templateId || undefined, subject, body, fields },
       })
       notify("Talebiniz yönetime iletildi")
       setTemplateId("")
       setSubject("")
       setBody("")
+      setFields({})
       onClose()
       await onCreated()
     } catch (e) {
@@ -552,17 +559,27 @@ function NewRequestDialog({
           ) : null}
           <Input value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} placeholder="Konu" />
           <textarea
+            ref={bodyRef}
             className="min-h-[9rem] w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
             value={body}
             maxLength={10000}
             onChange={(e) => setBody(e.target.value)}
             placeholder="Talebinizi açıklayın…"
           />
+          <TemplateWarnings scope="request" texts={[subject, body]} />
+          <FillForm labels={analysis.fills} values={fields} onChange={setFields} />
+          {analysis.fills.length || analysis.autos.length ? (
+            <div className="rounded-xl border border-slate-200 p-4">
+              <p className="mb-1 text-xs font-semibold text-slate-500">Önizleme</p>
+              <p className="font-semibold"><TemplateText text={subject} scope="request" fills={formatFills(fields)} /></p>
+              <div className="whitespace-pre-wrap break-words text-sm leading-6"><TemplateText text={body} scope="request" fills={formatFills(fields)} /></div>
+            </div>
+          ) : null}
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={onClose} disabled={busy}>
               Vazgeç
             </Button>
-            <Button onClick={() => void submit()} disabled={busy || !subject.trim() || !body.trim()}>
+            <Button onClick={() => void submit()} disabled={busy || blocked || !subject.trim() || !body.trim()}>
               {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
               Talebi gönder
             </Button>

@@ -11,7 +11,8 @@ import {
   filterOfficialNoticeRecipientIds,
   listOfficialNoticeRecipients,
 } from "@/lib/comms/access"
-import { applyNoticePlaceholders } from "@/lib/comms/placeholders"
+import { analyzeTemplate, autoLabel, formatFills, missingAutos, missingFills, renderTemplate } from "@/lib/comms/placeholders"
+import { PERSON_SELECT, readFills, recipientValues, senderValues } from "@/lib/comms/personalize"
 import { NOTICE_TYPE_LABEL } from "@/lib/comms/labels"
 import { notifyStaffComms } from "@/lib/comms/notify"
 
@@ -90,37 +91,67 @@ export async function POST(request: NextRequest) {
     if (!tpl) return NextResponse.json({ error: "Şablon bulunamadı" }, { status: 400 })
   }
 
-  const recipientRows = await prisma.staff.findMany({
-    where: { id: { in: targets } },
-    select: { id: true, firstName: true, lastName: true },
+  const [recipients, sender] = await Promise.all([
+    prisma.staff.findMany({ where: { id: { in: targets } }, select: PERSON_SELECT }),
+    prisma.staff.findUniqueOrThrow({ where: { id: actor.staffId }, select: PERSON_SELECT }),
+  ])
+
+  const analysis = analyzeTemplate("notice", subject, text)
+  if (analysis.unknown.length) {
+    return NextResponse.json({ error: `Tanınmayan alan: ${analysis.unknown.join(", ")}` }, { status: 400 })
+  }
+  const shared = readFills(body?.fields)
+  const perPerson = new Map<string, unknown>(
+    body?.recipientFields && typeof body.recipientFields === "object" ? Object.entries(body.recipientFields) : []
+  )
+  const common = senderValues(sender, new Date())
+
+  // Her alıcının metni ayrı hazırlanır; tek bir eksik bile varsa hiçbir kayıt oluşmaz
+  const problems: string[] = []
+  const rendered = recipients.map((r) => {
+    const auto = { ...common, ...recipientValues(r) }
+    const fills = { ...shared, ...readFills(perPerson.get(r.id)) }
+    const missing = [
+      ...missingFills(analysis.fills, fills),
+      ...missingAutos(analysis.autos, auto).map((k) => `${autoLabel(k)} (kayıtlı değil)`),
+    ]
+    if (missing.length) problems.push(`${r.firstName} ${r.lastName}: ${missing.join(", ")}`)
+    const values = formatFills(fills)
+    return {
+      id: r.id,
+      subject: renderTemplate(subject, "notice", auto, values),
+      body: renderTemplate(text, "notice", auto, values),
+    }
   })
-  const nameById = new Map(recipientRows.map((r) => [r.id, `${r.firstName} ${r.lastName}`.trim()] as const))
+  if (problems.length) {
+    const more = problems.length > 3 ? ` ve ${problems.length - 3} kişi daha` : ""
+    return NextResponse.json({ error: `Doldurulmamış alan var. ${problems.slice(0, 3).join(" · ")}${more}` }, { status: 400 })
+  }
 
   const batchId = randomUUID()
   await prisma.officialNotice.createMany({
-    data: targets.map((recipientStaffId) => {
-      const recipientFullName = nameById.get(recipientStaffId) || ""
-      return {
-        type,
-        templateId,
-        subject: applyNoticePlaceholders(subject, { recipientFullName }),
-        body: applyNoticePlaceholders(text, { recipientFullName }),
-        senderStaffId: actor.staffId,
-        recipientStaffId,
-        batchId,
-      }
-    }),
+    data: rendered.map((r) => ({
+      type,
+      templateId,
+      subject: r.subject,
+      body: r.body,
+      senderStaffId: actor.staffId,
+      recipientStaffId: r.id,
+      batchId,
+    })),
   })
 
   const label = NOTICE_TYPE_LABEL[type]
   notifyStaffComms({
-    staffIds: targets,
+    staffIds: rendered.map((r) => r.id),
     title: `Yeni ${label.toLocaleLowerCase("tr-TR")} · ${actor.firstName} ${actor.lastName}`.trim(),
-    body: applyNoticePlaceholders(subject, { recipientFullName: "" }),
+    body: label,
+    // Bildirimde de kişi kendi adına yazılmış konuyu görür
+    bodyById: Object.fromEntries(rendered.map((r) => [r.id, r.subject])),
     data: { kind: "comms_notice", tab: "inbox" },
     priority: type === "IHTAR" ? "HIGH" : "NORMAL",
     official: true,
   })
 
-  return NextResponse.json({ ok: true, batchId, count: targets.length }, { status: 201 })
+  return NextResponse.json({ ok: true, batchId, count: rendered.length }, { status: 201 })
 }

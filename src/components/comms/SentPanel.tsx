@@ -43,6 +43,7 @@ export function SentPanel({
   const [selected, setSelected] = useState<string | null>(focusBatchId ?? null)
   const [detail, setDetail] = useState<BatchDetail | null>(null)
   const [recipientFilter, setRecipientFilter] = useState<"ALL" | "UNSEEN" | "SEEN">("ALL")
+  const [viewId, setViewId] = useState<string | null>(null)
   const [reminding, setReminding] = useState(false)
   const [confirmWithdraw, setConfirmWithdraw] = useState(false)
   const [pdfId, setPdfId] = useState<string | null>(null)
@@ -75,6 +76,7 @@ export function SentPanel({
   useEffect(() => {
     setDetail(null)
     setRecipientFilter("ALL")
+    setViewId(null)
     if (selected) void loadDetail(selected)
   }, [selected, loadDetail])
 
@@ -126,6 +128,7 @@ export function SentPanel({
   }
 
   const current = detail?.batch
+  const viewed = detail?.recipients.find((r) => r.noticeId === viewId) ?? detail?.recipients[0]
   const selectedSummary = (batches ?? []).find((b) => b.batchId === selected)
 
   return (
@@ -228,7 +231,7 @@ export function SentPanel({
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
                 <Pill className={NOTICE_TYPE_BADGE[current.type]}>{NOTICE_TYPE_LABEL[current.type]}</Pill>
-                <h2 className="mt-2 text-2xl font-bold leading-snug text-slate-900">{current.subject}</h2>
+                <h2 className="mt-2 text-2xl font-bold leading-snug text-slate-900">{viewed?.subject ?? current.subject}</h2>
                 <p className="mt-1 text-sm text-slate-500">
                   {fullName(current.sender)} · {formatCommsDate(current.createdAt)}
                 </p>
@@ -251,10 +254,10 @@ export function SentPanel({
             </div>
             <ReadProgress seen={current.seen} total={current.total} />
 
-            <details className="rounded-xl border border-slate-200 bg-slate-50">
-              <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-700">İleti metni</summary>
+            <details open={viewId ? true : undefined} className="rounded-xl border border-slate-200 bg-slate-50">
+              <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-700">İleti metni{viewed ? ` · ${fullName(viewed.staff)} adına giden` : ""}</summary>
               <div className="whitespace-pre-wrap border-t border-slate-200 px-4 py-3 text-sm leading-6 text-slate-800">
-                {current.body}
+                {viewed?.body ?? current.body}
               </div>
             </details>
 
@@ -287,7 +290,7 @@ export function SentPanel({
                 {recipients.map((r) => (
                   <li key={r.noticeId} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-slate-900">{fullName(r.staff)}</p>
+                      <button type="button" title="Bu kişiye giden metni göster" onClick={() => setViewId(r.noticeId)} className={`block max-w-full truncate text-left text-sm font-medium hover:underline ${viewed?.noticeId === r.noticeId ? "text-blue-700" : "text-slate-900"}`}>{fullName(r.staff)}</button>
                       <p className="text-xs text-slate-500">
                         {deptLabel(r.staff.department)}
                         {r.remindCount ? ` · ${r.remindCount} kez hatırlatıldı` : ""}

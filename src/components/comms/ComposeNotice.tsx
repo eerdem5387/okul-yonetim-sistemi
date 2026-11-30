@@ -6,12 +6,13 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { notify } from "@/lib/notify"
 import { NOTICE_TYPE_LABEL } from "@/lib/comms/labels"
-import { applyNoticePlaceholders, RECIPIENT_NAME_TOKEN } from "@/lib/comms/placeholders"
-import { PlaceholderInsertBar } from "./PlaceholderInsert"
+import { analyzeTemplate, type AutoValues, type FillValues } from "@/lib/comms/placeholders"
+import { ComposeFinal } from "./ComposeFinal"
+import { fieldsPayload, problemFor, recipientAuto, type ComposeContext, type ComposeRecipient } from "./compose-fields"
+import { FieldInsertBar, TemplateText, TemplateWarnings } from "./TemplateFields"
 import { commsApi, deptLabel, fullName, NOTICE_TYPE_BADGE, Pill } from "./shared"
 import type { CommsTemplate, NoticeType } from "./types"
 
-type StaffRow = { id: string; firstName: string; lastName: string; department: string; subject?: string | null }
 
 export type ComposeDraft = {
   type: NoticeType
@@ -22,10 +23,15 @@ export type ComposeDraft = {
   departments: string[]
   recipientIds: string[]
   step: 1 | 2 | 3
+  /** Herkese aynı değerler */
+  fields: FillValues
+  /** Kişiye göre değerler */
+  recipientFields: Record<string, FillValues>
+  perPerson: Record<string, boolean>
 }
 
 export function emptyDraft(type: NoticeType = "PERSONEL_DUYURU"): ComposeDraft {
-  return { type, templateId: "", subject: "", body: "", allStaff: false, departments: [], recipientIds: [], step: 1 }
+  return { type, templateId: "", subject: "", body: "", allStaff: false, departments: [], recipientIds: [], step: 1, fields: {}, recipientFields: {}, perPerson: {} }
 }
 
 export function isDraftDirty(d: ComposeDraft) {
@@ -54,7 +60,8 @@ export function ComposeNotice({
   onSent: (batchId: string) => void
 }) {
   const [templates, setTemplates] = useState<CommsTemplate[]>([])
-  const [staff, setStaff] = useState<StaffRow[]>([])
+  const [staff, setStaff] = useState<ComposeRecipient[]>([])
+  const [sender, setSender] = useState<AutoValues>({})
   const [q, setQ] = useState("")
   const [busy, setBusy] = useState(false)
   const bodyRef = useRef<HTMLTextAreaElement>(null)
@@ -62,8 +69,11 @@ export function ComposeNotice({
   const patch = (p: Partial<ComposeDraft>) => setDraft((d) => ({ ...d, ...p }))
 
   useEffect(() => {
-    void commsApi<{ staff: StaffRow[] }>("/api/comms/staff")
-      .then((j) => setStaff(j.staff))
+    void commsApi<{ staff: ComposeRecipient[]; sender: AutoValues }>("/api/comms/staff")
+      .then((j) => {
+        setStaff(j.staff)
+        setSender(j.sender ?? {})
+      })
       .catch(() => setStaff([]))
   }, [])
 
@@ -98,8 +108,19 @@ export function ComposeNotice({
   }, [staff, q])
 
   const label = NOTICE_TYPE_LABEL[draft.type]
-  const sampleRecipient = staff.find((s) => recipientSet.has(s.id))
-  const canNext = draft.step === 1 ? Boolean(draft.subject.trim() && draft.body.trim()) : recipientSet.size > 0
+  const analysis = useMemo(() => analyzeTemplate("notice", draft.subject, draft.body), [draft.subject, draft.body])
+  const ctx: ComposeContext = useMemo(
+    () => ({
+      recipients: staff.filter((s) => recipientSet.has(s.id)),
+      labels: analysis.fills,
+      autos: analysis.autos,
+      autoOf: (r) => recipientAuto(r, sender),
+    }),
+    [staff, recipientSet, analysis, sender]
+  )
+  const canNext = draft.step === 1 ? Boolean(draft.subject.trim() && draft.body.trim() && !analysis.unknown.length)
+    : draft.step === 2 ? ctx.recipients.length > 0
+    : ctx.recipients.length > 0 && !analysis.unknown.length && ctx.recipients.every((r) => !problemFor(draft, ctx, r).length)
 
   const toggleDept = (dept: string) => {
     setDraft((d) => {
@@ -136,9 +157,9 @@ export function ComposeNotice({
           templateId: draft.templateId || undefined,
           subject: draft.subject,
           body: draft.body,
-          allStaff: draft.allStaff,
-          departments: draft.departments,
-          recipientStaffIds: draft.recipientIds,
+          // Ekranda gösterilen ve kontrol edilen kişiler aynen gönderilir
+          recipientStaffIds: ctx.recipients.map((r) => r.id),
+          ...fieldsPayload(draft, ctx),
         },
       })
       notify(`${label} ${j.count} kişiye gönderildi`)
@@ -157,7 +178,7 @@ export function ComposeNotice({
           {[
             { n: 1, t: "İçerik" },
             { n: 2, t: "Alıcılar" },
-            { n: 3, t: "Önizle ve gönder" },
+            { n: 3, t: "Doldur ve gönder" },
           ].map((s, i) => {
             const active = draft.step === s.n
             const done = draft.step > s.n
@@ -242,15 +263,23 @@ export function ComposeNotice({
             </label>
             <div className="space-y-1.5">
               <span className="text-sm font-semibold text-slate-700">Metin</span>
-              <PlaceholderInsertBar textareaRef={bodyRef} value={draft.body} onChange={(body) => patch({ body })} />
+              <FieldInsertBar scope="notice" textareaRef={bodyRef} value={draft.body} onChange={(body) => patch({ body })} />
               <textarea
                 ref={bodyRef}
                 className="min-h-[16rem] w-full rounded-lg border border-slate-200 px-3 py-2 text-sm leading-6 focus:border-blue-500 focus:outline-none"
                 value={draft.body}
                 maxLength={10000}
                 onChange={(e) => patch({ body: e.target.value })}
-                placeholder={`Örn: Sayın ${RECIPIENT_NAME_TOKEN},\n\n…`}
+                placeholder="İleti metnini yazın; kişiye özel bilgileri yukarıdaki butonlarla ekleyin."
               />
+              <TemplateWarnings scope="notice" texts={[draft.subject, draft.body]} />
+              {analysis.autos.length || analysis.fills.length ? (
+                <div className="rounded-xl border border-slate-200 bg-white p-4">
+                  <p className="mb-2 text-xs font-semibold text-slate-500">Nasıl görünecek (örnek kişi)</p>
+                  <p className="font-semibold"><TemplateText text={draft.subject} scope="notice" auto={staff[0] ? recipientAuto(staff[0], sender) : sender} /></p>
+                  <div className="mt-2 whitespace-pre-wrap break-words text-sm leading-6"><TemplateText text={draft.body} scope="notice" auto={staff[0] ? recipientAuto(staff[0], sender) : sender} /></div>
+                </div>
+              ) : null}
             </div>
           </div>
         ) : null}
@@ -315,34 +344,7 @@ export function ComposeNotice({
           </div>
         ) : null}
 
-        {draft.step === 3 ? (
-          <div className="mx-auto max-w-2xl space-y-4">
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <Pill className={NOTICE_TYPE_BADGE[draft.type]}>{label}</Pill>
-              <span className="font-semibold text-slate-900">{recipientSet.size} alıcı</span>
-              {draft.allStaff ? <span className="text-slate-500">· Tüm personel</span> : null}
-              {draft.departments.length ? (
-                <span className="text-slate-500">· {draft.departments.map(deptLabel).join(", ")}</span>
-              ) : null}
-            </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-              {sampleRecipient && (draft.body + draft.subject).includes("{{") ? (
-                <p className="mb-3 text-xs text-blue-700">Önizleme: {fullName(sampleRecipient)} adına nasıl görüneceği</p>
-              ) : null}
-              <h3 className="text-xl font-semibold text-slate-900">
-                {applyNoticePlaceholders(draft.subject, { recipientFullName: fullName(sampleRecipient) })}
-              </h3>
-              <div className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-800">
-                {applyNoticePlaceholders(draft.body, { recipientFullName: fullName(sampleRecipient) })}
-              </div>
-            </div>
-            <ul className="space-y-1 text-xs text-slate-500">
-              <li>• Her alıcı için ayrı resmi kayıt oluşur; alıcılar telefonlarına bildirim alır.</li>
-              <li>• Kimin gördüğünü “Gönderilenler” sekmesinden izleyip görmeyenlere hatırlatabilirsiniz.</li>
-              {draft.type === "IHTAR" ? <li>• İhtar yüksek öncelikli bildirim olarak iletilir.</li> : null}
-            </ul>
-          </div>
-        ) : null}
+        {draft.step === 3 ? <ComposeFinal draft={draft} ctx={ctx} patch={patch} /> : null}
       </div>
 
       <div className="flex items-center justify-between gap-3 border-t bg-white px-4 py-3 sm:px-6">

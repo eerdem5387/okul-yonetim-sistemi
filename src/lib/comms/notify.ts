@@ -71,6 +71,8 @@ export function notifyStaffComms(params: {
   staffIds: string[]
   title: string
   body: string
+  /** Kişiye özel gövde; yoksa `body` */
+  bodyById?: Record<string, string>
   data: CommsPushData
   /** Zil (Notification) kaydı da oluşturulsun mu */
   inApp?: boolean
@@ -85,7 +87,7 @@ export function notifyStaffComms(params: {
         data: ids.map((id) => ({
           type: "ILETISIM" as const,
           title: params.title,
-          message: clip(params.body, 500),
+          message: clip(params.bodyById?.[id] ?? params.body, 500),
           targetUserId: id,
           priority: params.priority ?? "NORMAL",
         })),
@@ -93,14 +95,16 @@ export function notifyStaffComms(params: {
     }
     const devices = await prisma.staffPushDevice.findMany({
       where: { staffId: { in: ids } },
-      select: { token: true },
+      select: { token: true, staffId: true },
     })
-    const tokens = [...new Set(devices.map((d) => d.token))]
+    const opts = {
+      channelId: params.official ? COMMS_CHANNEL_OFFICIAL : COMMS_CHANNEL_CHAT,
+      priority: params.official ? ("high" as const) : ("default" as const),
+    }
     await sendExpoPush(
-      buildMessages(tokens, params.title, params.body, params.data, {
-        channelId: params.official ? COMMS_CHANNEL_OFFICIAL : COMMS_CHANNEL_CHAT,
-        priority: params.official ? "high" : "default",
-      })
+      devices.flatMap((d) =>
+        buildMessages([d.token], params.title, params.bodyById?.[d.staffId] ?? params.body, params.data, opts)
+      )
     )
   })
 }
@@ -109,6 +113,8 @@ export function notifyParentsComms(params: {
   parentIds: string[]
   title: string
   body: string
+  /** Kişiye özel gövde; yoksa `body` */
+  bodyById?: Record<string, string>
   data: CommsPushData
   official?: boolean
 }) {
@@ -117,14 +123,16 @@ export function notifyParentsComms(params: {
   runLater(async () => {
     const devices = await prisma.parentPushDevice.findMany({
       where: { parentId: { in: ids } },
-      select: { token: true },
+      select: { token: true, parentId: true },
     })
-    const tokens = [...new Set(devices.map((d) => d.token))]
+    const opts = {
+      channelId: params.official ? COMMS_CHANNEL_OFFICIAL : COMMS_CHANNEL_CHAT,
+      priority: params.official ? ("high" as const) : ("default" as const),
+    }
     await sendExpoPush(
-      buildMessages(tokens, params.title, params.body, params.data, {
-        channelId: params.official ? COMMS_CHANNEL_OFFICIAL : COMMS_CHANNEL_CHAT,
-        priority: params.official ? "high" : "default",
-      })
+      devices.flatMap((d) =>
+        buildMessages([d.token], params.title, params.bodyById?.[d.parentId] ?? params.body, params.data, opts)
+      )
     )
   })
 }

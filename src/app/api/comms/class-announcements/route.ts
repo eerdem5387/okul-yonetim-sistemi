@@ -10,6 +10,8 @@ import {
   syncClassGroupParentsForParent,
 } from "@/lib/comms/sync-class-group-parents"
 import { resolveGroupAccess } from "@/lib/comms/groups"
+import { analyzeTemplate, formatFills, missingFills, renderTemplate, type AutoValues } from "@/lib/comms/placeholders"
+import { parentValuesForClass, PERSON_SELECT, personalizeAnnouncement, readFills } from "@/lib/comms/personalize"
 import { notifyParentsComms, notifyStaffComms } from "@/lib/comms/notify"
 
 export const dynamic = "force-dynamic"
@@ -25,17 +27,22 @@ export async function GET(request: NextRequest) {
       include: {
         announcement: {
           include: {
-            senderStaff: { select: { id: true, firstName: true, lastName: true } },
-            classGroup: { select: { id: true, title: true, class: { select: { name: true } } } },
+            senderStaff: { select: PERSON_SELECT },
+            classGroup: { select: { id: true, title: true, classId: true, class: { select: { name: true } } } },
           },
         },
       },
       orderBy: { createdAt: "desc" },
       take: 100,
     })
+    const valuesByClass = new Map<string, AutoValues | undefined>()
+    for (const classId of new Set(acks.map((a) => a.announcement.classGroup.classId))) {
+      valuesByClass.set(classId, (await parentValuesForClass(classId, [chat.parentId])).get(chat.parentId))
+    }
     return NextResponse.json({
       announcements: acks.map((a) => ({
         ...a.announcement,
+        ...personalizeAnnouncement(a.announcement, valuesByClass.get(a.announcement.classGroup.classId)),
         seenAt: a.seenAt,
         ackId: a.id,
       })),
@@ -76,6 +83,20 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Grup, konu ve metin zorunlu" }, { status: 400 })
   }
 
+  const analysis = analyzeTemplate("class", subject, text)
+  const fills = readFills(body?.fields)
+  const missing = missingFills(analysis.fills, fills)
+  if (analysis.unknown.length || missing.length) {
+    return NextResponse.json(
+      {
+        error: analysis.unknown.length
+          ? `Tanınmayan alan: ${analysis.unknown.join(", ")}`
+          : `Doldurulmamış alan var: ${missing.join(", ")}`,
+      },
+      { status: 400 }
+    )
+  }
+
   const access = await resolveGroupAccess(classGroupId, { kind: "staff", ...actor })
   if (!access) return NextResponse.json({ error: "Sınıf grubu bulunamadı" }, { status: 404 })
 
@@ -89,24 +110,32 @@ export async function POST(request: NextRequest) {
     )
   }
 
+  // Ortak alanlar şimdi, veliye özel alanlar okunurken dolar
+  const values = formatFills(fills)
   const announcement = await prisma.classAnnouncement.create({
     data: {
       classGroupId,
       templateId,
-      subject,
-      body: text,
+      subject: renderTemplate(subject, "class", {}, values),
+      body: renderTemplate(text, "class", {}, values),
       senderStaffId: actor.staffId,
       batchId: randomUUID(),
       acks: { create: parentIds.map((parentId) => ({ parentId })) },
     },
+    include: { senderStaff: { select: PERSON_SELECT } },
   })
   await prisma.classGroup.update({ where: { id: classGroupId }, data: { updatedAt: new Date() } })
 
   const data = { kind: "comms_class_announcement" as const, tab: "groups" as const, groupId: classGroupId }
+  const parentValues = await parentValuesForClass(access.group.classId, parentIds)
+  const staffSubject = personalizeAnnouncement(announcement, undefined).subject
   notifyParentsComms({
+    bodyById: Object.fromEntries(
+      parentIds.map((id) => [id, personalizeAnnouncement(announcement, parentValues.get(id)).subject])
+    ),
     parentIds,
     title: `Duyuru · ${access.group.title}`,
-    body: subject,
+    body: staffSubject,
     data,
     official: true,
   })
@@ -117,7 +146,7 @@ export async function POST(request: NextRequest) {
   notifyStaffComms({
     staffIds: staffMembers.map((m) => m.staffId!).filter((s) => s !== actor.staffId),
     title: `Duyuru · ${access.group.title}`,
-    body: subject,
+    body: staffSubject,
     data,
     inApp: false,
   })

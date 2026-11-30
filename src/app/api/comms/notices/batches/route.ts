@@ -77,7 +77,10 @@ export async function GET(request: NextRequest) {
       return {
         batchId: g.batchId,
         type: rep.type,
-        subject: rep.subject,
+        subject:
+          total > 1
+            ? rep.subject.replaceAll(`${rep.recipientStaff.firstName} ${rep.recipientStaff.lastName}`.trim(), "‹alıcı adı›")
+            : rep.subject,
         body: rep.body,
         createdAt: rep.createdAt,
         sender: rep.senderStaff,

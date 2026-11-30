@@ -10,6 +10,7 @@ import {
   resolveGroupAccess,
   sanitizeAttachmentUrl,
 } from "@/lib/comms/groups"
+import { parentValuesForClass, PERSON_SELECT, personalizeAnnouncement } from "@/lib/comms/personalize"
 import { markGroupRead, readerOf } from "@/lib/comms/unread"
 import { notifyParentsComms, notifyStaffComms } from "@/lib/comms/notify"
 
@@ -61,7 +62,7 @@ export async function GET(request: NextRequest, context: Ctx) {
       },
     },
     include: {
-      senderStaff: { select: { id: true, firstName: true, lastName: true } },
+      senderStaff: { select: PERSON_SELECT },
       ...(chat.kind === "parent"
         ? { acks: { where: { parentId: chat.parentId }, take: 1 } }
         : { _count: { select: { acks: true } } }),
@@ -100,6 +101,11 @@ export async function GET(request: NextRequest, context: Ctx) {
 
   if (!createdBefore) await markGroupRead(id, readerOf(chat))
 
+  const parentValues =
+    chat.kind === "parent" && announcements.length
+      ? (await parentValuesForClass(access.group.classId, [chat.parentId])).get(chat.parentId)
+      : undefined
+
   const timeline = [
     ...messages.map((m) => ({
       kind: "message" as const,
@@ -125,8 +131,7 @@ export async function GET(request: NextRequest, context: Ctx) {
       return {
         kind: "announcement" as const,
         id: a.id,
-        subject: a.subject,
-        body: a.body,
+        ...personalizeAnnouncement(a, parentValues),
         createdAt: a.createdAt,
         sender: a.senderStaff
           ? {

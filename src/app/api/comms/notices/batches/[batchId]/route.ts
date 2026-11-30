@@ -32,6 +32,8 @@ export async function GET(request: NextRequest, context: Ctx) {
     },
     recipients: rows.map((r) => ({
       noticeId: r.id,
+      subject: r.subject,
+      body: r.body,
       staff: r.recipientStaff,
       seenAt: r.seenAt,
       remindedAt: r.remindedAt,
