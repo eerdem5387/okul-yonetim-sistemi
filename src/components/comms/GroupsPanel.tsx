@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import {
+  Ban,
   ChevronLeft,
+  Flag,
   FileText,
   Loader2,
   Lock,
@@ -23,6 +25,7 @@ import { formatCommsDate } from "@/lib/comms/labels"
 import { getAuthHeaders } from "./auth"
 import { analyzeTemplate, formatFills, missingFills, type FillValues } from "@/lib/comms/placeholders"
 import { FieldInsertBar, FillForm, TemplateText, TemplateWarnings } from "./TemplateFields"
+import { BlockedDialog, MessageActionsDialog } from "./Moderation"
 import { notifyCommsUnreadChanged } from "./unread-events"
 import {
   clockTime,
@@ -242,6 +245,8 @@ function GroupThread({
   const [annOpen, setAnnOpen] = useState(false)
   const [readersFor, setReadersFor] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<null | { kind: "message" | "announcement"; id: string }>(null)
+  const [actionsFor, setActionsFor] = useState<{ id: string; senderName: string; canBlock: boolean } | null>(null)
+  const [blockedOpen, setBlockedOpen] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const stickToBottom = useRef(true)
@@ -376,6 +381,14 @@ function GroupThread({
     }
   }
 
+  const reload = () => {
+    setTimeline(null)
+    loadedOnce.current = false
+    firstLoad.current = true
+    void loadLatest()
+    onGroupChanged()
+  }
+
   const items = timeline ?? []
 
   return (
@@ -392,6 +405,9 @@ function GroupThread({
             {detail && !detail.parentsCanPost ? " · Yalnızca okul yazabilir" : ""}
           </p>
         </div>
+        <Button size="sm" variant="ghost" onClick={() => setBlockedOpen(true)} title="Engellenen kişiler">
+          <Ban className="h-4 w-4" />
+        </Button>
         {kind === "staff" && canSendAnnouncement ? (
           <Button size="sm" variant="outline" onClick={() => setAnnOpen(true)}>
             <Megaphone className="mr-1.5 h-4 w-4" /> Duyuru
@@ -512,6 +528,23 @@ function GroupThread({
                         {clockTime(item.createdAt)}
                       </p>
                     </div>
+                    {!mine ? (
+                      <button
+                        type="button"
+                        title="Şikâyet et veya engelle"
+                        aria-label="Şikâyet et veya engelle"
+                        className="mb-1 h-7 w-7 shrink-0 rounded-full text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                        onClick={() =>
+                          setActionsFor({
+                            id: item.id,
+                            senderName: item.sender?.displayName || "Silinmiş kullanıcı",
+                            canBlock: Boolean(item.sender),
+                          })
+                        }
+                      >
+                        <Flag className="mx-auto h-3.5 w-3.5" />
+                      </button>
+                    ) : null}
                     {perms?.canDelete && !mine ? (
                       <DeleteBtn onClick={() => setConfirmDelete({ kind: "message", id: item.id })} />
                     ) : null}
@@ -522,6 +555,9 @@ function GroupThread({
           </>
         )}
       </div>
+
+      <MessageActionsDialog message={actionsFor} onClose={() => setActionsFor(null)} onBlocked={reload} />
+      <BlockedDialog open={blockedOpen} onClose={() => setBlockedOpen(false)} onChanged={reload} />
 
       {perms && !perms.canPost ? (
         <div className="flex items-center justify-center gap-2 border-t bg-slate-50 px-4 py-3 text-sm text-slate-600">

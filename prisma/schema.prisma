@@ -2593,3 +2593,39 @@ model LoginThrottle {
 
   @@map("login_throttles")
 }
+
+// Sohbet güvenliği: kimlikler "staff:<id>" / "parent:<id>" biçimindedir
+model CommsBlock {
+  id         String   @id @default(cuid())
+  blockerKey String
+  blockedKey String
+  createdAt  DateTime @default(now())
+
+  @@unique([blockerKey, blockedKey])
+  @@index([blockedKey])
+  @@map("comms_blocks")
+}
+
+model CommsReport {
+  id             String    @id @default(cuid())
+  messageId      String
+  classGroupId   String
+  groupTitle     String
+  reporterKey    String
+  reporterName   String
+  senderKey      String?
+  senderName     String
+  reason         String
+  note           String?   @db.Text
+  messageBody    String    @db.Text
+  attachmentUrl  String?
+  attachmentName String?
+  outcome        String? // REMOVED | DISMISSED; null = bekliyor
+  resolvedByName String?
+  resolvedAt     DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@unique([messageId, reporterKey])
+  @@index([resolvedAt, createdAt])
+  @@map("comms_reports")
+}

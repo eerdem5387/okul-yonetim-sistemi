@@ -20,6 +20,7 @@ export type CommsBadges = {
   decidedRequests: number
   unreadAnnouncements: number
   unreadMessages: number
+  openReports?: number
 }
 
 export type CommsMe = {

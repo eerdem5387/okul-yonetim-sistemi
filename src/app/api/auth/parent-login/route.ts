@@ -244,6 +244,25 @@ export async function POST(request: NextRequest) {
 
     await clearLoginAttempts("parent", studentTcNumber)
 
+    // Silinip okul tarafından yeniden açılan hesap: veli bağlantıları öğrenci kaydından kurulur
+    if (parent.students.length === 0) {
+      const links = [
+        { relation: "ANNE" as const, name: student.motherName, tc: student.motherTc, phone: student.motherPhone },
+        { relation: "BABA" as const, name: student.fatherName, tc: student.fatherTc, phone: student.fatherPhone },
+      ].filter((l) => l.name && l.tc)
+      await prisma.parentStudent.createMany({
+        data: links.map((l) => ({
+          parentId: parent.id,
+          studentId: student.id,
+          relation: l.relation,
+          parentName: l.name,
+          parentTcNumber: l.tc,
+          parentPhone: l.phone || undefined,
+        })),
+        skipDuplicates: true,
+      })
+    }
+
     // Son giriş tarihini güncelle
     await prisma.parent.update({
       where: { id: parent.id },

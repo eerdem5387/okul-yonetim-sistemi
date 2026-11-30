@@ -11,6 +11,8 @@ import {
   sanitizeAttachmentUrl,
 } from "@/lib/comms/groups"
 import { parentValuesForClass, PERSON_SELECT, personalizeAnnouncement } from "@/lib/comms/personalize"
+import { actorKey, blockedKeys, blockersOf, notBlockedWhere } from "@/lib/comms/moderation"
+import { containsProfanity } from "@/lib/comms/profanity"
 import { markGroupRead, readerOf } from "@/lib/comms/unread"
 import { notifyParentsComms, notifyStaffComms } from "@/lib/comms/notify"
 
@@ -41,7 +43,11 @@ export async function GET(request: NextRequest, context: Ctx) {
   const createdBefore = before && !Number.isNaN(before.getTime()) ? { lt: before } : undefined
 
   const rows = await prisma.classGroupMessage.findMany({
-    where: { classGroupId: id, ...(createdBefore ? { createdAt: createdBefore } : {}) },
+    where: {
+      classGroupId: id,
+      ...(createdBefore ? { createdAt: createdBefore } : {}),
+      AND: notBlockedWhere(await blockedKeys(actorKey(chat))),
+    },
     include: {
       senderStaff: { select: { id: true, firstName: true, lastName: true } },
       senderParent: { select: PARENT_DISPLAY_SELECT },
@@ -176,6 +182,13 @@ export async function POST(request: NextRequest, context: Ctx) {
   }
   if (!text && !attachmentUrl) return NextResponse.json({ error: "Mesaj boş olamaz" }, { status: 400 })
 
+  if (containsProfanity(text)) {
+    return NextResponse.json(
+      { error: "Mesajınız uygunsuz ifade içeriyor. Düzenleyip tekrar gönderin." },
+      { status: 400 }
+    )
+  }
+
   const msg = await prisma.classGroupMessage.create({
     data: {
       classGroupId: id,
@@ -191,20 +204,20 @@ export async function POST(request: NextRequest, context: Ctx) {
   await markGroupRead(id, readerOf(chat))
 
   // Grup üyelerine bildirim (gönderen hariç)
-  const audience = await groupAudience(id)
+  const [audience, blockers] = await Promise.all([groupAudience(id), blockersOf(actorKey(chat))])
   const senderName =
     chat.kind === "staff" ? `${chat.firstName} ${chat.lastName}`.trim() : chat.displayName
   const preview = text || "📎 Ek gönderdi"
   const data = { kind: "comms_group_message" as const, tab: "groups" as const, groupId: id }
   notifyStaffComms({
-    staffIds: audience.staffIds.filter((s) => !(chat.kind === "staff" && s === chat.staffId)),
+    staffIds: audience.staffIds.filter((s) => !blockers.staff.has(s) && !(chat.kind === "staff" && s === chat.staffId)),
     title: access.group.title,
     body: `${senderName}: ${preview}`,
     data,
     inApp: false,
   })
   notifyParentsComms({
-    parentIds: audience.parentIds.filter((p) => !(chat.kind === "parent" && p === chat.parentId)),
+    parentIds: audience.parentIds.filter((p) => !blockers.parent.has(p) && !(chat.kind === "parent" && p === chat.parentId)),
     title: access.group.title,
     body: `${senderName}: ${preview}`,
     data,

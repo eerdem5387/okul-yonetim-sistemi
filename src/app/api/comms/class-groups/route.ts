@@ -9,6 +9,7 @@ import {
   syncClassGroupParentsForClass,
   syncClassGroupParentsForParent,
 } from "@/lib/comms/sync-class-group-parents"
+import { actorKey, blockedKeys, notBlockedWhere } from "@/lib/comms/moderation"
 import { readerOf, unreadMessagesByGroup } from "@/lib/comms/unread"
 
 export const dynamic = "force-dynamic"
@@ -19,11 +20,12 @@ const GROUP_INCLUDE = {
   _count: { select: { members: true, messages: true } },
 } as const
 
-async function withPreview<T extends { id: string }>(groups: T[], unread: Record<string, number>) {
+async function withPreview<T extends { id: string }>(groups: T[], unread: Record<string, number>, viewerKey: string) {
+  const hidden = notBlockedWhere(await blockedKeys(viewerKey))
   return Promise.all(
     groups.map(async (g) => {
       const last = await prisma.classGroupMessage.findFirst({
-        where: { classGroupId: g.id },
+        where: { classGroupId: g.id, AND: hidden },
         orderBy: { createdAt: "desc" },
         select: {
           body: true,
@@ -64,7 +66,7 @@ export async function GET(request: NextRequest) {
       orderBy: { updatedAt: "desc" },
     })
     const unread = await unreadMessagesByGroup(readerOf(chat))
-    return NextResponse.json({ groups: await withPreview(groups, unread) })
+    return NextResponse.json({ groups: await withPreview(groups, unread, actorKey(chat)) })
   }
 
   const actor = await resolveStaffActor(request)
@@ -84,7 +86,7 @@ export async function GET(request: NextRequest) {
     orderBy: { updatedAt: "desc" },
   })
   const unread = await unreadMessagesByGroup({ kind: "staff", staffId: actor.staffId })
-  return NextResponse.json({ groups: await withPreview(groups, unread) })
+  return NextResponse.json({ groups: await withPreview(groups, unread, actorKey(chat)) })
 }
 
 export async function POST(request: NextRequest) {

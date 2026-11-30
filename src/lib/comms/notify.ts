@@ -19,11 +19,12 @@ export type CommsPushKind =
   | "comms_request_decided"
   | "comms_class_announcement"
   | "comms_group_message"
+  | "comms_report"
 
 export type CommsPushData = {
   kind: CommsPushKind
   /** Mobilde açılacak sekme: inbox | requests | groups */
-  tab?: "inbox" | "requests" | "groups" | "sent"
+  tab?: "inbox" | "requests" | "groups" | "sent" | "reports"
   id?: string
   groupId?: string
 }

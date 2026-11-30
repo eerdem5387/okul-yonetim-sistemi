@@ -8,6 +8,7 @@ import { COMMS_UNREAD_EVENT, notifyCommsUnreadChanged } from "./unread-events"
 import { commsApi, ConfirmDialog, CountBadge, Spinner } from "./shared"
 import { OverviewPanel } from "./OverviewPanel"
 import { PeoplePanel } from "./PeoplePanel"
+import { ReportsPanel } from "./Moderation"
 import { InboxPanel } from "./InboxPanel"
 import { SentPanel } from "./SentPanel"
 import { ComposeNotice, emptyDraft, isDraftDirty, type ComposeDraft } from "./ComposeNotice"
@@ -16,9 +17,9 @@ import { GroupsPanel } from "./GroupsPanel"
 import { GrantsAdmin, TemplatesAdmin } from "./AdminPanels"
 import type { CommsMe, NoticeType } from "./types"
 
-type Tab = "overview" | "inbox" | "sent" | "people" | "compose" | "requests" | "groups" | "templates" | "grants"
+type Tab = "overview" | "inbox" | "sent" | "people" | "compose" | "requests" | "groups" | "reports" | "templates" | "grants"
 
-const VALID_TABS: Tab[] = ["overview", "inbox", "sent", "people", "compose", "requests", "groups", "templates", "grants"]
+const VALID_TABS: Tab[] = ["overview", "inbox", "sent", "people", "compose", "requests", "groups", "reports", "templates", "grants"]
 
 export function CommsLayout({ kind }: { kind: "staff" | "parent" }) {
   const router = useRouter()
@@ -98,6 +99,7 @@ export function CommsLayout({ kind }: { kind: "staff" | "parent" }) {
       tone: caps?.approveRequests ? "red" : "blue",
     })
     list.push({ key: "groups", label: "Sınıf Grupları", count: badges?.unreadMessages, tone: "blue" })
+    if (caps?.deleteComms) list.push({ key: "reports", label: "Şikâyetler", count: badges?.openReports, tone: "red" })
     if (caps?.manageTemplates) list.push({ key: "templates", label: "Şablonlar" })
     if (caps?.manageGrants) list.push({ key: "grants", label: "Yetkiler" })
     return list
@@ -238,6 +240,8 @@ export function CommsLayout({ kind }: { kind: "staff" | "parent" }) {
             focusGroupId={focusId}
             onChanged={onChanged}
           />
+        ) : tab === "reports" && caps?.deleteComms ? (
+          <ReportsPanel key={panelKey} onChanged={onChanged} />
         ) : tab === "templates" ? (
           <TemplatesAdmin key={panelKey} />
         ) : tab === "grants" ? (

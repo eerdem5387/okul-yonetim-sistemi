@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma"
+import { blockedKeys, notBlockedWhere, personKey } from "@/lib/comms/moderation"
 import type { CommsActor } from "@/lib/comms/identity"
 
 type Reader = { kind: "staff"; staffId: string } | { kind: "parent"; parentId: string }
@@ -51,6 +52,9 @@ export async function unreadMessagesByGroup(
     },
     select: { classGroupId: true, lastReadAt: true },
   })
+  const hidden = notBlockedWhere(
+    await blockedKeys(personKey({ kind: reader.kind, id: reader.kind === "staff" ? reader.staffId : reader.parentId }))
+  )
   const readMap = new Map(reads.map((r) => [r.classGroupId, r.lastReadAt]))
 
   const counts = await Promise.all(
@@ -60,6 +64,7 @@ export async function unreadMessagesByGroup(
         where: {
           classGroupId: g.classGroupId,
           createdAt: { gt: since },
+          AND: hidden,
           ...(reader.kind === "staff"
             ? { OR: [{ senderStaffId: null }, { senderStaffId: { not: reader.staffId } }] }
             : { OR: [{ senderParentId: null }, { senderParentId: { not: reader.parentId } }] }),
@@ -95,7 +100,7 @@ export async function markGroupRead(groupId: string, reader: Reader): Promise<vo
 
 /** Personel rozet sayıları (me + unread-count ortak kaynağı) */
 export async function staffBadges(staffId: string, approver: boolean) {
-  const [unreadNotices, pendingRequests, decidedUnseen, unreadMessages] = await Promise.all([
+  const [unreadNotices, pendingRequests, decidedUnseen, unreadMessages, openReports] = await Promise.all([
     prisma.officialNotice.count({ where: { recipientStaffId: staffId, seenAt: null, deletedAt: null } }),
     approver ? prisma.staffCommsRequest.count({ where: { status: "PENDING" } }) : Promise.resolve(0),
     approver
@@ -108,8 +113,9 @@ export async function staffBadges(staffId: string, approver: boolean) {
           },
         }),
     totalUnreadMessages({ kind: "staff", staffId }),
+    approver ? prisma.commsReport.count({ where: { resolvedAt: null } }) : Promise.resolve(0),
   ])
-  return { unreadNotices, pendingRequests, decidedRequests: decidedUnseen, unreadMessages }
+  return { unreadNotices, pendingRequests, decidedRequests: decidedUnseen, unreadMessages, openReports }
 }
 
 export async function parentBadges(parentId: string) {
