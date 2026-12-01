@@ -238,7 +238,7 @@ export function StudentConflictsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[92dvh] max-h-[92dvh] w-[min(96vw,72rem)] max-w-6xl flex-col overflow-hidden p-0 sm:rounded-xl">
+      <DialogContent closeOnEscape className="flex h-[92dvh] max-h-[92dvh] w-[min(96vw,72rem)] max-w-6xl flex-col overflow-hidden p-0 sm:rounded-xl">
         <DialogHeader className="shrink-0 border-b border-gray-100 px-5 pb-4 pt-5 text-left sm:px-6">
           <DialogTitle className="flex items-center gap-2 text-xl">
             <AlertTriangle className="h-5 w-5 text-amber-600" />

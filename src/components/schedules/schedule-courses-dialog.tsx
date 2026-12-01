@@ -95,7 +95,7 @@ export function ScheduleCoursesDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg w-[min(94vw,32rem)] max-h-[85vh] overflow-y-auto">
+      <DialogContent closeOnEscape className="max-w-lg w-[min(94vw,32rem)] max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <BookOpen className="h-5 w-5 text-indigo-600" />

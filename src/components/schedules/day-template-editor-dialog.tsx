@@ -147,7 +147,7 @@ export function DayTemplateEditorDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl w-[min(94vw,42rem)] max-h-[88vh] overflow-y-auto">
+      <DialogContent closeOnEscape className="max-w-2xl w-[min(94vw,42rem)] max-h-[88vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Clock className="h-5 w-5 text-indigo-600" />

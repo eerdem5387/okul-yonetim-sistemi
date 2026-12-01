@@ -18,6 +18,9 @@ export function dayIndexesForClass(saturdayEnabled?: boolean): number[] {
   return saturdayEnabled ? [...WEEKDAY_INDEXES, SATURDAY_INDEX] : [...WEEKDAY_INDEXES]
 }
 
+/** Kısa gün adları (Pazartesi ve Pazar karışmasın) */
+export const DAY_SHORT = ["", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
+
 export const DENEME_SINAVI_SUBJECT = "Deneme Sınavı"
 
 export type SlotKindHint = "LESSON" | "BREAK" | "ETUT"

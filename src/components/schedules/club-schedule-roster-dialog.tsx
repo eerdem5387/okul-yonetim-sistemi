@@ -131,7 +131,7 @@ export function ClubScheduleRosterDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90dvh] w-[min(96vw,36rem)] max-w-xl flex-col overflow-hidden p-0 sm:rounded-xl">
+      <DialogContent closeOnEscape className="flex max-h-[90dvh] w-[min(96vw,36rem)] max-w-xl flex-col overflow-hidden p-0 sm:rounded-xl">
         <DialogHeader className="shrink-0 border-b border-gray-100 px-5 py-4 text-left">
           <DialogTitle className="flex items-center gap-2 text-lg">
             <Users className="h-5 w-5 text-emerald-700" />

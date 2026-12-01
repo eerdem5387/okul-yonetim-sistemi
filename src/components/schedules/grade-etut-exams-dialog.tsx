@@ -171,7 +171,7 @@ export function GradeEtutExamsDialog({ open, onOpenChange, onChanged }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent closeOnEscape className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Sınıf düzeyi etüt denemesi</DialogTitle>
           <DialogDescription>

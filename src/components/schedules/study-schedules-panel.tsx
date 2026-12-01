@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { Loader2 } from "lucide-react"
+import { Loader2, Plus } from "lucide-react"
 import { DAY_NAMES, WEEKDAY_INDEXES, normalizeTime } from "@/lib/schedules/lesson-slots"
 import { normalizeSlotKind } from "@/lib/schedules/day-templates"
 
@@ -47,11 +47,16 @@ type GradeEtutExamRow = {
   title: string
 }
 
+/** Etüt şablonu dışındaki saatlerin satır adı */
+const OTHER_TIME = "Diğer saat"
+
 type Props = {
   refreshKey?: number
+  onSelectSession?: (sessionId: string) => void
+  onAddAt?: (slot: { dayOfWeek: number; startTime: string; endTime: string }) => void
 }
 
-export function StudySchedulesPanel({ refreshKey = 0 }: Props) {
+export function StudySchedulesPanel({ refreshKey = 0, onSelectSession, onAddAt }: Props) {
   const [groups, setGroups] = useState<StudyGroupRow[]>([])
   const [etutSlots, setEtutSlots] = useState<EtutSlot[]>([])
   const [gradeEtutExams, setGradeEtutExams] = useState<GradeEtutExamRow[]>([])
@@ -59,7 +64,6 @@ export function StudySchedulesPanel({ refreshKey = 0 }: Props) {
   const [error, setError] = useState("")
 
   const load = useCallback(async () => {
-    setLoading(true)
     setError("")
     try {
       const [groupsRes, templatesRes, denemeRes] = await Promise.all([
@@ -134,6 +138,21 @@ export function StudySchedulesPanel({ refreshKey = 0 }: Props) {
     [allSessions]
   )
 
+  /** Etüt şablonunda olmayan saatlerdeki atamalar da kaybolmadan ayrı satırda görünsün */
+  const rowSlots = useMemo(() => {
+    const keys = new Set(etutSlots.map((s) => `${normalizeTime(s.startTime)}|${normalizeTime(s.endTime)}`))
+    const extra: Array<Pick<EtutSlot, "label" | "startTime" | "endTime">> = []
+    for (const s of allSessions) {
+      const startTime = normalizeTime(s.startTime)
+      const endTime = normalizeTime(s.endTime)
+      const key = `${startTime}|${endTime}`
+      if (keys.has(key)) continue
+      keys.add(key)
+      extra.push({ label: OTHER_TIME, startTime, endTime })
+    }
+    return [...etutSlots, ...extra].sort((a, b) => a.startTime.localeCompare(b.startTime))
+  }, [etutSlots, allSessions])
+
   if (loading) {
     return (
       <div className="flex justify-center py-16 text-gray-500 gap-2">
@@ -145,17 +164,11 @@ export function StudySchedulesPanel({ refreshKey = 0 }: Props) {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold text-gray-900">Haftalık etüt programı — ÖÇG</h2>
-        <p className="text-sm text-gray-600">
-          Tüm özel çalışma gruplarının etüt atamaları burada görünür. Atama grup kartındaki{" "}
-          <strong>Program ata</strong> ile yapılır.
-        </p>
-      </div>
+      <p className="text-xs text-gray-500">Düzenlemek için atamaya, yeni program eklemek için hücredeki + işaretine tıklayın.</p>
 
       {error && <p className="text-sm text-red-600">{error}</p>}
 
-      {etutSlots.length === 0 ? (
+      {rowSlots.length === 0 ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4 text-sm text-amber-900">
           Henüz etüt saati yok. <strong>Ders saatleri</strong> içinde türü <strong>Etüt</strong> olan
           satırlar ekleyin.
@@ -166,7 +179,7 @@ export function StudySchedulesPanel({ refreshKey = 0 }: Props) {
         </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
-          <table className="w-full border-collapse min-w-[720px]">
+          <table className="w-full table-fixed border-collapse min-w-[720px]">
             <thead>
               <tr className="bg-gray-50">
                 <th className="border-b border-r border-gray-200 p-2 text-xs font-semibold text-gray-700 w-28">
@@ -183,7 +196,7 @@ export function StudySchedulesPanel({ refreshKey = 0 }: Props) {
               </tr>
             </thead>
             <tbody>
-              {etutSlots.map((slot) => (
+              {rowSlots.map((slot) => (
                 <tr key={`${slot.startTime}-${slot.endTime}`}>
                   <td className="border-b border-r border-gray-200 p-2 text-xs font-medium bg-violet-50 text-violet-900">
                     <div>{slot.label}</div>
@@ -217,32 +230,43 @@ export function StudySchedulesPanel({ refreshKey = 0 }: Props) {
                             </p>
                           </div>
                         )}
-                        {entries.length === 0 ? (
-                          denemeGrades.length === 0 ? (
-                            <div className="flex h-14 items-center justify-center text-gray-200 text-xs">
-                              —
-                            </div>
-                          ) : null
-                        ) : (
+                        {entries.length === 0 ? null : (
                           <div className="space-y-1">
                             {entries.map((row) => (
-                              <div
+                              <button
                                 key={row.id}
-                                className="w-full rounded-md border border-violet-200 bg-violet-50 px-1.5 py-1 text-left"
+                                type="button"
+                                onClick={() => onSelectSession?.(row.id)}
+                                className="w-full rounded-md border border-violet-200 bg-violet-50 px-1.5 py-1 text-left hover:bg-violet-100"
                                 title={`${row.topic}${row.room ? ` · ${row.room}` : ""}`}
                               >
                                 <p className="text-xs font-semibold text-gray-900 leading-tight truncate">
                                   {row.groupName}
                                 </p>
-                                <p className="text-[10px] text-violet-800 truncate">
+                                <p className="text-[11px] text-violet-800 truncate">
                                   {row.teacher.firstName} {row.teacher.lastName}
                                 </p>
                                 {row.topic && (
                                   <p className="text-[10px] text-gray-500 truncate">{row.topic}</p>
                                 )}
-                              </div>
+                              </button>
                             ))}
                           </div>
+                        )}
+                        {onAddAt && slot.label !== OTHER_TIME && (
+                          <button
+                            type="button"
+                            data-print-hide
+                            aria-label={`${DAY_NAMES[day]} ${slot.startTime} için program ekle`}
+                            className={`mt-1 flex w-full items-center justify-center rounded-md border border-dashed border-gray-200 text-gray-400 hover:border-violet-300 hover:bg-violet-50 hover:text-violet-700 ${
+                              entries.length === 0 ? "h-12" : "h-7"
+                            }`}
+                            onClick={() =>
+                              onAddAt({ dayOfWeek: day, startTime: slot.startTime, endTime: slot.endTime })
+                            }
+                          >
+                            <Plus className="h-4 w-4" />
+                          </button>
                         )}
                       </td>
                     )

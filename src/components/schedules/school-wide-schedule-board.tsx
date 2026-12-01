@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { KIND_UI, KindLegend, TeacherPicker, normalizeSearch } from "@/components/schedules/schedule-ui"
 import { getAuthHeaders } from "@/components/hr/hr-utils"
 import {
   DAY_NAMES,
@@ -191,16 +192,8 @@ function detectEntryKind(subjectName: string): SlotKindChoice {
 }
 
 function cellStyles(kind: SlotKindChoice | "deneme") {
-  if (kind === "deneme") {
-    return "bg-rose-50 ring-1 ring-rose-200 hover:bg-rose-100 text-rose-950"
-  }
-  if (kind === "club") {
-    return "bg-amber-50 ring-1 ring-amber-200 hover:bg-amber-100 text-amber-950"
-  }
-  if (kind === "study") {
-    return "bg-sky-50 ring-1 ring-sky-200 hover:bg-sky-100 text-sky-950"
-  }
-  return "bg-indigo-50 ring-1 ring-indigo-200 hover:bg-indigo-100 text-indigo-950"
+  const ui = KIND_UI[kind === "lesson" ? "class" : kind]
+  return `${ui.cell} ${ui.hover}`
 }
 
 export function SchoolWideScheduleBoard({
@@ -209,6 +202,9 @@ export function SchoolWideScheduleBoard({
   ortaokulSlots,
   liseSlots,
   gradeEtutExams = [],
+  day = "all",
+  search = "",
+  zoom = 1,
 }: {
   classes: ClassRow[]
   band: GradeBand
@@ -222,6 +218,10 @@ export function SchoolWideScheduleBoard({
     endTime: string
     title: string
   }>
+  day?: number | "all"
+  /** Sınıf adı (sütunları süzer) ya da ders/öğretmen (hücreleri vurgular) */
+  search?: string
+  zoom?: number
 }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
@@ -336,8 +336,9 @@ export function SchoolWideScheduleBoard({
   }, [loadSchedules])
 
   const periodRows = useMemo(
-    () => buildPeriodRows(ortaokulSlots, liseSlots),
-    [ortaokulSlots, liseSlots]
+    () =>
+      buildPeriodRows(ortaokulSlots, liseSlots).filter((r) => day === "all" || r.dayOfWeek === day),
+    [ortaokulSlots, liseSlots, day]
   )
 
   const visibleClasses = useMemo(() => {
@@ -351,6 +352,14 @@ export function SchoolWideScheduleBoard({
         return a.section.localeCompare(b.section, "tr")
       })
   }, [classes, band])
+
+  const query = normalizeSearch(search)
+  const matchingClasses = query
+    ? visibleClasses.filter((c) => c.name.toLocaleLowerCase("tr-TR").includes(query))
+    : visibleClasses
+  /** Sınıf adı eşleşmiyorsa arama ders/öğretmen vurgusu olarak çalışır */
+  const highlight = query && matchingClasses.length === 0 ? query : ""
+  const columns = highlight ? visibleClasses : matchingClasses
 
   const startToPeriod = useMemo(() => {
     const map = new Map<string, string>()
@@ -562,6 +571,22 @@ export function SchoolWideScheduleBoard({
     return map
   }, [periodRows])
 
+  const matchCount = highlight
+    ? columns.reduce(
+        (n, c) =>
+          n +
+          periodRows.reduce(
+            (m, r) =>
+              m +
+              (cellMap.get(`${c.id}|${r.dayOfWeek}|${r.periodLabel}`) ?? []).filter((s) =>
+                `${s.subjectName} ${s.teacherName}`.toLocaleLowerCase("tr-TR").includes(highlight)
+              ).length,
+            0
+          ),
+        0
+      )
+    : 0
+
   if (loading) {
     return (
       <div className="flex h-full items-center justify-center gap-2 text-gray-500">
@@ -581,25 +606,18 @@ export function SchoolWideScheduleBoard({
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-3 shrink-0 text-[11px] text-gray-600 px-0.5">
-        <span>{visibleClasses.length} sınıf</span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2.5 w-2.5 rounded-sm bg-indigo-400" /> Ders
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2.5 w-2.5 rounded-sm bg-amber-400" /> Kulüp
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2.5 w-2.5 rounded-sm bg-sky-400" /> ÖÇG
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2.5 w-2.5 rounded-sm bg-rose-400" /> Deneme
-        </span>
-        <span className="text-gray-400">· hücreye tıklayarak düzenleyin</span>
+      <div className="flex shrink-0 flex-wrap items-center gap-3 px-0.5 text-[11px] text-gray-600">
+        <span className="font-semibold text-gray-900">{columns.length} sınıf</span>
+        <KindLegend kinds={["class", "club", "study", "deneme"]} />
+        {highlight ? (
+          <span className="font-medium text-indigo-800">{matchCount} eşleşen ders vurgulandı</span>
+        ) : (
+          <span className="text-gray-500">Eklemek veya düzenlemek için hücreye tıklayın</span>
+        )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto rounded-xl border-2 border-slate-800 bg-white shadow-sm">
-        <table className="border-collapse text-left border border-slate-800">
+      <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-slate-300 bg-white shadow-sm">
+        <table className="border-collapse border border-slate-300 text-left" style={{ zoom }}>
           <thead className="sticky top-0 z-20">
             <tr className="bg-slate-900 text-white">
               <th className="sticky left-0 z-30 border-b border-r-2 border-slate-700 bg-slate-950 px-2 py-2 text-[10px] font-semibold min-w-[4.5rem] w-[4.5rem]">
@@ -608,7 +626,7 @@ export function SchoolWideScheduleBoard({
               <th className="sticky left-[4.5rem] z-30 border-b border-r-2 border-slate-600 bg-slate-900 px-2 py-2 text-[10px] font-semibold min-w-[4.25rem] w-[4.25rem]">
                 Saat
               </th>
-              {visibleClasses.map((c, i) => (
+              {columns.map((c, i) => (
                 <th
                   key={c.id}
                   className={`border-b border-slate-700 px-2 py-2 text-center min-w-[7.5rem] ${
@@ -630,18 +648,18 @@ export function SchoolWideScheduleBoard({
               return (
                 <tr
                   key={period.key}
-                  className={period.isEtut ? "bg-amber-50/40" : undefined}
+                  className={`${period.isEtut ? "bg-amber-50/40" : ""} ${showDay ? "border-t-[3px] border-t-slate-500" : ""}`}
                 >
                   {showDay ? (
                     <th
                       rowSpan={span}
-                      className="sticky left-0 z-10 border border-slate-800 border-r-2 bg-slate-100 px-2 py-1 align-middle text-[11px] font-bold text-slate-800 w-[4.5rem]"
+                      className="sticky left-0 z-10 border border-slate-200 border-r-2 bg-slate-100 px-2 py-1 align-middle text-[11px] font-bold text-slate-800 w-[4.5rem]"
                     >
                       {period.dayLabel}
                     </th>
                   ) : null}
                   <th
-                    className={`sticky left-[4.5rem] z-10 border border-slate-800 border-r-2 px-2 py-1 text-left text-[10px] font-medium whitespace-nowrap w-[4.25rem] ${
+                    className={`sticky left-[4.5rem] z-10 border border-slate-200 border-r-2 px-2 py-1 text-left text-[10px] font-medium whitespace-nowrap w-[4.25rem] ${
                       period.isEtut
                         ? "bg-amber-50 text-amber-900"
                         : "bg-slate-50 text-slate-700"
@@ -649,11 +667,10 @@ export function SchoolWideScheduleBoard({
                   >
                     {period.periodLabel}
                   </th>
-                  {visibleClasses.map((c, i) => {
+                  {columns.map((c, i) => {
                     const cells =
                       cellMap.get(`${c.id}|${period.dayOfWeek}|${period.periodLabel}`) ??
                       []
-                    const primary = cells[0] ?? null
                     const times = period.isEtut
                       ? resolveSlotTimes(c.grade, period.periodLabel, ortaokulSlots, liseSlots)
                       : null
@@ -667,19 +684,30 @@ export function SchoolWideScheduleBoard({
                               normalizeTime(e.endTime) === times.endTime
                           )
                         : null
-                    const kind = primary
-                      ? detectEntryKind(primary.subjectName)
-                      : deneme
-                        ? ("deneme" as const)
-                        : null
                     return (
                       <td
                         key={`${c.id}|${period.key}`}
-                        className={`border border-slate-800 p-0.5 align-top ${
-                          i === 0 ? "" : "border-l-[2px] border-l-slate-900"
+                        className={`border border-slate-200 p-0.5 align-top ${
+                          i === 0 ? "" : "border-l-slate-300"
                         }`}
                       >
+                        {(cells.length > 0 ? cells : [null]).map((primary, ci) => {
+                          const kind = primary
+                            ? detectEntryKind(primary.subjectName)
+                            : deneme
+                              ? ("deneme" as const)
+                              : null
+                          const dimmed =
+                            !!highlight &&
+                            !(
+                              primary &&
+                              `${primary.subjectName} ${primary.teacherName}`
+                                .toLocaleLowerCase("tr-TR")
+                                .includes(highlight)
+                            )
+                          return (
                         <button
+                          key={primary?.id ?? ci}
                           type="button"
                           onClick={() => {
                             if (deneme && !primary) {
@@ -690,7 +718,7 @@ export function SchoolWideScheduleBoard({
                             }
                             openCell(c, period, primary)
                           }}
-                          className={`w-full min-h-[2.75rem] rounded-md px-1 py-0.5 text-left transition ${
+                          className={`w-full min-h-[2.75rem] rounded-md px-1.5 py-1 text-left transition ${dimmed ? "opacity-20" : ""} ${
                             primary || deneme
                               ? cellStyles(kind!)
                               : "hover:bg-slate-100/80 border border-dashed border-transparent hover:border-slate-300"
@@ -716,7 +744,7 @@ export function SchoolWideScheduleBoard({
                                 </p>
                               ) : null}
                               {kind && kind !== "lesson" && kind !== "deneme" ? (
-                                <p className="text-[9px] font-medium uppercase tracking-wide mt-0.5 opacity-70">
+                                <p className="text-[10px] font-medium mt-0.5 opacity-70">
                                   {kind === "club" ? "Kulüp" : "ÖÇG"}
                                 </p>
                               ) : null}
@@ -726,7 +754,7 @@ export function SchoolWideScheduleBoard({
                               <p className="text-[11px] font-semibold leading-snug">
                                 {deneme.title || DENEME_SINAVI_SUBJECT}
                               </p>
-                              <p className="text-[9px] font-medium uppercase tracking-wide mt-0.5 opacity-70">
+                              <p className="text-[10px] font-medium mt-0.5 opacity-70">
                                 Deneme
                               </p>
                             </>
@@ -734,6 +762,8 @@ export function SchoolWideScheduleBoard({
                             <span className="block h-8" />
                           )}
                         </button>
+                          )
+                        })}
                       </td>
                     )
                   })}
@@ -745,7 +775,7 @@ export function SchoolWideScheduleBoard({
       </div>
 
       <Dialog open={!!edit} onOpenChange={(o) => !o && closeEdit()}>
-        <DialogContent className="max-w-md">
+        <DialogContent closeOnEscape className="min-h-[24rem] max-w-md">
           <DialogHeader>
             <DialogTitle>
               {edit
@@ -825,19 +855,7 @@ export function SchoolWideScheduleBoard({
                   </div>
                   <div className="space-y-1.5">
                     <Label>Öğretmen</Label>
-                    <select
-                      className="w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-sm"
-                      value={teacherId}
-                      onChange={(e) => setTeacherId(e.target.value)}
-                    >
-                      <option value="">Seçiniz</option>
-                      {teachers.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.firstName} {t.lastName}
-                          {t.subject ? ` (${t.subject})` : ""}
-                        </option>
-                      ))}
-                    </select>
+                    <TeacherPicker teachers={teachers} value={teacherId} onChange={setTeacherId} />
                   </div>
                 </>
               ) : null}
@@ -863,18 +881,7 @@ export function SchoolWideScheduleBoard({
                   {!clubs.find((c) => c.id === clubId)?.instructorId ? (
                     <div className="space-y-1.5 pt-1">
                       <Label>Öğretmen (kulüpte yoksa)</Label>
-                      <select
-                        className="w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-sm"
-                        value={teacherId}
-                        onChange={(e) => setTeacherId(e.target.value)}
-                      >
-                        <option value="">Seçiniz</option>
-                        {teachers.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.firstName} {t.lastName}
-                          </option>
-                        ))}
-                      </select>
+                      <TeacherPicker teachers={teachers} value={teacherId} onChange={setTeacherId} />
                     </div>
                   ) : null}
                 </div>
@@ -899,18 +906,7 @@ export function SchoolWideScheduleBoard({
                   </div>
                   <div className="space-y-1.5">
                     <Label>Öğretmen</Label>
-                    <select
-                      className="w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-sm"
-                      value={teacherId}
-                      onChange={(e) => setTeacherId(e.target.value)}
-                    >
-                      <option value="">Seçiniz</option>
-                      {teachers.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.firstName} {t.lastName}
-                        </option>
-                      ))}
-                    </select>
+                    <TeacherPicker teachers={teachers} value={teacherId} onChange={setTeacherId} />
                   </div>
                 </>
               ) : null}

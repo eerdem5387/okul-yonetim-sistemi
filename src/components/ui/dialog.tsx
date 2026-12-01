@@ -12,6 +12,8 @@ interface DialogProps {
 
 interface DialogContentProps extends React.HTMLAttributes<HTMLDivElement> {
   children: React.ReactNode
+  /** Esc tuşu pencereyi kapatsın */
+  closeOnEscape?: boolean
 }
 
 interface DialogHeaderProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -47,7 +49,7 @@ const Dialog = ({ open = false, onOpenChange = () => {}, children }: DialogProps
 }
 
 const DialogContent = React.forwardRef<HTMLDivElement, DialogContentProps>(
-  ({ className, children, ...props }, ref) => {
+  ({ className, children, closeOnEscape = false, ...props }, ref) => {
     const { open, onOpenChange } = React.useContext(DialogContext)
 
     React.useEffect(() => {
@@ -58,6 +60,21 @@ const DialogContent = React.forwardRef<HTMLDivElement, DialogContentProps>(
         document.body.style.overflow = prev
       }
     }, [open])
+
+    const closeRef = React.useRef(onOpenChange)
+    React.useEffect(() => {
+      closeRef.current = onOpenChange
+    })
+    React.useEffect(() => {
+      if (!open || !closeOnEscape) return
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key !== "Escape" || e.defaultPrevented) return
+        e.preventDefault()
+        closeRef.current(false)
+      }
+      document.addEventListener("keydown", onKey)
+      return () => document.removeEventListener("keydown", onKey)
+    }, [open, closeOnEscape])
 
     if (!open) return null
 

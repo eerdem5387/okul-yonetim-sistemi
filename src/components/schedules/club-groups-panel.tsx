@@ -1,22 +1,22 @@
 "use client"
 import { notify } from "@/lib/notify"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
+  CalendarDays,
   CalendarPlus,
   Combine,
   Copy,
+  LayoutGrid,
   Loader2,
   Pencil,
   Plus,
   Search,
   Split,
   Trash2,
-  Users,
   X,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Dialog,
   DialogContent,
@@ -28,7 +28,16 @@ import { Label } from "@/components/ui/label"
 import { getAuthHeaders } from "@/components/hr/hr-utils"
 import { DAY_NAMES, WEEKDAY_INDEXES } from "@/lib/schedules/lesson-slots"
 import { hasTimeConflict } from "@/lib/schedules/time-conflict"
-import { scheduleInstructorDeptLabel } from "@/lib/staff-counseling"
+import { ClubSchedulesPanel } from "@/components/schedules/club-schedules-panel"
+import {
+  EmptyState,
+  FilterChip,
+  LoadingState,
+  SearchField,
+  Segmented,
+  TeacherPicker,
+  normalizeSearch,
+} from "@/components/schedules/schedule-ui"
 import { ClubScheduleRosterDialog } from "@/components/schedules/club-schedule-roster-dialog"
 
 type Teacher = {
@@ -166,11 +175,15 @@ function emptySessionForm(): SessionForm {
 }
 
 type Props = {
-  onSchedulesChanged?: () => void
   refreshKey?: number
 }
 
-export function ClubGroupsPanel({ onSchedulesChanged, refreshKey = 0 }: Props = {}) {
+export function ClubGroupsPanel({ refreshKey = 0 }: Props = {}) {
+  const [view, setView] = useState<"groups" | "week">("groups")
+  const [search, setSearch] = useState("")
+  const [statusFilter, setStatusFilter] = useState<"all" | "noSchedule" | "noTeacher" | "noStudents">("all")
+  const [weekKey, setWeekKey] = useState(0)
+  const loadedOnce = useRef(false)
   const [groups, setGroups] = useState<ClubGroup[]>([])
   const [clubs, setClubs] = useState<ClubOption[]>([])
   const [teachers, setTeachers] = useState<Teacher[]>([])
@@ -201,7 +214,8 @@ export function ClubGroupsPanel({ onSchedulesChanged, refreshKey = 0 }: Props = 
   const [teacherBusyLoading, setTeacherBusyLoading] = useState(false)
 
   const load = useCallback(async () => {
-    setLoading(true)
+    // Kayıt sonrası yenilemede liste yerinde kalsın
+    if (!loadedOnce.current) setLoading(true)
     setError("")
     try {
       const [groupsRes, teachersRes, clubsSchedRes] = await Promise.all([
@@ -213,6 +227,8 @@ export function ClubGroupsPanel({ onSchedulesChanged, refreshKey = 0 }: Props = 
       if (!groupsRes.ok) throw new Error(data.error || "Gruplar alınamadı")
       setGroups(Array.isArray(data.groups) ? data.groups : [])
       setClubs(Array.isArray(data.clubs) ? data.clubs : [])
+      loadedOnce.current = true
+      setWeekKey((n) => n + 1)
 
       const tData = teachersRes.ok ? await teachersRes.json() : { staff: [] }
       setTeachers(Array.isArray(tData.staff) ? tData.staff : [])
@@ -220,8 +236,10 @@ export function ClubGroupsPanel({ onSchedulesChanged, refreshKey = 0 }: Props = 
       const schedData = clubsSchedRes.ok ? await clubsSchedRes.json() : {}
       setEtutSlots(Array.isArray(schedData.etutSlots) ? schedData.etutSlots : [])
     } catch (e) {
-      setGroups([])
-      setClubs([])
+      if (!loadedOnce.current) {
+        setGroups([])
+        setClubs([])
+      }
       setError(e instanceof Error ? e.message : "Yüklenemedi")
     } finally {
       setLoading(false)
@@ -231,10 +249,6 @@ export function ClubGroupsPanel({ onSchedulesChanged, refreshKey = 0 }: Props = 
   useEffect(() => {
     void load()
   }, [load, refreshKey])
-
-  const notifySchedulesChanged = useCallback(() => {
-    onSchedulesChanged?.()
-  }, [onSchedulesChanged])
 
   const loadTeacherBusy = useCallback(
     async (teacherId: string, excludeScheduleId?: string) => {
@@ -445,7 +459,6 @@ export function ClubGroupsPanel({ onSchedulesChanged, refreshKey = 0 }: Props = 
       }
       notify((data as { message?: string }).message || "Gruplar birleştirildi")
       await load()
-      notifySchedulesChanged()
     } finally {
       setBusy(false)
     }
@@ -490,7 +503,6 @@ export function ClubGroupsPanel({ onSchedulesChanged, refreshKey = 0 }: Props = 
       setSplitOpen(false)
       setSplitSource(null)
       await load()
-      notifySchedulesChanged()
       if (data.message) {
         // soft info via alert is ok for this workflow
         notify(data.message)
@@ -744,7 +756,6 @@ export function ClubGroupsPanel({ onSchedulesChanged, refreshKey = 0 }: Props = 
       setSessionModalOpen(false)
       setSelectedSlots([])
       await load()
-      notifySchedulesChanged()
     } finally {
       setBusy(false)
     }
@@ -761,7 +772,6 @@ export function ClubGroupsPanel({ onSchedulesChanged, refreshKey = 0 }: Props = 
         return
       }
       await load()
-      notifySchedulesChanged()
     } finally {
       setBusy(false)
     }
@@ -778,249 +788,296 @@ export function ClubGroupsPanel({ onSchedulesChanged, refreshKey = 0 }: Props = 
         return
       }
       await load()
-      notifySchedulesChanged()
     } finally {
       setBusy(false)
     }
   }
 
-  if (loading) {
-    return (
-      <div className="flex justify-center gap-2 py-16 text-gray-500">
-        <Loader2 className="h-5 w-5 animate-spin" />
-        Yükleniyor...
-      </div>
-    )
+  const closeSessionModal = () => {
+    if (
+      selectedSlots.length > 0 &&
+      !confirm(`${selectedSlots.length} kaydedilmemiş seçim var. Kapatılsın mı?`)
+    ) {
+      return
+    }
+    setSelectedSlots([])
+    setSessionModalOpen(false)
   }
+
+  const matchesStatus = (g: ClubGroup, status: typeof statusFilter) => {
+    if (status === "noSchedule") return g.schedules.length === 0
+    if (status === "noStudents") return g.students.length === 0
+    if (status === "noTeacher") {
+      return g.schedules.length > 0
+        ? g.schedules.some((s) => !s.instructorId && !s.instructor && !g.club.instructor)
+        : !g.club.instructor
+    }
+    return true
+  }
+
+  const q = normalizeSearch(search)
+  const visibleGroups = groups
+    .filter((g) => {
+      if (!matchesStatus(g, statusFilter)) return false
+      if (!q) return true
+      return [
+        g.name,
+        g.club.name,
+        groupInstructorLabel(g),
+        ...g.students.map((m) => `${m.student.firstName} ${m.student.lastName}`),
+      ]
+        .join(" ")
+        .toLocaleLowerCase("tr-TR")
+        .includes(q)
+    })
+    .sort(
+      (a, b) =>
+        a.club.name.localeCompare(b.club.name, "tr") ||
+        a.name.localeCompare(b.name, "tr", { numeric: true })
+    )
+
+  if (loading) return <LoadingState />
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h2 className="text-lg font-semibold text-gray-900">Kulüp grupları</h2>
-          <p className="text-sm text-gray-600">
-            Başvurusu yoğun kulüpleri <strong>Grubu böl</strong> ile A/B gruplarına ayırıp her
-            birine ayrı gün programı atayabilirsiniz. Günlük muafiyetler program satırından
-            yönetilir.
-          </p>
+      <div className="space-y-3 rounded-2xl bg-white p-3 shadow-sm sm:p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Segmented
+            label="Kulüp görünümü"
+            value={view}
+            onChange={setView}
+            options={[
+              {
+                id: "groups" as const,
+                label: "Gruplar",
+                icon: <LayoutGrid className="h-3.5 w-3.5" />,
+                count: groups.length,
+              },
+              {
+                id: "week" as const,
+                label: "Haftalık program",
+                icon: <CalendarDays className="h-3.5 w-3.5" />,
+                count: groups.reduce((n, g) => n + g.schedules.length, 0),
+              },
+            ]}
+          />
+          <Button type="button" size="sm" onClick={openCreate}>
+            <Plus className="h-4 w-4" />
+            Yeni grup
+          </Button>
         </div>
-        <Button type="button" onClick={openCreate} className="shrink-0">
-          <Plus className="mr-1.5 h-4 w-4" />
-          Yeni grup
-        </Button>
+        {view === "groups" && (
+          <div className="flex flex-wrap items-center gap-2">
+            <SearchField
+              value={search}
+              onChange={setSearch}
+              placeholder="Kulüp, grup, öğrenci veya öğretmen ara"
+              className="w-full sm:w-80"
+            />
+            {(
+              [
+                ["noSchedule", "Programsız"],
+                ["noTeacher", "Öğretmensiz"],
+                ["noStudents", "Öğrencisiz"],
+              ] as const
+            ).map(([id, label]) => (
+              <FilterChip
+                key={id}
+                active={statusFilter === id}
+                onClick={() => setStatusFilter((v) => (v === id ? "all" : id))}
+              >
+                {label} {groups.filter((g) => matchesStatus(g, id)).length}
+              </FilterChip>
+            ))}
+          </div>
+        )}
       </div>
 
-      {error && <p className="text-sm text-rose-600">{error}</p>}
+      {error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p>}
 
-      {groups.length === 0 ? (
-        <Card className="border-0 shadow-sm">
-          <CardContent className="py-12 text-center text-sm text-gray-500">
-            Henüz kulüp grubu yok. Başvurulardan otomatik oluşturabilir veya “Yeni grup” ile
-            ekleyebilirsiniz.
-          </CardContent>
-        </Card>
+      {view === "week" ? (
+        <div className="rounded-2xl bg-white p-3 shadow-sm sm:p-4">
+          <ClubSchedulesPanel refreshKey={weekKey} onRosterChanged={() => void load()} />
+        </div>
+      ) : groups.length === 0 ? (
+        error ? null : <EmptyState title="Henüz kulüp grubu yok" hint="“Yeni grup” ile ekleyebilirsiniz." />
+      ) : visibleGroups.length === 0 ? (
+        <EmptyState
+          title="Filtrelere uyan grup yok"
+          action={
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setSearch("")
+                setStatusFilter("all")
+              }}
+            >
+              Filtreleri temizle
+            </Button>
+          }
+        />
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {groups.map((g) => (
-            <Card key={g.id} className="border border-gray-200 shadow-sm">
-              <CardHeader className="pb-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <CardTitle className="truncate text-base flex items-center gap-2">
-                      <span className="truncate">{g.name}</span>
-                      {(groupsByClubCount.get(g.clubId) ?? 0) > 1 ? (
-                        <span className="shrink-0 rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
-                          çoklu grup
-                        </span>
-                      ) : null}
-                    </CardTitle>
-                    <CardDescription className="truncate">
-                      {g.club.name}
-                      {g.name !== g.club.name ? ` · alt grup` : ""}
-                    </CardDescription>
-                  </div>
-                  <div className="flex shrink-0 gap-1">
-                    {findAbSibling(g) ? (
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
-                        className="h-8 w-8 text-indigo-700"
-                        title="A/B gruplarını birleştir (Salı programı)"
-                        disabled={busy}
-                        onClick={() => void mergeWithSibling(g)}
-                      >
-                        <Combine className="h-4 w-4" />
-                      </Button>
-                    ) : null}
-                    <Button
-                      type="button"
-                      size="icon"
-                      variant="ghost"
-                      className="h-8 w-8"
-                      title="Grubu böl"
-                      disabled={busy || g.students.length < 2}
-                      onClick={() => openSplit(g)}
-                    >
-                      <Split className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      type="button"
-                      size="icon"
-                      variant="ghost"
-                      className="h-8 w-8"
-                      onClick={() => openEdit(g)}
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      type="button"
-                      size="icon"
-                      variant="ghost"
-                      className="h-8 w-8 text-rose-600"
-                      disabled={busy}
-                      onClick={() => void remove(g)}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
+        <div className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {visibleGroups.map((g) => (
+            <article key={g.id} className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="break-words text-base font-semibold text-gray-900">{g.name}</h3>
+                  <p className="mt-0.5 text-xs text-gray-500">
+                    {g.name !== g.club.name ? `${g.club.name} · ` : ""}
+                    {groupInstructorLabel(g) || <span className="text-amber-700">Öğretmen atanmadı</span>}
+                    {(groupsByClubCount.get(g.clubId) ?? 0) > 1
+                      ? ` · kulüpte ${groupsByClubCount.get(g.clubId)} grup`
+                      : ""}
+                  </p>
                 </div>
-              </CardHeader>
-              <CardContent className="space-y-3 text-sm">
-                <p className="flex items-center gap-1.5 text-gray-700">
-                  <Users className="h-4 w-4 text-gray-500" />
-                  {g.students.length} öğrenci
-                  {groupInstructorLabel(g) ? ` · ${groupInstructorLabel(g)}` : ""}
-                </p>
-                {g.students.length > 0 ? (
-                  <div className="max-h-20 overflow-y-auto text-xs text-gray-600 leading-relaxed pr-0.5">
-                    {g.students
-                      .map((m) => `${m.student.firstName} ${m.student.lastName}`)
-                      .join(", ")}
-                  </div>
-                ) : (
-                  <p className="text-xs text-amber-700">Düzenle → öğrenci ekleyin</p>
-                )}
+                <div className="flex shrink-0 gap-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 w-8 p-0"
+                    title="Grubu ve öğrencileri düzenle"
+                    aria-label={`${g.name} grubunu düzenle`}
+                    onClick={() => openEdit(g)}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 w-8 p-0 text-rose-600"
+                    title="Grubu sil"
+                    aria-label={`${g.name} grubunu sil`}
+                    disabled={busy}
+                    onClick={() => void remove(g)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
 
-                {g.schedules.length > 0 ? (
-                  <ul className="space-y-1.5">
-                    {g.schedules.map((sess) => {
-                      const exclusions = sess.exclusions ?? []
-                      return (
-                      <li
-                        key={sess.id}
-                        className="rounded-lg border border-emerald-100 bg-emerald-50/50 px-2.5 py-2 text-xs"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <button
-                            type="button"
-                            className="min-w-0 flex-1 text-left rounded-md hover:bg-emerald-100/60 px-1 py-0.5 -mx-1"
-                            onClick={() => setRosterId(sess.id)}
-                            title="Öğrenci listesini aç"
-                          >
-                            <p className="font-medium text-gray-900">
-                              {DAY_NAMES[sess.dayOfWeek]} · {sess.startTime}–{sess.endTime}
-                            </p>
-                            {sess.room ? (
-                              <p className="text-gray-600 truncate">{sess.room}</p>
-                            ) : null}
-                            {exclusions.length > 0 ? (
-                              <p
-                                className="mt-1 text-[11px] leading-snug text-amber-800"
-                                title={exclusions
-                                  .map(
-                                    (e) =>
-                                      `${e.student.firstName} ${e.student.lastName}`
-                                  )
-                                  .join(", ")}
-                              >
-                                {exclusions.length} öğrenci bu günden muaf
-                                {exclusions.length <= 3
-                                  ? `: ${exclusions
-                                      .map(
-                                        (e) =>
-                                          `${e.student.firstName} ${e.student.lastName}`
-                                      )
-                                      .join(", ")}`
-                                  : ""}
-                              </p>
-                            ) : (
-                              <p className="mt-1 text-[11px] text-emerald-800">
-                                Öğrencileri gör / düzenle
-                              </p>
-                            )}
-                          </button>
-                          <div className="flex gap-1 shrink-0">
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-7 w-7 p-0"
-                              onClick={() => openEditSession(g, sess)}
-                            >
-                              <Pencil className="h-3 w-3" />
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-7 w-7 p-0 text-red-600"
-                              disabled={busy}
-                              onClick={() => void removeSchedule(sess.id)}
-                            >
-                              <Trash2 className="h-3 w-3" />
-                            </Button>
-                          </div>
-                        </div>
+              {g.students.length > 0 ? (
+                <details className="mt-2 text-xs text-gray-600">
+                  <summary className="cursor-pointer py-1 font-medium text-gray-700">
+                    {g.students.length} öğrenci
+                  </summary>
+                  <ul className="mt-1 max-h-40 space-y-0.5 overflow-y-auto">
+                    {g.students.map((m) => (
+                      <li key={m.student.id}>
+                        {m.student.firstName} {m.student.lastName}
+                        <span className="text-gray-400"> · {m.student.grade}</span>
                       </li>
-                      )
-                    })}
+                    ))}
                   </ul>
-                ) : (
-                  <p className="text-xs text-amber-700">Henüz etüt ataması yok</p>
-                )}
+                </details>
+              ) : (
+                <button
+                  type="button"
+                  className="mt-2 py-1 text-xs font-medium text-amber-700 hover:underline"
+                  onClick={() => openEdit(g)}
+                >
+                  Öğrenci yok — ekle
+                </button>
+              )}
 
-                <div className="flex flex-wrap gap-2">
-                  {findAbSibling(g) ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="flex-1 border-indigo-300 text-indigo-900 hover:bg-indigo-50"
-                      disabled={busy}
-                      onClick={() => void mergeWithSibling(g)}
-                      title="A/B gruplarını birleştir, Salı programı kalsın"
-                    >
-                      <Combine className="h-3.5 w-3.5 mr-1.5" />
-                      Birleştir
-                    </Button>
-                  ) : null}
+              {g.schedules.length > 0 && (
+                <ul className="mt-2 space-y-1.5">
+                  {g.schedules.map((sess) => {
+                    const exclusions = sess.exclusions ?? []
+                    return (
+                      <li key={sess.id} className="flex items-stretch rounded-lg bg-amber-50 text-xs">
+                        <button
+                          type="button"
+                          className="min-w-0 flex-1 rounded-l-lg px-2.5 py-2 text-left hover:bg-amber-100"
+                          onClick={() => setRosterId(sess.id)}
+                          title={
+                            exclusions.length > 0
+                              ? `Muaf: ${exclusions
+                                  .map((e) => `${e.student.firstName} ${e.student.lastName}`)
+                                  .join(", ")}`
+                              : "Öğrenci listesini aç"
+                          }
+                        >
+                          <span className="block font-semibold text-amber-950">
+                            {DAY_NAMES[sess.dayOfWeek]} {sess.startTime}–{sess.endTime}
+                          </span>
+                          <span className="block text-amber-900">
+                            {[
+                              sess.room,
+                              exclusions.length > 0 ? `${exclusions.length} muaf` : "",
+                              "öğrenci listesi",
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          title="Atamayı düzenle"
+                          aria-label="Atamayı düzenle"
+                          className="shrink-0 px-2 text-gray-700 hover:bg-amber-100"
+                          onClick={() => openEditSession(g, sess)}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Atamayı sil"
+                          aria-label="Atamayı sil"
+                          disabled={busy}
+                          className="shrink-0 rounded-r-lg px-2 text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+                          onClick={() => void removeSchedule(sess.id)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" className="flex-1" onClick={() => openCreateSession(g)}>
+                  <CalendarPlus className="h-3.5 w-3.5" />
+                  Program ata
+                </Button>
+                {g.students.length >= 2 && (
                   <Button
                     size="sm"
-                    variant="outline"
-                    className="flex-1"
-                    disabled={busy || g.students.length < 2}
+                    variant="ghost"
+                    className="px-3"
+                    disabled={busy}
                     onClick={() => openSplit(g)}
                     title="Öğrencileri iki gruba ayır"
                   >
-                    <Split className="h-3.5 w-3.5 mr-1.5" />
-                    Grubu böl
+                    <Split className="h-3.5 w-3.5" />
+                    Böl
                   </Button>
+                )}
+                {findAbSibling(g) && (
                   <Button
                     size="sm"
-                    variant="outline"
-                    className="flex-1"
-                    onClick={() => openCreateSession(g)}
+                    variant="ghost"
+                    className="px-3 text-indigo-800"
+                    disabled={busy}
+                    onClick={() => void mergeWithSibling(g)}
+                    title="A/B gruplarını birleştir, Salı programı kalsın"
                   >
-                    <CalendarPlus className="h-3.5 w-3.5 mr-1.5" />
-                    Program ata
+                    <Combine className="h-3.5 w-3.5" />
+                    Birleştir
                   </Button>
-                </div>
-              </CardContent>
-            </Card>
+                )}
+              </div>
+            </article>
           ))}
         </div>
       )}
 
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent closeOnEscape className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>{editing ? "Grubu düzenle" : "Yeni kulüp grubu"}</DialogTitle>
           </DialogHeader>
@@ -1195,11 +1252,11 @@ export function ClubGroupsPanel({ onSchedulesChanged, refreshKey = 0 }: Props = 
       <Dialog
         open={sessionModalOpen}
         onOpenChange={(open) => {
-          if (!open) setSessionModalOpen(false)
+          if (!open) closeSessionModal()
           else setSessionModalOpen(true)
         }}
       >
-        <DialogContent className="max-w-6xl w-[min(96vw,72rem)] max-h-[92vh] overflow-y-auto p-0">
+        <DialogContent closeOnEscape className="max-w-6xl w-[min(96vw,72rem)] max-h-[92vh] overflow-y-auto p-0">
           <div className="sticky top-0 z-10 border-b bg-white px-6 pt-6 pb-4">
             <DialogHeader className="pr-8 mb-0">
               <DialogTitle className="text-xl">
@@ -1209,27 +1266,20 @@ export function ClubGroupsPanel({ onSchedulesChanged, refreshKey = 0 }: Props = 
             </DialogHeader>
           </div>
 
-          <div className="px-6 py-5 space-y-6">
+          <div className="min-h-[22rem] px-6 py-5 space-y-6">
             <div className="grid gap-4 sm:grid-cols-[1fr_160px]">
               <div>
                 <Label>Öğretmen / Rehberlik (opsiyonel)</Label>
-                <select
-                  className="mt-1.5 w-full rounded-md border border-gray-200 bg-white px-3 py-2.5 text-sm"
-                  value={sessionForm.teacherId}
-                  onChange={(e) => setSessionForm({ ...sessionForm, teacherId: e.target.value })}
-                >
-                  <option value="">Sonra atanacak</option>
-                  {teachers.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.firstName} {t.lastName}
-                      {t.department && t.department !== "OGRETMEN"
-                        ? ` (${scheduleInstructorDeptLabel(t.department)})`
-                        : t.subject
-                          ? ` (${t.subject})`
-                          : ""}
-                    </option>
-                  ))}
-                </select>
+                <div className="mt-1.5">
+                  <TeacherPicker
+                    autoFocus
+                    teachers={teachers}
+                    value={sessionForm.teacherId}
+                    onChange={(teacherId) => setSessionForm((prev) => ({ ...prev, teacherId }))}
+                    emptyLabel="Sonra atanacak"
+                    allowClear
+                  />
+                </div>
               </div>
               <div>
                 <Label>Derslik</Label>
@@ -1360,7 +1410,7 @@ export function ClubGroupsPanel({ onSchedulesChanged, refreshKey = 0 }: Props = 
             <Button
               variant="outline"
               className="sm:w-28"
-              onClick={() => setSessionModalOpen(false)}
+              onClick={closeSessionModal}
               disabled={busy}
             >
               İptal
@@ -1392,7 +1442,7 @@ export function ClubGroupsPanel({ onSchedulesChanged, refreshKey = 0 }: Props = 
           }
         }}
       >
-        <DialogContent className="max-w-2xl max-h-[92vh] overflow-y-auto">
+        <DialogContent closeOnEscape className="max-w-2xl max-h-[92vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               Grubu böl
@@ -1537,7 +1587,6 @@ export function ClubGroupsPanel({ onSchedulesChanged, refreshKey = 0 }: Props = 
         }}
         onChanged={() => {
           void load()
-          notifySchedulesChanged()
         }}
       />
     </div>

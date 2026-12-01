@@ -1,7 +1,7 @@
 "use client"
 import { notify } from "@/lib/notify"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Calendar, Loader2, Plus, Search, Trash2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -87,7 +87,6 @@ function withResolvedKinds(slots: GridSlot[]): GridSlot[] {
 
 export function ClassScheduleGrid({
   classId,
-  className,
   schedules,
   onChanged,
   slots: slotsProp,
@@ -98,7 +97,6 @@ export function ClassScheduleGrid({
   gradeEtutExams = [],
 }: {
   classId: string
-  className?: string
   schedules: ScheduleRow[]
   onChanged: () => void
   slots?: GridSlot[]
@@ -384,11 +382,11 @@ export function ClassScheduleGrid({
     return (
       <td
         key={`${day}-${slot.id}`}
-        className={`border-b border-gray-100 p-1.5 cursor-pointer align-top transition-colors ${
+        className={`border-b border-l border-gray-200 p-1.5 cursor-pointer align-top transition-colors ${
           row
             ? day === SATURDAY_INDEX
               ? "bg-violet-50/80 hover:bg-violet-100/80"
-              : "bg-emerald-50/80 hover:bg-emerald-100/80"
+              : "bg-indigo-50/80 hover:bg-indigo-100/80"
             : "hover:bg-blue-50"
         }`}
         onClick={() => openCell(day, slot.startTime, slot.endTime)}
@@ -421,22 +419,8 @@ export function ClassScheduleGrid({
 
   return (
     <div className="space-y-4">
-      {className && (
-        <p className="text-sm text-gray-600">
-          <span className="font-semibold text-gray-900">{className}</span> haftalık programı — ders
-          hücrelerine tıklayın. Saat şablonu:{" "}
-          <span className="font-medium">Ders saatleri</span> butonundan düzenlenir.
-          {saturdayEnabled && (
-            <span className="ml-1 text-violet-700">
-              Cumartesi açık
-              {isExamOnly ? " (yalnızca deneme sınavı)" : ""}.
-            </span>
-          )}
-        </p>
-      )}
-
       <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
-        <table className="w-full border-collapse min-w-[720px]">
+        <table className="w-full table-fixed border-collapse min-w-[720px]">
           <thead>
             <tr className="bg-gray-50">
               <th className="border-b border-r border-gray-200 p-2 text-xs font-semibold text-gray-700 w-28">
@@ -486,7 +470,7 @@ export function ClassScheduleGrid({
             </p>
           </div>
           <div className="overflow-x-auto rounded-xl border border-rose-100 bg-white">
-            <table className="w-full border-collapse min-w-[720px]">
+            <table className="w-full table-fixed border-collapse min-w-[720px]">
               <thead>
                 <tr className="bg-rose-50/80">
                   <th className="border-b border-r border-rose-100 p-2 text-xs font-semibold text-rose-900 w-28">
@@ -659,7 +643,7 @@ export function ClassScheduleGrid({
           else setModalOpen(true)
         }}
       >
-        <DialogContent className="sm:max-w-md">
+        <DialogContent closeOnEscape className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center justify-between gap-2 pr-6">
               <span>{editing ? "Dersi düzenle" : "Ders ekle"}</span>
@@ -918,9 +902,14 @@ export function useClassSchedules(classId: string | null) {
   const [schedules, setSchedules] = useState<ScheduleRow[]>([])
   const [loading, setLoading] = useState(false)
 
+  const requestRef = useRef(0)
+
   const load = useCallback(async () => {
+    // Sınıflar hızlı gezilirken geç gelen yanıt başka sınıfın programını göstermesin
+    const request = ++requestRef.current
     if (!classId) {
       setSchedules([])
+      setLoading(false)
       return
     }
     setLoading(true)
@@ -928,15 +917,16 @@ export function useClassSchedules(classId: string | null) {
       const res = await fetch(`/api/schedules?classId=${classId}`, { cache: "no-store" })
       if (!res.ok) throw new Error("fail")
       const data = await res.json()
-      setSchedules(Array.isArray(data.schedules) ? data.schedules : [])
+      if (request === requestRef.current) setSchedules(Array.isArray(data.schedules) ? data.schedules : [])
     } catch {
-      setSchedules([])
+      if (request === requestRef.current) setSchedules([])
     } finally {
-      setLoading(false)
+      if (request === requestRef.current) setLoading(false)
     }
   }, [classId])
 
   useEffect(() => {
+    setSchedules([])
     void load()
   }, [load])
 

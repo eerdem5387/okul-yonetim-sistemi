@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { Download, Loader2 } from "lucide-react"
 import { ClubScheduleRosterDialog } from "@/components/schedules/club-schedule-roster-dialog"
 import { Button } from "@/components/ui/button"
-import { DAY_NAMES, WEEKDAY_INDEXES } from "@/lib/schedules/lesson-slots"
+import { DAY_NAMES, WEEKDAY_INDEXES, normalizeTime } from "@/lib/schedules/lesson-slots"
 import { staffAuthHeaders } from "@/lib/permissions/client"
 
 type Instructor = {
@@ -55,6 +55,7 @@ type ClubScheduleRow = {
   endTime: string
   room: string | null
   notes: string | null
+  instructor?: Instructor | null
   club: ClubRow
   clubGroup?: { id: string; name: string; _count: { students: number } } | null
   exclusions?: Array<{ studentId: string }>
@@ -113,7 +114,6 @@ export function ClubSchedulesPanel({ refreshKey = 0, onRosterChanged }: Props) {
   }
 
   const load = useCallback(async () => {
-    setLoading(true)
     setError("")
     try {
       const res = await fetch("/api/schedules/clubs", { cache: "no-store" })
@@ -140,7 +140,10 @@ export function ClubSchedulesPanel({ refreshKey = 0, onRosterChanged }: Props) {
   const cellEntries = useCallback(
     (day: number, start: string, end: string) =>
       schedules.filter(
-        (s) => s.dayOfWeek === day && s.startTime === start && s.endTime === end
+        (s) =>
+          s.dayOfWeek === day &&
+          normalizeTime(s.startTime) === normalizeTime(start) &&
+          normalizeTime(s.endTime) === normalizeTime(end)
       ),
     [schedules]
   )
@@ -151,6 +154,21 @@ export function ClubSchedulesPanel({ refreshKey = 0, onRosterChanged }: Props) {
     )
     return groups.filter((g) => !assigned.has(g.id))
   }, [groups, schedules])
+
+  /** Etüt şablonunda olmayan saatlerdeki atamalar da kaybolmadan ayrı satırda görünsün */
+  const rowSlots = useMemo(() => {
+    const keys = new Set(etutSlots.map((s) => `${normalizeTime(s.startTime)}|${normalizeTime(s.endTime)}`))
+    const extra: Array<Pick<EtutSlot, "label" | "startTime" | "endTime">> = []
+    for (const s of schedules) {
+      const startTime = normalizeTime(s.startTime)
+      const endTime = normalizeTime(s.endTime)
+      const key = `${startTime}|${endTime}`
+      if (keys.has(key)) continue
+      keys.add(key)
+      extra.push({ label: "Diğer saat", startTime, endTime })
+    }
+    return [...etutSlots, ...extra].sort((a, b) => a.startTime.localeCompare(b.startTime))
+  }, [etutSlots, schedules])
 
   if (loading) {
     return (
@@ -164,13 +182,9 @@ export function ClubSchedulesPanel({ refreshKey = 0, onRosterChanged }: Props) {
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h2 className="text-lg font-semibold text-gray-900">Haftalık etüt programı — Kulüpler</h2>
-          <p className="text-sm text-gray-600">
-            Bir kulüp hücresine tıklayarak o gün/saatteki öğrencileri görüp ekleyip çıkarabilirsiniz.
-            Program ataması grup kartındaki <strong>Program ata</strong> ile yapılır.
-          </p>
-        </div>
+        <p className="text-xs text-gray-500">
+          Öğrencileri görmek, eklemek veya çıkarmak için bir etüde tıklayın.
+        </p>
         <Button
           type="button"
           variant="outline"
@@ -190,14 +204,14 @@ export function ClubSchedulesPanel({ refreshKey = 0, onRosterChanged }: Props) {
 
       {error && <p className="text-sm text-red-600">{error}</p>}
 
-      {etutSlots.length === 0 ? (
+      {rowSlots.length === 0 ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4 text-sm text-amber-900">
           Henüz etüt saati yok. <strong>Ders saatleri</strong> içinde türü{" "}
           <strong>Etüt</strong> olan satırlar ekleyin.
         </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
-          <table className="w-full border-collapse min-w-[720px]">
+          <table className="w-full table-fixed border-collapse min-w-[720px]">
             <thead>
               <tr className="bg-gray-50">
                 <th className="border-b border-r border-gray-200 p-2 text-xs font-semibold text-gray-700 w-28">
@@ -214,9 +228,9 @@ export function ClubSchedulesPanel({ refreshKey = 0, onRosterChanged }: Props) {
               </tr>
             </thead>
             <tbody>
-              {etutSlots.map((slot) => (
+              {rowSlots.map((slot) => (
                 <tr key={`${slot.startTime}-${slot.endTime}`}>
-                  <td className="border-b border-r border-gray-200 p-2 text-xs font-medium bg-emerald-50 text-emerald-900">
+                  <td className="border-b border-r border-gray-200 p-2 text-xs font-medium bg-amber-50 text-amber-900">
                     <div>{slot.label}</div>
                     <div className="text-[10px] opacity-70 font-normal">
                       {slot.startTime}–{slot.endTime}
@@ -267,7 +281,7 @@ export function ClubSchedulesPanel({ refreshKey = 0, onRosterChanged }: Props) {
                                   key={row.id}
                                   type="button"
                                   onClick={() => setRosterId(row.id)}
-                                  className="w-full rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-1 text-left transition hover:border-emerald-400 hover:bg-emerald-100/80 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-emerald-400/50"
+                                  className="w-full rounded-md border border-amber-200 bg-amber-50 px-1.5 py-1 text-left transition hover:border-amber-400 hover:bg-amber-100/80 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-amber-400/50"
                                   title="Öğrenci listesini aç"
                                 >
                                   <p className="text-xs font-semibold text-gray-900 leading-tight truncate">
@@ -279,10 +293,10 @@ export function ClubSchedulesPanel({ refreshKey = 0, onRosterChanged }: Props) {
                                     {active} öğrenci
                                     {muaf > 0 ? ` · ${muaf} muaf` : ""}
                                   </p>
-                                  {row.club.instructor && (
+                                  {(row.instructor ?? row.club.instructor) && (
                                     <p className="text-[10px] text-indigo-700 truncate">
-                                      {row.club.instructor.firstName}{" "}
-                                      {row.club.instructor.lastName}
+                                      {(row.instructor ?? row.club.instructor)?.firstName}{" "}
+                                      {(row.instructor ?? row.club.instructor)?.lastName}
                                     </p>
                                   )}
                                   {row.room && (
@@ -316,7 +330,7 @@ export function ClubSchedulesPanel({ refreshKey = 0, onRosterChanged }: Props) {
 
       {groups.length === 0 && (
         <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-          Önce yukarıdan kulüp gruplarını oluşturun; ardından karttan Program ata ile etüt
+          Önce Gruplar görünümünde kulüp gruplarını oluşturun; ardından karttan Program ata ile etüt
           yerleştirin.
         </p>
       )}

@@ -1,9 +1,8 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { Loader2 } from "lucide-react"
+import { EmptyState, KIND_UI, KindLegend, LoadingState, normalizeSearch } from "@/components/schedules/schedule-ui"
 import { ClubScheduleRosterDialog } from "@/components/schedules/club-schedule-roster-dialog"
-import { StudentEtutMatrixBoard } from "@/components/schedules/student-etut-matrix-board"
 import {
   DAY_NAMES,
   WEEKDAY_INDEXES,
@@ -106,16 +105,22 @@ function clubCellLabel(s: ClubScheduleRow): string {
   return clubName
 }
 
+/** Öğretmeni atanmamış kulüp etütleri de tabloda görünsün */
+const NO_TEACHER = "__none__"
+
 export function ClubStudyWideScheduleBoard({
   kindFilter = "all",
-  onlyScheduled = true,
-  bandHint = "all",
+  search = "",
+  day = "all",
+  zoom = 1,
+  onSelectSession,
 }: {
   kindFilter?: KindFilter
-  onlyScheduled?: boolean
-  bandHint?: "all" | "ortaokul" | "lise"
+  search?: string
+  day?: number | "all"
+  zoom?: number
+  onSelectSession?: (sessionId: string) => void
 }) {
-  const [sheet, setSheet] = useState<"groups" | "students">("groups")
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [clubSchedules, setClubSchedules] = useState<ClubScheduleRow[]>([])
@@ -125,7 +130,6 @@ export function ClubStudyWideScheduleBoard({
   const [hasEtutSlots, setHasEtutSlots] = useState(true)
 
   const load = useCallback(async () => {
-    setLoading(true)
     setError("")
     try {
       const [clubsRes, studyRes, templatesRes, denemeRes] = await Promise.all([
@@ -232,8 +236,10 @@ export function ClubStudyWideScheduleBoard({
     const cols = [...map.values()].sort((a, b) =>
       a.name.localeCompare(b.name, "tr", { sensitivity: "base" }),
     )
-    return onlyScheduled ? cols : cols
-  }, [clubSchedules, studySessions, kindFilter, onlyScheduled])
+    const missing =
+      kindFilter !== "study" && clubSchedules.some((s) => !resolveClubInstructor(s)?.id)
+    return missing ? [{ id: NO_TEACHER, name: "Öğretmen atanmamış" }, ...cols] : cols
+  }, [clubSchedules, studySessions, kindFilter])
 
   const cellMap = useMemo(() => {
     const map = new Map<string, CellItem[]>()
@@ -249,14 +255,13 @@ export function ClubStudyWideScheduleBoard({
       for (const s of clubSchedules) {
         if (!WEEKDAY_INDEXES.includes(s.dayOfWeek as (typeof WEEKDAY_INDEXES)[number])) continue
         const staff = resolveClubInstructor(s)
-        if (!staff?.id) continue
         const start = normalizeTime(s.startTime)
         const end = normalizeTime(s.endTime)
         const total = s.clubGroup
           ? s.clubGroup._count.students
           : s.club._count.selections
         const muaf = s.exclusions?.length ?? 0
-        push(staff.id, s.dayOfWeek, {
+        push(staff?.id ?? NO_TEACHER, s.dayOfWeek, {
           kind: "club",
           key: `club:${s.id}`,
           scheduleId: s.id,
@@ -300,205 +305,119 @@ export function ClubStudyWideScheduleBoard({
     return map
   }, [gradeEtutExams])
 
-  const stats = useMemo(() => {
-    const clubItems = [...cellMap.values()].flat().filter((i) => i.kind === "club").length
-    const studyItems = [...cellMap.values()].flat().filter((i) => i.kind === "study").length
-    return {
-      teachers: teacherColumns.length,
-      clubSessions: clubItems,
-      studySessions: studyItems,
-    }
-  }, [teacherColumns.length, cellMap])
+  const days = WEEKDAY_INDEXES.filter((d) => day === "all" || d === day)
+  const query = normalizeSearch(search)
+  const rows = teacherColumns
+    .map((col) => {
+      const nameMatch = !query || col.name.toLocaleLowerCase("tr-TR").includes(query)
+      const cells = days.map((d) =>
+        (cellMap.get(`${col.id}|${d}`) ?? []).filter(
+          (item) =>
+            nameMatch ||
+            `${item.label} ${item.room ?? ""} ${item.kind === "study" ? item.topic : ""}`
+              .toLocaleLowerCase("tr-TR")
+              .includes(query)
+        )
+      )
+      return { ...col, cells, count: cells.reduce((n, c) => n + c.length, 0) }
+    })
+    .filter((r) => r.count > 0)
 
-  if (loading) {
-    return (
-      <div className="flex h-full items-center justify-center gap-2 text-gray-500">
-        <Loader2 className="h-5 w-5 animate-spin" />
-        ÖÇG ve kulüp programı yükleniyor…
-      </div>
-    )
-  }
+  const shown = rows.flatMap((r) => r.cells.flat())
 
-  if (error) {
-    return <p className="py-16 text-center text-rose-600">{error}</p>
-  }
+  if (loading) return <LoadingState label="ÖÇG ve kulüp programı yükleniyor…" />
+  if (error) return <p className="py-16 text-center text-rose-600">{error}</p>
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
-        {sheet === "groups" ? (
-          <div className="flex h-full min-h-0 flex-col gap-2">
-            <div className="flex flex-wrap items-center gap-3 shrink-0 text-[11px] text-gray-600 px-0.5">
-              <span>{stats.teachers} öğretmen</span>
-              <span className="text-gray-400">
-                ({stats.clubSessions} kulüp + {stats.studySessions} ÖÇG oturumu)
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-sm bg-amber-400" /> Kulüp
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-sm bg-violet-400" /> ÖÇG
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-sm bg-rose-400" /> Deneme
-              </span>
-              <span className="text-gray-400">· kulüp hücresine tıklayınca öğrenci listesi</span>
-            </div>
-
-            {!hasEtutSlots ? (
-              <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-sm text-amber-900">
-                Henüz etüt saati yok. <strong>Ders saatleri</strong> içinde türü{" "}
-                <strong>Etüt</strong> olan satırlar ekleyin.
-              </div>
-            ) : teacherColumns.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-gray-200 bg-white px-4 py-6 text-sm text-gray-500 text-center">
-                Gösterilecek öğretmen yok. Kulüp / ÖÇG programı atayıp öğretmen bağlayın veya
-                filtreyi değiştirin.
-              </div>
-            ) : (
-              <div className="min-h-0 flex-1 overflow-auto rounded-xl border-2 border-slate-800 bg-white shadow-sm">
-                <table className="border-collapse text-left border border-slate-800">
-                  <thead className="sticky top-0 z-20">
-                    <tr className="bg-slate-900 text-white">
-                      <th className="sticky left-0 z-30 border-b border-r-2 border-slate-700 bg-slate-950 px-2 py-2 text-[10px] font-semibold min-w-[5.5rem] w-[5.5rem]">
-                        Gün
-                      </th>
-                      {teacherColumns.map((col, i) => (
-                        <th
-                          key={col.id}
-                          className={`border-b border-slate-700 px-2 py-2 text-center min-w-[9.5rem] bg-slate-900 ${
-                            i === 0 ? "" : "border-l-[3px] border-l-slate-500"
-                          }`}
-                        >
-                          <span className="block text-[11px] font-bold leading-snug">
-                            {col.name}
-                          </span>
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {WEEKDAY_INDEXES.map((day) => {
-                      const denemeGrades = denemeByDay.get(day) ?? []
-                      return (
-                        <tr key={day} className="bg-amber-50/30">
-                          <th className="sticky left-0 z-10 border border-slate-800 border-r-2 bg-slate-100 px-2 py-2 align-middle text-[11px] font-bold text-slate-800 w-[5.5rem]">
-                            <div>{DAY_NAMES[day]}</div>
-                            {denemeGrades.length > 0 && (
-                              <div className="mt-1 text-[8px] font-semibold text-rose-700 leading-tight">
-                                Deneme {denemeGrades.map((g) => `${g}.`).join(" ")}
-                              </div>
-                            )}
-                          </th>
-                          {teacherColumns.map((col, i) => {
-                            const items = cellMap.get(`${col.id}|${day}`) ?? []
-                            return (
-                              <td
-                                key={`${col.id}|${day}`}
-                                className={`border border-slate-800 p-0.5 align-top ${
-                                  i === 0 ? "" : "border-l-[2px] border-l-slate-900"
-                                }`}
-                              >
-                                {items.length > 0 ? (
-                                  <div className="flex flex-col gap-0.5 min-h-[2.75rem]">
-                                    {items.map((item) =>
-                                      item.kind === "club" ? (
-                                        <button
-                                          key={item.key}
-                                          type="button"
-                                          onClick={() => setRosterId(item.scheduleId)}
-                                          className="w-full rounded-md bg-amber-50 ring-1 ring-amber-200 hover:bg-amber-100 px-1 py-0.5 text-left transition text-amber-950"
-                                          title={item.label}
-                                        >
-                                          <p className="text-[11px] font-semibold leading-snug">
-                                            {item.label}
-                                          </p>
-                                          <p className="text-[10px] opacity-90 leading-snug mt-0.5">
-                                            {item.timeLabel}
-                                          </p>
-                                          <p className="text-[10px] text-amber-800/80 mt-0.5">
-                                            {item.countLabel}
-                                          </p>
-                                          {item.room ? (
-                                            <p className="text-[10px] text-gray-600 mt-0.5">
-                                              {item.room}
-                                            </p>
-                                          ) : null}
-                                        </button>
-                                      ) : (
-                                        <div
-                                          key={item.key}
-                                          className="w-full rounded-md bg-violet-50 ring-1 ring-violet-200 px-1 py-0.5 text-left text-violet-950"
-                                          title={`${item.label}${
-                                            item.topic ? ` · ${item.topic}` : ""
-                                          }`}
-                                        >
-                                          <p className="text-[11px] font-semibold leading-snug">
-                                            {item.label}
-                                          </p>
-                                          <p className="text-[10px] opacity-90 leading-snug mt-0.5">
-                                            {item.timeLabel}
-                                          </p>
-                                          {item.topic ? (
-                                            <p className="text-[10px] text-violet-800/90 leading-snug mt-0.5">
-                                              {item.topic}
-                                            </p>
-                                          ) : null}
-                                          {item.room ? (
-                                            <p className="text-[10px] text-gray-600 mt-0.5">
-                                              {item.room}
-                                            </p>
-                                          ) : null}
-                                        </div>
-                                      ),
-                                    )}
-                                  </div>
-                                ) : (
-                                  <div className="min-h-[2.75rem] rounded-md border border-dashed border-transparent" />
-                                )}
-                              </td>
-                            )
-                          })}
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="h-full min-h-0 overflow-hidden">
-            <StudentEtutMatrixBoard kindFilter={kindFilter} bandHint={bandHint} />
-          </div>
-        )}
+    <div className="flex h-full min-h-0 flex-col gap-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-3 px-0.5 text-[11px] text-gray-600">
+        <span className="font-semibold text-gray-900">{rows.length} öğretmen</span>
+        <span>
+          {shown.filter((i) => i.kind === "club").length} kulüp +{" "}
+          {shown.filter((i) => i.kind === "study").length} ÖÇG etüdü
+        </span>
+        <KindLegend kinds={["club", "study", "deneme"]} />
+        <span className="text-gray-500">Kulüp: öğrenci listesi · ÖÇG: atamayı düzenle</span>
       </div>
 
-      <div className="shrink-0 mt-2 flex items-end gap-0 border-t border-slate-300 bg-slate-200/80 px-1 pt-1">
-        <button
-          type="button"
-          onClick={() => setSheet("groups")}
-          className={`rounded-t-md px-4 py-1.5 text-xs font-semibold border border-b-0 transition ${
-            sheet === "groups"
-              ? "bg-white text-slate-900 border-slate-300 shadow-sm relative z-10 -mb-px"
-              : "bg-slate-100 text-slate-600 border-transparent hover:bg-slate-50"
-          }`}
-        >
-          1 · Kulüp & ÖÇG
-        </button>
-        <button
-          type="button"
-          onClick={() => setSheet("students")}
-          className={`rounded-t-md px-4 py-1.5 text-xs font-semibold border border-b-0 transition ${
-            sheet === "students"
-              ? "bg-white text-slate-900 border-slate-300 shadow-sm relative z-10 -mb-px"
-              : "bg-slate-100 text-slate-600 border-transparent hover:bg-slate-50"
-          }`}
-        >
-          2 · Öğrenci × gün
-        </button>
-        <div className="flex-1 border-b border-slate-300 ml-1" />
-      </div>
+      {!hasEtutSlots && (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          Henüz etüt saati yok. <strong>Ders saatleri</strong> içinde türü <strong>Etüt</strong> olan
+          satırlar ekleyin.
+        </p>
+      )}
+
+      {rows.length === 0 ? (
+        <EmptyState title="Gösterilecek etüt yok" hint="Arama, gün veya tür filtresini değiştirin." />
+      ) : (
+        <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-slate-300 bg-white shadow-sm">
+          <table className="w-full border-collapse text-left" style={{ zoom }}>
+            <thead className="sticky top-0 z-20">
+              <tr className="bg-slate-900 text-white">
+                <th className="sticky left-0 z-30 w-[9rem] min-w-[9rem] bg-slate-950 px-3 py-2 text-xs font-semibold sm:w-[12rem] sm:min-w-[12rem]">
+                  Öğretmen
+                </th>
+                {days.map((d) => {
+                  const grades = denemeByDay.get(d) ?? []
+                  return (
+                    <th key={d} className="min-w-[11rem] border-l border-slate-700 px-2 py-2 text-center text-xs font-bold">
+                      {DAY_NAMES[d]}
+                      {grades.length > 0 && (
+                        <span className="ml-1.5 rounded bg-sky-200 px-1.5 py-0.5 text-[10px] font-semibold text-sky-950">
+                          Deneme {grades.map((g) => `${g}.`).join(" ")}
+                        </span>
+                      )}
+                    </th>
+                  )
+                })}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.id}>
+                  <th
+                    className={`sticky left-0 z-10 border border-slate-200 px-3 py-2 align-top ${
+                      row.id === NO_TEACHER ? "bg-amber-100 text-amber-950" : "bg-slate-50 text-slate-900"
+                    }`}
+                  >
+                    <span className="block text-[13px] font-semibold leading-snug">{row.name}</span>
+                    <span className="block text-[11px] font-normal text-slate-600">{row.count} etüt</span>
+                  </th>
+                  {row.cells.map((items, i) => (
+                    <td key={days[i]} className="border border-slate-200 p-1 align-top">
+                      <div className="flex flex-col gap-1">
+                        {items.map((item) => (
+                          <button
+                            key={item.key}
+                            type="button"
+                            onClick={() =>
+                              item.kind === "club"
+                                ? setRosterId(item.scheduleId)
+                                : onSelectSession?.(item.key.replace(/^study:/, ""))
+                            }
+                            className={`w-full rounded-md px-2 py-1 text-left transition ${KIND_UI[item.kind].cell} ${KIND_UI[item.kind].hover}`}
+                          >
+                            <p className="text-xs font-semibold leading-snug">{item.label}</p>
+                            <p className="text-[11px] leading-snug opacity-90">
+                              {[
+                                item.timeLabel,
+                                item.kind === "club" ? item.countLabel : item.topic,
+                                item.room,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </p>
+                          </button>
+                        ))}
+                      </div>
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <ClubScheduleRosterDialog
         open={!!rosterId}

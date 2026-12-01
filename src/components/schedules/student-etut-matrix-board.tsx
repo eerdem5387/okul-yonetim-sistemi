@@ -4,6 +4,7 @@ import { isoDateTR } from "@/lib/dates"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Download, Loader2, UserX, X } from "lucide-react"
+import { FilterChip, Segmented, normalizeSearch } from "@/components/schedules/schedule-ui"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -105,11 +106,17 @@ export function StudentEtutMatrixBoard({
   kindFilter = "all",
   bandHint = "all",
   refreshKey = 0,
+  search = "",
+  day = "all",
+  zoom = 1,
 }: {
   kindFilter?: KindFilter
   /** Üstteki fullscreen bandına hizala: all | ortaokul | lise */
   bandHint?: "all" | "ortaokul" | "lise"
   refreshKey?: number
+  search?: string
+  day?: number | "all"
+  zoom?: number
 }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
@@ -119,7 +126,7 @@ export function StudentEtutMatrixBoard({
   const [clubOptions, setClubOptions] = useState<ClubOption[]>([])
   const [studyOptions, setStudyOptions] = useState<StudyOption[]>([])
   const [activeGrade, setActiveGrade] = useState<number | "all">("all")
-  const [onlyProblems, setOnlyProblems] = useState(false)
+  const [problem, setProblem] = useState<"all" | "conflict" | "empty">("all")
   const [assignTarget, setAssignTarget] = useState<AssignTarget | null>(null)
   const [conflictTarget, setConflictTarget] = useState<ConflictTarget | null>(null)
   const [busy, setBusy] = useState(false)
@@ -177,10 +184,12 @@ export function StudentEtutMatrixBoard({
 
   const filterStudent = useCallback(
     (s: StudentRow) => {
-      if (!onlyProblems) return true
-      return s.hasConflict || s.hasEmptyDay
+      if (problem === "conflict" && !s.hasConflict) return false
+      if (problem === "empty" && !s.hasEmptyDay) return false
+      const q = normalizeSearch(search)
+      return !q || `${s.firstName} ${s.lastName}`.toLocaleLowerCase("tr-TR").includes(q)
     },
-    [onlyProblems]
+    [problem, search]
   )
 
   const filterItems = useCallback(
@@ -293,7 +302,7 @@ export function StudentEtutMatrixBoard({
         return
       }
       setAssignTarget(null)
-      await load()
+      await load({ silent: true })
     } finally {
       setBusy(false)
     }
@@ -435,6 +444,13 @@ export function StudentEtutMatrixBoard({
     }
   }
 
+  const loadedStudents = visibleGrades.flatMap((g) => byGrade[String(g)] ?? [])
+  const problemCounts = {
+    conflict: loadedStudents.filter((s) => s.hasConflict).length,
+    empty: loadedStudents.filter((s) => s.hasEmptyDay).length,
+  }
+  const shownDays = weekdays.filter((d) => day === "all" || d.dayOfWeek === day)
+
   if (loading) {
     return (
       <div className="flex h-full items-center justify-center gap-2 text-gray-500">
@@ -450,92 +466,73 @@ export function StudentEtutMatrixBoard({
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 shrink-0">
-        <div>
-          <h3 className="text-sm font-semibold text-gray-900">
-            Öğrenci × gün etüt matrisi
-          </h3>
-          <p className="text-[11px] text-gray-500">
-            Kırmızı = çakışma (tıkla → alt panelden yönet) · Mavi = boş etüt · Boş hücreye tıkla → ata
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Button
-            size="sm"
-            variant={activeGrade === "all" ? "default" : "outline"}
-            className="h-7 text-xs"
-            onClick={() => setActiveGrade("all")}
-          >
-            Tüm sınıflar
-          </Button>
-          {(bandHint === "lise"
-            ? [9, 10, 11, 12]
-            : bandHint === "ortaokul"
-              ? [5, 6, 7, 8]
-              : [5, 6, 7, 8, 9, 10, 11, 12]
-          ).map((g) => (
-            <Button
-              key={g}
-              size="sm"
-              variant={activeGrade === g ? "default" : "outline"}
-              className="h-7 text-xs px-2"
-              onClick={() => setActiveGrade(g)}
-            >
-              {g}.
-            </Button>
-          ))}
-          <Button
-            size="sm"
-            variant={onlyProblems ? "default" : "outline"}
-            className="h-7 text-xs"
-            onClick={() => setOnlyProblems((v) => !v)}
-          >
-            Sorunlular
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-7 text-xs"
-            disabled={exporting}
-            onClick={() => void exportExcel()}
-          >
-            {exporting ? (
-              <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Download className="mr-1 h-3.5 w-3.5" />
-            )}
-            Excel İndir
-          </Button>
-          <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => void load()}>
-            Yenile
-          </Button>
-        </div>
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <Segmented<number | "all">
+          label="Sınıf düzeyi"
+          value={activeGrade}
+          onChange={setActiveGrade}
+          options={[
+            { id: "all", label: "Tüm sınıflar" },
+            ...(bandHint === "lise"
+              ? [9, 10, 11, 12]
+              : bandHint === "ortaokul"
+                ? [5, 6, 7, 8]
+                : [5, 6, 7, 8, 9, 10, 11, 12]
+            ).map((g) => ({ id: g, label: `${g}.` })),
+          ]}
+        />
+        <FilterChip
+          active={problem === "conflict"}
+          onClick={() => setProblem((v) => (v === "conflict" ? "all" : "conflict"))}
+        >
+          <span className="h-2.5 w-2.5 rounded-sm bg-rose-400" />
+          Çakışan {problemCounts.conflict}
+        </FilterChip>
+        <FilterChip
+          active={problem === "empty"}
+          onClick={() => setProblem((v) => (v === "empty" ? "all" : "empty"))}
+        >
+          <span className="h-2.5 w-2.5 rounded-sm bg-sky-300" />
+          Boş günü olan {problemCounts.empty}
+        </FilterChip>
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-8 px-3 text-xs"
+          disabled={exporting}
+          onClick={() => void exportExcel()}
+        >
+          {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+          Excel
+        </Button>
+        <span className="text-[11px] text-gray-500">Atamak veya çakışmayı çözmek için hücreye tıklayın</span>
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto">
         <div className="flex gap-3 items-stretch min-h-full pb-1">
           {visibleGrades.map((grade) => {
             const rows = (byGrade[String(grade)] ?? []).filter(filterStudent)
+            if (rows.length === 0 && (search || problem !== "all")) return null
             return (
               <div
                 key={grade}
-                className="shrink-0 rounded-xl border-2 border-slate-800 bg-white shadow-sm overflow-hidden min-w-[28rem] flex flex-col min-h-full"
+                className="shrink-0 rounded-xl border border-slate-300 bg-white shadow-sm overflow-hidden min-w-[min(28rem,85vw)] flex flex-col min-h-full"
               >
                 <div className="bg-slate-900 text-white px-3 py-2 text-xs font-bold tracking-wide shrink-0">
                   {grade}. SINIF
                   <span className="ml-2 font-normal text-slate-300">{rows.length} öğrenci</span>
                 </div>
                 <div className="min-h-0 flex-1 overflow-auto">
-                  <table className="border-collapse text-left w-full border border-slate-800">
+                  <table data-print-title={`${grade}. Sınıf`} style={{ zoom }} className="border-collapse text-left w-full border border-slate-200">
                     <thead className="sticky top-0 z-10">
                       <tr className="bg-slate-800 text-white">
-                        <th className="sticky left-0 z-20 bg-slate-900 border border-slate-800 px-3 py-2 text-[11px] font-semibold min-w-[11rem]">
+                        <th className="sticky left-0 z-20 bg-slate-900 border border-slate-200 px-3 py-2 text-[11px] font-semibold min-w-[11rem]">
                           Öğrenci
                         </th>
-                        {weekdays.map((d) => (
+                        {shownDays.map((d) => (
                           <th
                             key={d.dayOfWeek}
-                            className="border border-slate-800 px-2 py-2 text-center text-[11px] font-semibold min-w-[8rem]"
+                            className="border border-slate-200 px-2 py-2 text-center text-[11px] font-semibold min-w-[8rem]"
                           >
                             {d.label}
                           </th>
@@ -546,7 +543,7 @@ export function StudentEtutMatrixBoard({
                       {rows.length === 0 ? (
                         <tr>
                           <td
-                            colSpan={1 + weekdays.length}
+                            colSpan={1 + shownDays.length}
                             className="px-3 py-6 text-center text-xs text-gray-400"
                           >
                             Öğrenci yok
@@ -566,11 +563,11 @@ export function StudentEtutMatrixBoard({
                           return (
                             <tr key={s.id} className={`hover:bg-slate-50/80 ${selected}`}>
                               <td
-                                className={`sticky left-0 z-[1] border border-slate-800 px-3 py-1.5 text-[12px] font-medium whitespace-nowrap ${nameBg}`}
+                                className={`sticky left-0 z-[1] border border-slate-200 px-3 py-1.5 text-[12px] font-medium whitespace-nowrap ${nameBg}`}
                               >
                                 {s.firstName} {s.lastName}
                               </td>
-                              {weekdays.map((d) => {
+                              {shownDays.map((d) => {
                                 const cell = s.days[String(d.dayOfWeek)]
                                 const items = filterItems(cell?.items ?? [])
                                 const freeSlots = cell?.freeSlots ?? []
@@ -583,7 +580,7 @@ export function StudentEtutMatrixBoard({
                                 return (
                                   <td
                                     key={d.dayOfWeek}
-                                    className="border border-slate-800 p-0.5 align-top"
+                                    className="border border-slate-200 p-0.5 align-top"
                                   >
                                     <button
                                       type="button"
@@ -656,7 +653,7 @@ export function StudentEtutMatrixBoard({
       </div>
 
       {conflictTarget ? (
-        <div className="shrink-0 rounded-xl border-2 border-rose-400 bg-rose-50/90 shadow-sm max-h-[38vh] overflow-y-auto">
+        <div className="shrink-0 rounded-xl border border-rose-300 bg-rose-50 shadow-sm max-h-[38vh] overflow-y-auto">
           <div className="sticky top-0 z-[1] flex items-start justify-between gap-3 border-b border-rose-200 bg-rose-100/90 px-4 py-2.5">
             <div className="min-w-0">
               <p className="text-sm font-semibold text-rose-950">
@@ -758,11 +755,7 @@ export function StudentEtutMatrixBoard({
             })}
           </ul>
         </div>
-      ) : (
-        <div className="shrink-0 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-[11px] text-slate-500">
-          Çakışmalı (kırmızı) bir hücreye tıklayınca çözüm paneli burada açılır.
-        </div>
-      )}
+      ) : null}
 
       <Dialog
         open={!!assignTarget}
@@ -770,7 +763,7 @@ export function StudentEtutMatrixBoard({
           if (!o) setAssignTarget(null)
         }}
       >
-        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+        <DialogContent closeOnEscape className="max-w-lg max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Etüt ataması</DialogTitle>
             <DialogDescription>

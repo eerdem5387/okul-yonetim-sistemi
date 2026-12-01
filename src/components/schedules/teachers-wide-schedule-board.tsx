@@ -1,7 +1,8 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { Loader2 } from "lucide-react"
+import { X } from "lucide-react"
+import { EmptyState, KIND_UI, KindLegend, LoadingState } from "@/components/schedules/schedule-ui"
 import {
   DAY_NAMES,
   WEEKDAY_INDEXES,
@@ -39,6 +40,7 @@ type PeriodCol = {
   periodLabel: string
   isEtut: boolean
   starts: string[]
+  ranges: Array<{ startTime: string; endTime: string }>
 }
 
 type KindFilter = "all" | "class" | "study" | "club"
@@ -69,6 +71,7 @@ function buildPeriodCols(
     return k === "LESSON" || k === "ETUT"
   })
 
+  const rangesByLabel = new Map<string, PeriodCol["ranges"]>()
   const labelOrder: string[] = []
   const startsByLabel = new Map<string, Set<string>>()
 
@@ -79,6 +82,10 @@ function buildPeriodCols(
       startsByLabel.set(label, new Set())
     }
     startsByLabel.get(label)!.add(normalizeTime(s.startTime))
+    rangesByLabel.set(label, [
+      ...(rangesByLabel.get(label) ?? []),
+      { startTime: normalizeTime(s.startTime), endTime: normalizeTime(s.endTime) },
+    ])
   }
 
   labelOrder.sort((a, b) => periodSortKey(a) - periodSortKey(b))
@@ -93,23 +100,11 @@ function buildPeriodCols(
         periodLabel,
         isEtut: isEtutLabel(periodLabel),
         starts: [...(startsByLabel.get(periodLabel) ?? [])],
+        ranges: rangesByLabel.get(periodLabel) ?? [],
       })
     }
   }
   return cols
-}
-
-function cellStyles(kind: WideItem["kind"] | "conflict") {
-  if (kind === "conflict") {
-    return "bg-rose-50 ring-1 ring-rose-300 text-rose-950"
-  }
-  if (kind === "club") {
-    return "bg-amber-50 ring-1 ring-amber-200 text-amber-950"
-  }
-  if (kind === "study") {
-    return "bg-violet-50 ring-1 ring-violet-200 text-violet-950"
-  }
-  return "bg-indigo-50 ring-1 ring-indigo-200 text-indigo-950"
 }
 
 function renderCell(cells: WideItem[]) {
@@ -137,7 +132,7 @@ function renderCell(cells: WideItem[]) {
   const kind = conflict ? ("conflict" as const) : primary.kind
   return (
     <div
-      className={`w-full min-h-[3.25rem] rounded-md px-1.5 py-1 text-left ${cellStyles(kind)}`}
+      className={`w-full min-h-[3.25rem] rounded-md px-1.5 py-1 text-left ${KIND_UI[kind].cell}`}
       title={cells
         .map(
           (c) =>
@@ -162,13 +157,23 @@ export function TeachersWideScheduleBoard({
   onlyScheduled = true,
   kindFilter = "all",
   search = "",
+  day = "all",
+  conflictsOnly = false,
+  zoom = 1,
+  onSelectTeacher,
 }: {
   ortaokulSlots: Array<LessonSlot & { kind?: SlotKind }>
   liseSlots: Array<LessonSlot & { kind?: SlotKind }>
   onlyScheduled?: boolean
   kindFilter?: KindFilter
   search?: string
+  day?: number | "all"
+  conflictsOnly?: boolean
+  zoom?: number
+  onSelectTeacher?: (teacherId: string) => void
 }) {
+  /** Seçili saatte boş öğretmenleri gösterir */
+  const [freeKey, setFreeKey] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [teachers, setTeachers] = useState<TeacherCol[]>([])
@@ -197,8 +202,9 @@ export function TeachersWideScheduleBoard({
   }, [load])
 
   const periodCols = useMemo(
-    () => buildPeriodCols(ortaokulSlots, liseSlots),
-    [ortaokulSlots, liseSlots]
+    () =>
+      buildPeriodCols(ortaokulSlots, liseSlots).filter((c) => day === "all" || c.dayOfWeek === day),
+    [ortaokulSlots, liseSlots, day]
   )
 
   const periodLabels = useMemo(() => {
@@ -236,7 +242,9 @@ export function TeachersWideScheduleBoard({
       const period =
         startToPeriod.get(`${it.dayOfWeek}|${start}`) ??
         periodCols.find(
-          (r) => r.dayOfWeek === it.dayOfWeek && r.starts.includes(start)
+          (r) =>
+            r.dayOfWeek === it.dayOfWeek &&
+            r.ranges.some((x) => hasTimeConflict(x.startTime, x.endTime, it.startTime, it.endTime))
         )?.periodLabel
       if (!period) continue
       const key = `${it.teacherId}|${it.dayOfWeek}|${period}`
@@ -247,28 +255,9 @@ export function TeachersWideScheduleBoard({
     return map
   }, [filteredItems, startToPeriod, periodCols])
 
-  const visibleTeachers = useMemo(() => {
-    const q = search.trim().toLocaleLowerCase("tr")
-    return teachers
-      .filter((t) => {
-        if (onlyScheduled && !filteredItems.some((it) => it.teacherId === t.id)) {
-          return false
-        }
-        if (!q) return true
-        const hay = `${t.firstName} ${t.lastName} ${t.subject ?? ""}`.toLocaleLowerCase("tr")
-        return hay.includes(q)
-      })
-      .sort((a, b) =>
-        `${a.lastName} ${a.firstName}`.localeCompare(
-          `${b.lastName} ${b.firstName}`,
-          "tr"
-        )
-      )
-  }, [teachers, onlyScheduled, filteredItems, search])
-
   const conflictTeacherIds = useMemo(() => {
     const set = new Set<string>()
-    for (const t of visibleTeachers) {
+    for (const t of teachers) {
       const byDay = new Map<number, WideItem[]>()
       for (const it of filteredItems) {
         if (it.teacherId !== t.id) continue
@@ -294,15 +283,44 @@ export function TeachersWideScheduleBoard({
       }
     }
     return set
-  }, [visibleTeachers, filteredItems])
+  }, [teachers, filteredItems])
+
+  const freeCol = periodCols.find((c) => c.key === freeKey) ?? null
+
+  const visibleTeachers = useMemo(() => {
+    const q = search.trim().toLocaleLowerCase("tr")
+    return teachers
+      .filter((t) => {
+        if (freeCol) {
+          // Müsaitlik, tür filtresinden bağımsız olarak tüm atamalara bakar
+          const taken = items.some(
+            (it) =>
+              it.teacherId === t.id &&
+              it.dayOfWeek === freeCol.dayOfWeek &&
+              freeCol.ranges.some((x) =>
+                hasTimeConflict(x.startTime, x.endTime, it.startTime, it.endTime)
+              )
+          )
+          if (taken) return false
+        }
+        if (conflictsOnly && !conflictTeacherIds.has(t.id)) return false
+        if (!freeCol && onlyScheduled && !filteredItems.some((it) => it.teacherId === t.id)) {
+          return false
+        }
+        if (!q) return true
+        const hay = `${t.firstName} ${t.lastName} ${t.subject ?? ""}`.toLocaleLowerCase("tr")
+        return hay.includes(q)
+      })
+      .sort((a, b) =>
+        `${a.lastName} ${a.firstName}`.localeCompare(
+          `${b.lastName} ${b.firstName}`,
+          "tr"
+        )
+      )
+  }, [teachers, onlyScheduled, filteredItems, search, freeCol, items, conflictsOnly, conflictTeacherIds])
 
   if (loading) {
-    return (
-      <div className="flex h-full items-center justify-center gap-2 text-gray-500">
-        <Loader2 className="h-5 w-5 animate-spin" />
-        Öğretmen programları yükleniyor…
-      </div>
-    )
+    return <LoadingState label="Öğretmen programları yükleniyor…" />
   }
 
   if (error) {
@@ -317,56 +335,57 @@ export function TeachersWideScheduleBoard({
     )
   }
 
-  if (visibleTeachers.length === 0) {
-    return (
-      <p className="py-16 text-center text-gray-500 text-sm">
-        Gösterilecek öğretmen yok. Filtreyi veya “Programı olanlar” seçeneğini değiştirin.
-      </p>
-    )
-  }
-
+  const days = WEEKDAY_INDEXES.filter((d) => day === "all" || d === day)
+  const visibleIds = new Set(visibleTeachers.map((t) => t.id))
+  const visibleConflicts = [...conflictTeacherIds].filter((id) => visibleIds.has(id)).length
   const periodsPerDay = periodLabels.length
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-3 shrink-0 text-[11px] text-gray-600 px-0.5">
-        <span>{visibleTeachers.length} öğretmen</span>
-        <span className="text-gray-400">
-          ({filteredItems.length} satır · {conflictTeacherIds.size} çakışmalı)
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2.5 w-2.5 rounded-sm bg-indigo-400" /> Ders
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2.5 w-2.5 rounded-sm bg-amber-400" /> Kulüp
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2.5 w-2.5 rounded-sm bg-violet-400" /> ÖÇG
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2.5 w-2.5 rounded-sm bg-rose-400" /> Çakışma
-        </span>
+      <div className="flex shrink-0 flex-wrap items-center gap-3 px-0.5 text-[11px] text-gray-600">
+        <span className="font-semibold text-gray-900">{visibleTeachers.length} öğretmen</span>
+        {visibleConflicts > 0 && (
+          <span className="font-semibold text-rose-700">{visibleConflicts} çakışmalı</span>
+        )}
+        <KindLegend kinds={["class", "club", "study", "conflict"]} />
+        {freeCol ? (
+          <button
+            type="button"
+            onClick={() => setFreeKey(null)}
+            className="inline-flex min-h-7 items-center gap-1.5 rounded-full bg-emerald-100 px-3 font-semibold text-emerald-900 hover:bg-emerald-200"
+          >
+            {freeCol.dayLabel} {freeCol.periodLabel} saatinde boş olanlar
+            <X className="h-3.5 w-3.5" />
+          </button>
+        ) : (
+          <span className="text-gray-500">
+            Boş öğretmenleri bulmak için saat başlığına, programı açmak için öğretmene tıklayın
+          </span>
+        )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto rounded-xl border-2 border-slate-800 bg-white shadow-sm">
-        <table className="border-collapse text-left border border-slate-800">
+      {visibleTeachers.length === 0 ? (
+        <EmptyState title="Gösterilecek öğretmen yok" hint="Arama veya filtreleri değiştirin." />
+      ) : (
+      <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-slate-300 bg-white shadow-sm">
+        <table className="border-collapse border border-slate-300 text-left" style={{ zoom }}>
           <thead className="sticky top-0 z-20">
             <tr className="bg-slate-900 text-white">
               <th
                 rowSpan={2}
-                className="sticky left-0 z-30 border-b border-r-2 border-slate-700 bg-slate-950 px-3 py-2 text-[12px] font-semibold min-w-[14rem] w-[14rem] align-middle"
+                className="sticky left-0 z-30 border-b border-r-2 border-slate-700 bg-slate-950 px-3 py-2 text-[12px] font-semibold min-w-[10rem] w-[10rem] sm:min-w-[13rem] sm:w-[13rem] align-middle"
               >
                 Öğretmen
               </th>
-              {WEEKDAY_INDEXES.map((day, di) => (
+              {days.map((dayIndex, di) => (
                 <th
-                  key={day}
+                  key={dayIndex}
                   colSpan={periodsPerDay}
                   className={`border-b border-slate-700 px-1 py-1.5 text-center text-[12px] font-bold ${
                     di === 0 ? "" : "border-l-[3px] border-l-slate-500"
                   }`}
                 >
-                  {DAY_NAMES[day]}
+                  {DAY_NAMES[dayIndex]}
                 </th>
               ))}
             </tr>
@@ -380,7 +399,17 @@ export function TeachersWideScheduleBoard({
                       isDayStart && i > 0 ? "border-l-[3px] border-l-slate-500" : "border-l border-l-slate-700/60"
                     } ${col.isEtut ? "bg-amber-950/50 text-amber-100" : ""}`}
                   >
-                    {col.periodLabel}
+                    <button
+                      type="button"
+                      aria-pressed={freeKey === col.key}
+                      title={`${col.dayLabel} ${col.periodLabel}: boş öğretmenleri göster`}
+                      onClick={() => setFreeKey((v) => (v === col.key ? null : col.key))}
+                      className={`min-h-7 w-full rounded px-1 hover:bg-white/15 ${
+                        freeKey === col.key ? "bg-emerald-500 text-white" : ""
+                      }`}
+                    >
+                      {col.periodLabel}
+                    </button>
                   </th>
                 )
               })}
@@ -393,15 +422,19 @@ export function TeachersWideScheduleBoard({
               return (
                 <tr key={t.id} className="hover:bg-slate-50/60">
                   <th
-                    className={`sticky left-0 z-10 border border-slate-800 border-r-2 px-3 py-2 text-left align-middle min-w-[14rem] w-[14rem] ${
+                    className={`sticky left-0 z-10 border border-slate-200 border-r-2 px-3 py-2 text-left align-middle min-w-[10rem] w-[10rem] sm:min-w-[13rem] sm:w-[13rem] ${
                       conflict
                         ? "bg-rose-100 text-rose-950"
                         : "bg-slate-50 text-slate-900"
                     }`}
                   >
-                    <span className="block text-[13px] font-semibold leading-snug">
+                    <button
+                      type="button"
+                      onClick={() => onSelectTeacher?.(t.id)}
+                      className="block text-left text-[13px] font-semibold leading-snug hover:underline"
+                    >
                       {fullName}
-                    </span>
+                    </button>
                     <span className="block text-[11px] font-normal text-slate-600 mt-0.5 leading-snug">
                       {t.subject || "—"}
                     </span>
@@ -413,9 +446,9 @@ export function TeachersWideScheduleBoard({
                     return (
                       <td
                         key={`${t.id}|${col.key}`}
-                        className={`border border-slate-800 p-0.5 align-top ${
+                        className={`border border-slate-200 p-0.5 align-top ${
                           isDayStart && i > 0
-                            ? "border-l-[2px] border-l-slate-900"
+                            ? "border-l-[3px] border-l-slate-400"
                             : ""
                         } ${col.isEtut ? "bg-amber-50/30" : ""}`}
                       >
@@ -429,6 +462,7 @@ export function TeachersWideScheduleBoard({
           </tbody>
         </table>
       </div>
+      )}
     </div>
   )
 }

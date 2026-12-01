@@ -1,10 +1,9 @@
 "use client"
 import { notify } from "@/lib/notify"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
-import { CalendarPlus, Loader2, Pencil, Plus, Search, Trash2, Users, X } from "lucide-react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { CalendarDays, CalendarPlus, LayoutGrid, Loader2, Pencil, Plus, Search, Trash2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Dialog,
   DialogContent,
@@ -13,6 +12,17 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { StudyGroupStudents } from "@/components/schedules/study-group-students"
+import { StudySchedulesPanel } from "@/components/schedules/study-schedules-panel"
+import {
+  EmptyState,
+  FilterChip,
+  LoadingState,
+  SearchField,
+  Segmented,
+  TeacherPicker,
+  normalizeSearch,
+} from "@/components/schedules/schedule-ui"
 import { getAuthHeaders } from "@/components/hr/hr-utils"
 import { ClubGradeLevelField } from "@/components/clubs/club-grade-level-field"
 import {
@@ -22,6 +32,7 @@ import {
 } from "@/lib/club-grade-levels"
 import {
   DAY_NAMES,
+  DAY_SHORT,
   DEFAULT_LISE_WEEKDAY_SLOTS,
   DEFAULT_ORTAOKUL_WEEKDAY_SLOTS,
   WEEKDAY_INDEXES,
@@ -30,7 +41,6 @@ import {
 } from "@/lib/schedules/lesson-slots"
 import { hasTimeConflict } from "@/lib/schedules/time-conflict"
 import { parseStudentGradeLevel } from "@/lib/student-grade-level"
-import { scheduleInstructorDeptLabel } from "@/lib/staff-counseling"
 
 type Teacher = {
   id: string
@@ -105,6 +115,8 @@ type SessionSlotPick = {
   room: string
 }
 
+type SlotTime = { dayOfWeek: number; startTime: string; endTime: string }
+
 function slotPickKey(s: Pick<SessionSlotPick, "dayOfWeek" | "startTime" | "endTime">) {
   return `${s.dayOfWeek}|${s.startTime}|${s.endTime}`
 }
@@ -167,10 +179,28 @@ function slotsForBand(
 }
 
 export function StudyGroupsPanel({
-  onSessionsChanged,
+  refreshKey = 0,
+  editSessionId = null,
+  onEditSessionHandled,
 }: {
-  onSessionsChanged?: () => void
+  refreshKey?: number
+  /** Dışarıdan (tam ekran tablosu) düzenlenmesi istenen oturum */
+  editSessionId?: string | null
+  onEditSessionHandled?: () => void
 } = {}) {
+  const [view, setView] = useState<"groups" | "week">("groups")
+  const [search, setSearch] = useState("")
+  const [levelFilter, setLevelFilter] = useState<number | "all">("all")
+  const [statusFilter, setStatusFilter] = useState<"all" | "noStudents" | "noSessions">("all")
+  /** Haftalık tabloda tıklanan boş saat: önce grup, sonra öğretmen seçilir */
+  const [addSlot, setAddSlot] = useState<SlotTime | null>(null)
+  const [addSearch, setAddSearch] = useState("")
+  const [presetSlot, setPresetSlot] = useState<SlotTime | null>(null)
+  const [showLessons, setShowLessons] = useState(false)
+  const busyRequest = useRef(0)
+  const [weekKey, setWeekKey] = useState(0)
+  const loadedOnce = useRef(false)
+
   const [groups, setGroups] = useState<StudyGroup[]>([])
   const [teachers, setTeachers] = useState<Teacher[]>([])
   const [students, setStudents] = useState<Student[]>([])
@@ -198,10 +228,18 @@ export function StudyGroupsPanel({
   })
 
   const sessionBand = useMemo(() => bandForStudyGroup(sessionGroup), [sessionGroup])
-  const slots = useMemo(() => slotsForBand(sessionBand, slotMap), [sessionBand, slotMap])
+  const allSlots = useMemo(() => slotsForBand(sessionBand, slotMap), [sessionBand, slotMap])
+  const hasEtut = allSlots.some((s) => s.kind === "ETUT")
+  // ÖÇG çoğunlukla etütte yapılır; ders saatleri istenirse açılır
+  const slots = hasEtut && !showLessons ? allSlots.filter((s) => s.kind === "ETUT") : allSlots
+
+  useEffect(() => {
+    setSessionGroup((prev) => (prev ? (groups.find((g) => g.id === prev.id) ?? prev) : prev))
+  }, [groups])
 
   const load = useCallback(async () => {
-    setLoading(true)
+    // Kayıt sonrası yenilemede liste yerinde kalsın
+    if (!loadedOnce.current) setLoading(true)
     setError("")
     try {
       const [groupsRes, teachersRes, studentsRes, templatesRes] = await Promise.all([
@@ -213,6 +251,8 @@ export function StudyGroupsPanel({
       if (!groupsRes.ok) throw new Error("Gruplar alınamadı")
       const gData = await groupsRes.json()
       setGroups(Array.isArray(gData.groups) ? gData.groups : [])
+      loadedOnce.current = true
+      setWeekKey((n) => n + 1)
 
       const tData = teachersRes.ok ? await teachersRes.json() : { staff: [] }
       setTeachers(Array.isArray(tData.staff) ? tData.staff : [])
@@ -239,7 +279,7 @@ export function StudyGroupsPanel({
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Yüklenemedi")
-      setGroups([])
+      if (!loadedOnce.current) setGroups([])
     } finally {
       setLoading(false)
     }
@@ -247,11 +287,13 @@ export function StudyGroupsPanel({
 
   useEffect(() => {
     void load()
-  }, [load])
+  }, [load, refreshKey])
 
   const loadTeacherBusy = useCallback(async (teacherId: string, excludeSessionId?: string) => {
+    const request = ++busyRequest.current
     if (!teacherId) {
       setTeacherBusy([])
+      setTeacherBusyLoading(false)
       return
     }
     setTeacherBusyLoading(true)
@@ -286,7 +328,9 @@ export function StudyGroupsPanel({
         })
       }
       for (const c of Array.isArray(clubData.schedules) ? clubData.schedules : []) {
-        if (c.club?.instructorId !== teacherId && c.club?.instructor?.id !== teacherId) continue
+        const rowInstructor =
+          c.instructorId || c.instructor?.id || c.club?.instructorId || c.club?.instructor?.id
+        if (rowInstructor !== teacherId) continue
         blocks.push({
           dayOfWeek: c.dayOfWeek,
           startTime: c.startTime,
@@ -295,11 +339,11 @@ export function StudyGroupsPanel({
           kind: "study",
         })
       }
-      setTeacherBusy(blocks)
+      if (request === busyRequest.current) setTeacherBusy(blocks)
     } catch {
-      setTeacherBusy([])
+      if (request === busyRequest.current) setTeacherBusy([])
     } finally {
-      setTeacherBusyLoading(false)
+      if (request === busyRequest.current) setTeacherBusyLoading(false)
     }
   }, [])
 
@@ -399,11 +443,6 @@ export function StudyGroupsPanel({
       notify("Önce öğretmen seçiniz.")
       return
     }
-    if (!sessionForm.topic.trim()) {
-      notify("Önce konu yazınız. Her öğretmen için konu, hücre seçmeden önce girilir.")
-      return
-    }
-
     const existingGroup = groupSessionAt(day, start, end)
     if (existingGroup) {
       notify(
@@ -481,20 +520,77 @@ export function StudyGroupsPanel({
     setGroupModalOpen(true)
   }
 
-  const openCreateSession = (group: StudyGroup) => {
-    const band = bandForStudyGroup(group)
-    const bandSlots = slotsForBand(band, slotMap)
+  const openCreateSession = (group: StudyGroup, slot: SlotTime | null = null) => {
+    const bandSlots = slotsForBand(bandForStudyGroup(group), slotMap)
+    // Son atamanın öğretmeni, konusu ve dersliği hazır gelsin
+    const last = group.sessions[group.sessions.length - 1]
     setSessionGroup(group)
     setEditingSession(null)
-    setSessionForm(emptySessionForm(bandSlots))
+    setSessionForm({
+      ...emptySessionForm(bandSlots),
+      teacherId: last?.teacher.id ?? "",
+      topic: last?.topic ?? "",
+      room: last?.room ?? "",
+    })
     setSelectedSlots([])
     setTeacherBusy([])
+    setTeacherBusyLoading(!!last)
+    setPresetSlot(slot)
+    setShowLessons(
+      !!slot &&
+        !bandSlots.some(
+          (s) => s.kind === "ETUT" && s.startTime === slot.startTime && s.endTime === slot.endTime
+        )
+    )
     setSessionModalOpen(true)
   }
+
+  const changeTeacher = (teacherId: string) => {
+    if (teacherId === sessionForm.teacherId) return
+    // Önceki öğretmenin konusuz seçimleri o anki konu ve dersliği alsın
+    setSelectedSlots((prev) =>
+      prev.map((s) => ({
+        ...s,
+        topic: s.topic || sessionForm.topic.trim(),
+        room: s.room || (s.teacherId === sessionForm.teacherId ? sessionForm.room.trim() : ""),
+      }))
+    )
+    setTeacherBusyLoading(true)
+    setSessionForm((prev) => ({ ...prev, teacherId }))
+  }
+
+  // Haftalık tablodan gelen saat, öğretmen o saatte boşsa kendiliğinden seçilir
+  useEffect(() => {
+    if (!presetSlot || !sessionModalOpen || !sessionForm.teacherId || teacherBusyLoading) return
+    const taken =
+      groupSessionAt(presetSlot.dayOfWeek, presetSlot.startTime, presetSlot.endTime) ||
+      findBusy(presetSlot.dayOfWeek, presetSlot.startTime, presetSlot.endTime)
+    if (taken) {
+      notify("Öğretmen veya grup seçtiğiniz saatte dolu. Başka öğretmen ya da saat seçin.", "warning")
+    } else {
+      setSelectedSlots([
+        {
+          ...presetSlot,
+          teacherId: sessionForm.teacherId,
+          topic: "",
+          room: "",
+        },
+      ])
+      setPresetSlot(null)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [presetSlot, sessionModalOpen, sessionForm.teacherId, teacherBusyLoading])
 
   const openEditSession = (group: StudyGroup, session: StudySession) => {
     setSessionGroup(group)
     setEditingSession(session)
+    setPresetSlot(null)
+    setTeacherBusyLoading(true)
+    setShowLessons(
+      !slotsForBand(bandForStudyGroup(group), slotMap).some(
+        (s) => s.kind === "ETUT" && s.startTime === session.startTime && s.endTime === session.endTime
+      )
+    )
     setSelectedSlots([])
     setSessionForm({
       teacherId: session.teacher.id,
@@ -507,6 +603,60 @@ export function StudyGroupsPanel({
     })
     setSessionModalOpen(true)
   }
+
+  const openSessionById = useCallback(
+    (sessionId: string) => {
+      const group = groups.find((g) => g.sessions.some((s) => s.id === sessionId))
+      const session = group?.sessions.find((s) => s.id === sessionId)
+      if (group && session) openEditSession(group, session)
+      else notify("Atama bulunamadı. Liste yenilenmiş olabilir.")
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- yalnızca bu verilere bağlı
+    [groups, slotMap]
+  )
+
+  useEffect(() => {
+    if (!editSessionId || loading) return
+    openSessionById(editSessionId)
+    onEditSessionHandled?.()
+  }, [editSessionId, loading, openSessionById, onEditSessionHandled])
+
+  const closeSessionModal = () => {
+    if (
+      selectedSlots.length > 0 &&
+      !confirm(`${selectedSlots.length} kaydedilmemiş seçim var. Kapatılsın mı?`)
+    ) {
+      return
+    }
+    setSelectedSlots([])
+    setSessionModalOpen(false)
+  }
+
+  const groupCounts = useMemo(
+    () => ({
+      noStudents: groups.filter((g) => g.students.length === 0).length,
+      noSessions: groups.filter((g) => g.sessions.length === 0).length,
+    }),
+    [groups]
+  )
+
+  const visibleGroups = useMemo(() => {
+    const q = normalizeSearch(search)
+    return groups
+      .filter((g) => {
+        if (levelFilter !== "all" && !effectiveClubGradeLevels(g.gradeLevels).includes(levelFilter)) return false
+        if (statusFilter === "noStudents" && g.students.length > 0) return false
+        if (statusFilter === "noSessions" && g.sessions.length > 0) return false
+        if (!q) return true
+        const hay = [
+          g.name,
+          ...g.students.map((m) => `${m.student.firstName} ${m.student.lastName}`),
+          ...g.sessions.map((s) => `${s.teacher.firstName} ${s.teacher.lastName} ${s.topic}`),
+        ].join(" ")
+        return hay.toLocaleLowerCase("tr-TR").includes(q)
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, "tr", { numeric: true }))
+  }, [groups, search, levelFilter, statusFilter])
 
   const toggleStudent = (id: string) => {
     setGroupForm((prev) => ({
@@ -604,7 +754,6 @@ export function StudyGroupsPanel({
         setSessionModalOpen(false)
         setSelectedSlots([])
         await load()
-        onSessionsChanged?.()
       } finally {
         setBusy(false)
       }
@@ -616,17 +765,22 @@ export function StudyGroupsPanel({
       return
     }
 
-    const missing = selectedSlots.filter((s) => !s.teacherId || !s.topic.trim())
-    if (missing.length > 0) {
-      notify("Bazı seçimlerde öğretmen veya konu eksik. Öğretmen ve konuyu seçip hücreleri yeniden işaretleyin.")
+    const picks = selectedSlots.map((s) => ({
+      ...s,
+      topic: s.topic || sessionForm.topic.trim(),
+      room: s.room || (s.teacherId === sessionForm.teacherId ? sessionForm.room.trim() : ""),
+    }))
+    if (picks.some((s) => !s.teacherId || !s.topic)) {
+      notify("Konu zorunludur. Konuyu yazıp yeniden kaydedin.")
       return
     }
 
     setBusy(true)
     try {
       const errors: string[] = []
+      const failed: SessionSlotPick[] = []
       let okCount = 0
-      for (const slot of selectedSlots) {
+      for (const slot of picks) {
         const res = await fetch("/api/study-groups/sessions", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -642,6 +796,7 @@ export function StudyGroupsPanel({
         })
         const data = await res.json().catch(() => ({}))
         if (!res.ok) {
+          failed.push(slot)
           errors.push(
             `${DAY_NAMES[slot.dayOfWeek]} ${slot.startTime} (${teacherNameById(slot.teacherId)}): ${
               (data as { error?: string }).error || "hata"
@@ -656,12 +811,14 @@ export function StudyGroupsPanel({
           (okCount > 0 ? `${okCount} atama kaydedildi.\n\n` : "") +
             `Kaydedilemeyenler:\n${errors.join("\n")}`
         )
-        if (okCount === 0) return
+        // Kaydedilemeyenler düzeltilebilsin diye pencere açık kalır
+        setSelectedSlots(failed)
+        await load()
+        return
       }
       setSessionModalOpen(false)
       setSelectedSlots([])
       await load()
-      onSessionsChanged?.()
     } finally {
       setBusy(false)
     }
@@ -696,7 +853,6 @@ export function StudyGroupsPanel({
       }
       if (editingSession?.id === sessionId) setSessionModalOpen(false)
       await load()
-      onSessionsChanged?.()
     } finally {
       setBusy(false)
     }
@@ -706,147 +862,271 @@ export function StudyGroupsPanel({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-lg font-semibold text-gray-900">Özel çalışma grupları</h2>
-          <p className="text-sm text-gray-600">
-            Grup oluştururken sınıf düzeyini seçin; program atamasında o düzeyin ders saatleri
-            kullanılır. Öğrencileri şimdi veya sonra ekleyebilirsiniz.
-          </p>
+      <div className="space-y-3 rounded-2xl bg-white p-3 shadow-sm sm:p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Segmented
+            label="ÖÇG görünümü"
+            value={view}
+            onChange={setView}
+            options={[
+              {
+                id: "groups" as const,
+                label: "Gruplar",
+                icon: <LayoutGrid className="h-3.5 w-3.5" />,
+                count: groups.length,
+              },
+              {
+                id: "week" as const,
+                label: "Haftalık program",
+                icon: <CalendarDays className="h-3.5 w-3.5" />,
+                count: groups.reduce((n, g) => n + g.sessions.length, 0),
+              },
+            ]}
+          />
+          <Button size="sm" onClick={openCreateGroup}>
+            <Plus className="h-4 w-4" />
+            Yeni grup
+          </Button>
         </div>
-        <Button size="sm" onClick={openCreateGroup}>
-          <Plus className="h-4 w-4 mr-2" />
-          Yeni grup
-        </Button>
+        {view === "groups" && (
+          <div className="flex flex-wrap items-center gap-2">
+            <SearchField
+              value={search}
+              onChange={setSearch}
+              placeholder="Grup, öğrenci, öğretmen veya konu ara"
+              className="w-full sm:w-80"
+            />
+            <select
+              aria-label="Sınıf düzeyi"
+              className="h-9 !w-auto rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700"
+              value={String(levelFilter)}
+              onChange={(e) => setLevelFilter(e.target.value === "all" ? "all" : Number(e.target.value))}
+            >
+              <option value="all">Tüm düzeyler</option>
+              {GRADE_LEVELS.map((g) => (
+                <option key={g} value={g}>
+                  {g}. sınıf
+                </option>
+              ))}
+            </select>
+            <FilterChip
+              active={statusFilter === "noSessions"}
+              onClick={() => setStatusFilter((v) => (v === "noSessions" ? "all" : "noSessions"))}
+            >
+              Programsız {groupCounts.noSessions}
+            </FilterChip>
+            <FilterChip
+              active={statusFilter === "noStudents"}
+              onClick={() => setStatusFilter((v) => (v === "noStudents" ? "all" : "noStudents"))}
+            >
+              Öğrencisiz {groupCounts.noStudents}
+            </FilterChip>
+          </div>
+        )}
       </div>
 
-      {loading ? (
-        <div className="flex justify-center py-16 text-gray-500 gap-2">
-          <Loader2 className="h-5 w-5 animate-spin" />
-          Yükleniyor...
-        </div>
-      ) : error ? (
-        <p className="text-center text-red-600 py-10">{error}</p>
-      ) : groups.length === 0 ? (
-        <Card className="border-0 shadow-sm">
-          <CardContent className="py-12 text-center text-sm text-gray-500">
-            Henüz özel çalışma grubu yok. “Yeni grup” ile oluşturabilirsiniz.
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {groups.map((group) => (
-            <Card key={group.id} className="border-0 shadow-sm">
-              <CardHeader className="pb-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <CardTitle className="text-base flex items-center gap-2">
-                      <Users className="h-4 w-4 text-violet-600 shrink-0" />
-                      <span className="truncate">{group.name}</span>
-                      <span className="shrink-0 rounded-md bg-violet-100 text-violet-800 px-2 py-0.5 text-xs font-semibold">
-                        {formatClubGradeLevels(group.gradeLevels)}
-                      </span>
-                    </CardTitle>
-                    <CardDescription className="mt-1">
-                      {group.students.length === 0
-                        ? "Öğrenci yok"
-                        : `${group.students.length} öğrenci`}
-                      {" · "}
-                      {group.sessions.length === 0
-                        ? "Atama yok"
-                        : `${group.sessions.length} atama`}
-                    </CardDescription>
-                  </div>
-                  <div className="flex gap-1 shrink-0">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-8 w-8 p-0"
-                      title="Öğrencileri düzenle"
-                      onClick={() => openEditGroup(group)}
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-8 w-8 p-0 text-red-600"
-                      disabled={busy}
-                      onClick={() => void removeGroup(group.id)}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-3 text-sm">
-                {group.students.length > 0 ? (
-                  <div className="max-h-20 overflow-y-auto text-xs text-gray-600 leading-relaxed pr-0.5">
-                    {group.students
-                      .map((m) => `${m.student.firstName} ${m.student.lastName}`)
-                      .join(", ")}
-                  </div>
-                ) : (
-                  <p className="text-xs text-amber-700">Düzenle → öğrenci ekleyin</p>
-                )}
+      {error && groups.length > 0 && (
+        <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p>
+      )}
 
-                {group.sessions.length > 0 && (
-                  <ul className="space-y-1.5">
-                    {group.sessions.map((sess) => (
-                      <li
-                        key={sess.id}
-                        className="rounded-lg border border-violet-100 bg-violet-50/50 px-2.5 py-2 text-xs"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="font-medium text-gray-900">
-                              {DAY_NAMES[sess.dayOfWeek]} · {sess.startTime}–{sess.endTime}
-                            </p>
-                            <p className="text-gray-600 truncate">
-                              {sess.teacher.firstName} {sess.teacher.lastName}
-                              {sess.room ? ` · ${sess.room}` : ""}
-                            </p>
-                            <p className="text-violet-800 mt-0.5 line-clamp-2">Konu: {sess.topic}</p>
-                          </div>
-                          <div className="flex gap-1 shrink-0">
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-7 w-7 p-0"
-                              onClick={() => openEditSession(group, sess)}
-                            >
-                              <Pencil className="h-3 w-3" />
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-7 w-7 p-0 text-red-600"
-                              disabled={busy}
-                              onClick={() => void removeSession(sess.id)}
-                            >
-                              <Trash2 className="h-3 w-3" />
-                            </Button>
-                          </div>
-                        </div>
+      {loading ? (
+        <LoadingState />
+      ) : error && groups.length === 0 ? (
+        <EmptyState
+          title={error}
+          action={
+            <Button size="sm" variant="outline" onClick={() => void load()}>
+              Yeniden dene
+            </Button>
+          }
+        />
+      ) : view === "week" ? (
+        <div className="rounded-2xl bg-white p-3 shadow-sm sm:p-4">
+          <StudySchedulesPanel refreshKey={weekKey} onSelectSession={openSessionById}
+            onAddAt={(slot) => {
+              setAddSearch("")
+              setAddSlot(slot)
+            }}
+          />
+        </div>
+      ) : groups.length === 0 ? (
+        <EmptyState title="Henüz özel çalışma grubu yok" hint="“Yeni grup” ile oluşturabilirsiniz." />
+      ) : visibleGroups.length === 0 ? (
+        <EmptyState
+          title="Filtrelere uyan grup yok"
+          action={
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setSearch("")
+                setLevelFilter("all")
+                setStatusFilter("all")
+              }}
+            >
+              Filtreleri temizle
+            </Button>
+          }
+        />
+      ) : (
+        <div className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {visibleGroups.map((group) => (
+            <article key={group.id} className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="break-words text-base font-semibold text-gray-900">{group.name}</h3>
+                  <p className="mt-0.5 text-xs text-gray-500">
+                    {formatClubGradeLevels(group.gradeLevels)} · haftada {group.sessions.length} etüt
+                  </p>
+                </div>
+                <div className="flex shrink-0 gap-1">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 w-8 p-0"
+                    title="Grubu ve öğrencileri düzenle"
+                    aria-label={`${group.name} grubunu düzenle`}
+                    onClick={() => openEditGroup(group)}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 w-8 p-0 text-rose-600"
+                    title="Grubu sil"
+                    aria-label={`${group.name} grubunu sil`}
+                    disabled={busy}
+                    onClick={() => void removeGroup(group.id)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+
+              <StudyGroupStudents
+                groupId={group.id}
+                gradeLevels={effectiveClubGradeLevels(group.gradeLevels)}
+                members={group.students.map((m) => m.student)}
+                students={students}
+                onChanged={load}
+              />
+
+              {group.sessions.length > 0 && (
+                <ul className="mt-2 space-y-1.5">
+                  {[...group.sessions]
+                    .sort((a, b) => a.dayOfWeek - b.dayOfWeek || a.startTime.localeCompare(b.startTime))
+                    .map((sess) => (
+                      <li key={sess.id} className="flex items-stretch rounded-lg bg-violet-50 text-xs">
+                        <button
+                          type="button"
+                          title="Atamayı düzenle"
+                          className="min-w-0 flex-1 rounded-l-lg px-2.5 py-2 text-left hover:bg-violet-100"
+                          onClick={() => openEditSession(group, sess)}
+                        >
+                          <span className="block font-semibold text-violet-950">
+                            {DAY_NAMES[sess.dayOfWeek]} {sess.startTime}–{sess.endTime}
+                          </span>
+                          <span className="block truncate text-gray-700">
+                            {sess.teacher.firstName} {sess.teacher.lastName}
+                            {sess.room ? ` · ${sess.room}` : ""}
+                          </span>
+                          <span className="block truncate text-violet-800">{sess.topic}</span>
+                        </button>
+                        <button
+                          type="button"
+                          title="Atamayı sil"
+                          aria-label="Atamayı sil"
+                          disabled={busy}
+                          className="shrink-0 rounded-r-lg px-2.5 text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+                          onClick={() => void removeSession(sess.id)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
                       </li>
                     ))}
-                  </ul>
-                )}
+                </ul>
+              )}
 
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="w-full"
-                  onClick={() => openCreateSession(group)}
-                >
-                  <CalendarPlus className="h-3.5 w-3.5 mr-1.5" />
-                  Program ata
-                </Button>
-              </CardContent>
-            </Card>
+              <Button
+                size="sm"
+                variant="outline"
+                className="mt-3 w-full"
+                onClick={() => openCreateSession(group)}
+              >
+                <CalendarPlus className="h-3.5 w-3.5" />
+                Program ata
+              </Button>
+            </article>
           ))}
         </div>
       )}
+
+      <Dialog open={!!addSlot} onOpenChange={(open) => !open && setAddSlot(null)}>
+        <DialogContent closeOnEscape className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {addSlot
+                ? `${DAY_NAMES[addSlot.dayOfWeek]} ${addSlot.startTime}–${addSlot.endTime} — grup seçin`
+                : ""}
+            </DialogTitle>
+          </DialogHeader>
+          {addSlot &&
+            (() => {
+              const q = normalizeSearch(addSearch)
+              const free = groups
+                .filter(
+                  (g) =>
+                    g.name.toLocaleLowerCase("tr-TR").includes(q) &&
+                    !g.sessions.some(
+                      (s) =>
+                        s.dayOfWeek === addSlot.dayOfWeek &&
+                        hasTimeConflict(s.startTime, s.endTime, addSlot.startTime, addSlot.endTime)
+                    )
+                )
+                .sort((a, b) => a.name.localeCompare(b.name, "tr", { numeric: true }))
+              const choose = (g: StudyGroup) => {
+                setAddSlot(null)
+                openCreateSession(g, addSlot)
+              }
+              return (
+                <div className="space-y-2">
+                  <Input
+                    autoFocus
+                    value={addSearch}
+                    placeholder="Grup ara, Enter ile ilkini seç"
+                    onChange={(e) => setAddSearch(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && free[0]) {
+                        e.preventDefault()
+                        choose(free[0])
+                      }
+                    }}
+                  />
+                  <div className="max-h-72 overflow-y-auto">
+                    {free.length === 0 ? (
+                      <p className="py-6 text-center text-sm text-gray-500">Bu saatte boş grup yok</p>
+                    ) : (
+                      free.map((g) => (
+                        <button
+                          key={g.id}
+                          type="button"
+                          onClick={() => choose(g)}
+                          className="flex w-full justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-violet-50"
+                        >
+                          <span className="font-medium text-gray-900">{g.name}</span>
+                          <span className="text-xs text-gray-500">
+                            {g.students.length} öğrenci · {g.sessions.length} etüt
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )
+            })()}
+        </DialogContent>
+      </Dialog>
 
       {/* Grup oluştur / öğrenci düzenle */}
       <Dialog
@@ -856,7 +1136,7 @@ export function StudyGroupsPanel({
           else setGroupModalOpen(true)
         }}
       >
-        <DialogContent className="max-w-3xl w-[min(96vw,48rem)] max-h-[92vh] overflow-y-auto p-0">
+        <DialogContent closeOnEscape className="max-w-3xl w-[min(96vw,48rem)] max-h-[92vh] overflow-y-auto p-0">
           <div className="sticky top-0 z-10 border-b bg-white px-6 pt-6 pb-4">
             <DialogHeader className="pr-8 mb-0">
               <DialogTitle className="text-xl">
@@ -1094,11 +1374,19 @@ export function StudyGroupsPanel({
       <Dialog
         open={sessionModalOpen}
         onOpenChange={(open) => {
-          if (!open) setSessionModalOpen(false)
+          if (!open) closeSessionModal()
           else setSessionModalOpen(true)
         }}
       >
-        <DialogContent className="max-w-[96vw] w-[96vw] max-h-[94vh] overflow-y-auto p-0">
+        <DialogContent
+          closeOnEscape
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !busy) {
+              e.preventDefault()
+              void saveSession()
+            }
+          }}
+          className="max-w-[96vw] w-[96vw] max-h-[94vh] overflow-y-auto p-0">
           <div className="sticky top-0 z-10 border-b bg-white px-6 pt-6 pb-4">
             <DialogHeader className="pr-8 mb-0">
               <DialogTitle className="text-xl">
@@ -1108,36 +1396,34 @@ export function StudyGroupsPanel({
             </DialogHeader>
           </div>
 
-          <div className="px-6 py-5 space-y-6">
+          <div className="min-h-[22rem] px-6 py-5 space-y-6">
             <div className="grid gap-4 lg:grid-cols-[1fr_1fr_160px]">
               <div>
                 <Label>Öğretmen / Rehberlik *</Label>
-                <select
-                  className="mt-1.5 w-full rounded-md border border-gray-200 bg-white px-3 py-2.5 text-sm"
-                  value={sessionForm.teacherId}
-                  onChange={(e) => setSessionForm({ ...sessionForm, teacherId: e.target.value })}
-                >
-                  <option value="">Seçiniz</option>
-                  {teachers.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.firstName} {t.lastName}
-                      {t.department && t.department !== "OGRETMEN"
-                        ? ` (${scheduleInstructorDeptLabel(t.department)})`
-                        : t.subject
-                          ? ` (${t.subject})`
-                          : ""}
-                    </option>
-                  ))}
-                </select>
+                <div className="mt-1.5">
+                  <TeacherPicker
+                    autoFocus
+                    teachers={teachers}
+                    value={sessionForm.teacherId}
+                    onChange={changeTeacher}
+                  />
+                </div>
               </div>
               <div>
                 <Label>Konu *</Label>
                 <Input
                   className="mt-1.5"
                   value={sessionForm.topic}
+                  list="ocg-topics"
+                  autoComplete="off"
                   onChange={(e) => setSessionForm({ ...sessionForm, topic: e.target.value })}
                   placeholder="Öğretmenin göreceği konu"
                 />
+                <datalist id="ocg-topics">
+                  {[...new Set(groups.flatMap((g) => g.sessions.map((s) => s.topic)))].map((t) => (
+                    <option key={t} value={t} />
+                  ))}
+                </datalist>
               </div>
               <div>
                 <Label>Derslik</Label>
@@ -1152,9 +1438,15 @@ export function StudyGroupsPanel({
 
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <p className="text-sm text-gray-600">
-                Öğretmen + konu seç → boş hücrelere tıkla → öğretmen değiştir → başka hücreler seç → tek
-                seferde kaydet. Sol: seçili öğretmen; sağ: grup programı + bekleyen seçimler.
+                {editingSession
+                  ? "Soldaki tablodan yeni bir saat seçin."
+                  : "Öğretmeni yazarak seçin, soldaki boş saatlere tıklayın. Öğretmeni değiştirip devam edebilirsiniz; hepsi birlikte kaydedilir (Ctrl/⌘ + Enter)."}
               </p>
+              {hasEtut && (
+                <FilterChip active={showLessons} onClick={() => setShowLessons((v) => !v)}>
+                  Ders saatlerini de göster
+                </FilterChip>
+              )}
               {!editingSession && selectedSlots.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-xs font-medium text-indigo-800 bg-indigo-50 border border-indigo-100 rounded-lg px-3 py-1.5">
@@ -1208,18 +1500,18 @@ export function StudyGroupsPanel({
                     </p>
                   </div>
                   <div className="overflow-x-auto rounded-xl border border-white bg-white">
-                    <table className="w-full border-collapse min-w-[520px]">
+                    <table className="w-full table-fixed border-collapse min-w-[520px]">
                       <thead>
                         <tr className="bg-gray-50">
-                          <th className="border-b border-r border-gray-200 p-1.5 text-[10px] font-semibold text-gray-700 w-24">
+                          <th className="border-b border-r border-gray-200 p-1.5 text-[11px] font-semibold text-gray-700 w-24">
                             Saat
                           </th>
                           {WEEKDAY_INDEXES.map((day) => (
                             <th
                               key={day}
-                              className="border-b border-gray-200 p-1.5 text-[10px] font-semibold text-gray-700"
+                              className="border-b border-gray-200 p-1.5 text-[11px] font-semibold text-gray-700"
                             >
-                              {DAY_NAMES[day].slice(0, 3)}
+                              {DAY_SHORT[day]}
                             </th>
                           ))}
                         </tr>
@@ -1228,14 +1520,14 @@ export function StudyGroupsPanel({
                         {slots.map((slot) => (
                           <tr key={`t-${slot.id}-${slot.startTime}`}>
                             <td
-                              className={`border-b border-r border-gray-200 p-1.5 text-[10px] font-medium ${
+                              className={`border-b border-r border-gray-200 p-1.5 text-[11px] font-medium ${
                                 slot.kind === "ETUT"
                                   ? "text-emerald-900 bg-emerald-50/80"
                                   : "text-gray-800 bg-gray-50/80"
                               }`}
                             >
                               <div>{slot.label}</div>
-                              <div className="text-[9px] opacity-70 font-normal">
+                              <div className="text-[11px] opacity-70 font-normal">
                                 {slot.startTime}–{slot.endTime}
                               </div>
                             </td>
@@ -1251,10 +1543,10 @@ export function StudyGroupsPanel({
                                     className="border-b border-gray-100 p-1 align-top bg-rose-50"
                                     title={occupied.label}
                                   >
-                                    <p className="text-[9px] font-semibold text-rose-800 leading-tight line-clamp-2 px-0.5">
+                                    <p className="text-[11px] font-semibold text-rose-800 leading-tight line-clamp-2 px-0.5">
                                       {occupied.label}
                                     </p>
-                                    <p className="text-[8px] text-rose-600 px-0.5">Dolu</p>
+                                    <p className="text-[10px] text-rose-600 px-0.5">Dolu</p>
                                   </td>
                                 )
                               }
@@ -1265,10 +1557,10 @@ export function StudyGroupsPanel({
                                     className="border-b border-gray-100 p-1 align-top bg-amber-50"
                                     title="Grupta zaten atama var"
                                   >
-                                    <p className="text-[9px] font-semibold text-amber-900 leading-tight line-clamp-2 px-0.5">
+                                    <p className="text-[11px] font-semibold text-amber-900 leading-tight line-clamp-2 px-0.5">
                                       Grup dolu
                                     </p>
-                                    <p className="text-[8px] text-amber-700 px-0.5">
+                                    <p className="text-[10px] text-amber-700 px-0.5">
                                       {groupOcc.teacher.firstName}
                                     </p>
                                   </td>
@@ -1286,10 +1578,10 @@ export function StudyGroupsPanel({
                                     title="Başka öğretmen için seçildi — tıklayınca bu öğretmene geçer"
                                     onClick={() => toggleSlotPick(day, slot.startTime, slot.endTime)}
                                   >
-                                    <p className="text-[9px] font-semibold text-sky-900 leading-tight line-clamp-2 px-0.5">
+                                    <p className="text-[11px] font-semibold text-sky-900 leading-tight line-clamp-2 px-0.5">
                                       {teacherNameById(pendingOther.teacherId)}
                                     </p>
-                                    <p className="text-[8px] text-sky-700 px-0.5">Bekliyor</p>
+                                    <p className="text-[10px] text-sky-700 px-0.5">Bekliyor</p>
                                   </td>
                                 )
                               }
@@ -1305,7 +1597,7 @@ export function StudyGroupsPanel({
                                 >
                                   <div className="h-9 flex items-center justify-center">
                                     <span
-                                      className={`text-[9px] font-medium ${
+                                      className={`text-[11px] font-medium ${
                                         selected ? "text-violet-800" : "text-emerald-700"
                                       }`}
                                     >
@@ -1333,18 +1625,18 @@ export function StudyGroupsPanel({
                     </p>
                   </div>
                   <div className="overflow-x-auto rounded-xl border border-white bg-white">
-                    <table className="w-full border-collapse min-w-[520px]">
+                    <table className="w-full table-fixed border-collapse min-w-[520px]">
                       <thead>
                         <tr className="bg-gray-50">
-                          <th className="border-b border-r border-gray-200 p-1.5 text-[10px] font-semibold text-gray-700 w-24">
+                          <th className="border-b border-r border-gray-200 p-1.5 text-[11px] font-semibold text-gray-700 w-24">
                             Saat
                           </th>
                           {WEEKDAY_INDEXES.map((day) => (
                             <th
                               key={day}
-                              className="border-b border-gray-200 p-1.5 text-[10px] font-semibold text-gray-700"
+                              className="border-b border-gray-200 p-1.5 text-[11px] font-semibold text-gray-700"
                             >
-                              {DAY_NAMES[day].slice(0, 3)}
+                              {DAY_SHORT[day]}
                             </th>
                           ))}
                         </tr>
@@ -1353,14 +1645,14 @@ export function StudyGroupsPanel({
                         {slots.map((slot) => (
                           <tr key={`g-${slot.id}-${slot.startTime}`}>
                             <td
-                              className={`border-b border-r border-gray-200 p-1.5 text-[10px] font-medium ${
+                              className={`border-b border-r border-gray-200 p-1.5 text-[11px] font-medium ${
                                 slot.kind === "ETUT"
                                   ? "text-emerald-900 bg-emerald-50/80"
                                   : "text-gray-800 bg-gray-50/80"
                               }`}
                             >
                               <div>{slot.label}</div>
-                              <div className="text-[9px] opacity-70 font-normal">
+                              <div className="text-[11px] opacity-70 font-normal">
                                 {slot.startTime}–{slot.endTime}
                               </div>
                             </td>
@@ -1379,10 +1671,10 @@ export function StudyGroupsPanel({
                                     }`}
                                     title={`${sess.teacher.firstName} ${sess.teacher.lastName} · ${sess.topic}`}
                                   >
-                                    <p className="text-[9px] font-semibold text-violet-900 leading-tight line-clamp-2 px-0.5">
+                                    <p className="text-[11px] font-semibold text-violet-900 leading-tight line-clamp-2 px-0.5">
                                       {sess.teacher.firstName} {sess.teacher.lastName}
                                     </p>
-                                    <p className="text-[8px] text-violet-700 line-clamp-1 px-0.5">
+                                    <p className="text-[10px] text-violet-700 line-clamp-1 px-0.5">
                                       {sess.topic || "Konu yok"}
                                     </p>
                                   </td>
@@ -1395,11 +1687,11 @@ export function StudyGroupsPanel({
                                     className="border-b border-gray-100 p-1 align-top bg-sky-50 ring-1 ring-inset ring-sky-300"
                                     title={`Bekleyen: ${teacherNameById(pending.teacherId)} · ${pending.topic}`}
                                   >
-                                    <p className="text-[9px] font-semibold text-sky-900 leading-tight line-clamp-2 px-0.5">
+                                    <p className="text-[11px] font-semibold text-sky-900 leading-tight line-clamp-2 px-0.5">
                                       {teacherNameById(pending.teacherId)}
                                     </p>
-                                    <p className="text-[8px] text-sky-700 line-clamp-1 px-0.5">
-                                      {pending.topic} · bekliyor
+                                    <p className="text-[10px] text-sky-700 line-clamp-1 px-0.5">
+                                      {pending.topic || sessionForm.topic || "Konu yok"} · bekliyor
                                     </p>
                                   </td>
                                 )
@@ -1410,7 +1702,7 @@ export function StudyGroupsPanel({
                                   className="border-b border-gray-100 p-1 align-middle bg-gray-50/50"
                                 >
                                   <div className="h-9 flex items-center justify-center">
-                                    <span className="text-[9px] text-gray-300">—</span>
+                                    <span className="text-[11px] text-gray-300">—</span>
                                   </div>
                                 </td>
                               )
@@ -1434,7 +1726,7 @@ export function StudyGroupsPanel({
             <Button
               variant="outline"
               className="sm:w-28"
-              onClick={() => setSessionModalOpen(false)}
+              onClick={closeSessionModal}
               disabled={busy}
             >
               İptal
