@@ -1511,16 +1511,18 @@ export default function BasvurularView({ arsiv = false }: { arsiv?: boolean }) {
                 onClick={() => setSelectedBasvuru(basvuru)}
                 style={{ animationDelay: `${index * 50}ms` }}
               >
-                <CardContent className="pt-4 sm:pt-6 pb-4 sm:pb-6">
-                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 sm:gap-3 mb-2 sm:mb-3">
+                <CardContent className="px-4 sm:px-5 pt-3 sm:pt-4 pb-3 sm:pb-4">
+                  <div className="flex flex-col md:flex-row md:items-center gap-3 md:gap-4">
+                    {/* Kart genişse veli kutuları öğrenci bilgisinin yanında durur (kart alçalır) */}
+                    <div className="flex-1 min-w-0 flex flex-col xl:flex-row xl:items-center gap-2 xl:gap-4">
+                    <div className="xl:flex-1 min-w-0">
+                      <div className="flex items-center gap-2 sm:gap-3">
                         <div className="h-10 w-10 sm:h-12 sm:w-12 rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white font-bold text-base sm:text-lg shadow-lg group-hover:scale-110 transition-transform flex-shrink-0">
                           {basvuru.ogrenciAdSoyad.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <h3 className="text-base sm:text-lg font-bold text-gray-900 group-hover:text-blue-600 transition-colors truncate">
+                            <h3 className="text-base sm:text-lg font-bold text-gray-900 group-hover:text-blue-600 transition-colors break-words min-w-0">
                               {basvuru.ogrenciAdSoyad}
                             </h3>
                             <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
@@ -1559,20 +1561,21 @@ export default function BasvurularView({ arsiv = false }: { arsiv?: boolean }) {
                         </div>
                       </div>
                       {/* Okul adı kısaltılmadan, gerekirse alt satıra geçerek gösterilir */}
-                      <div className="flex items-start gap-2 text-xs sm:text-sm mt-3 sm:mt-4">
+                      <div className="flex items-start gap-2 text-xs sm:text-sm mt-1.5">
                         <School className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-blue-600 flex-shrink-0 mt-0.5" />
                         <span className="text-gray-800 font-medium break-words">{basvuru.okul}</span>
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3 mt-3">
+                    </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 xl:w-[45%] xl:flex-shrink-0">
                         {[
                           { etiket: "Anne", ad: basvuru.anneAdSoyad, meslek: basvuru.anneMeslek, tel: basvuru.anneCepTel, kutu: "bg-rose-50 ring-rose-100", yazi: "text-rose-700" },
                           { etiket: "Baba", ad: basvuru.babaAdSoyad, meslek: basvuru.babaMeslek, tel: basvuru.babaCepTel, kutu: "bg-sky-50 ring-sky-100", yazi: "text-sky-700" },
                         ].map((v) => (
-                          <div key={v.etiket} className={`rounded-lg ring-1 px-3 py-2 min-w-0 ${v.kutu}`}>
+                          <div key={v.etiket} className={`rounded-lg ring-1 px-3 xl:px-2.5 py-1.5 min-w-0 ${v.kutu}`}>
                             <p className={`text-[10px] sm:text-[11px] font-semibold uppercase tracking-wide ${v.yazi}`}>{v.etiket}</p>
                             <p className="text-sm font-semibold text-gray-900 break-words">{v.ad || "-"}</p>
                             {v.meslek && (
-                              <p className="flex items-center gap-1.5 text-xs sm:text-sm text-gray-600 break-words">
+                              <p className="flex items-center gap-1.5 text-xs 2xl:text-sm text-gray-600 break-words">
                                 <Briefcase className="h-3.5 w-3.5 flex-shrink-0" />
                                 {v.meslek}
                               </p>
@@ -1581,7 +1584,7 @@ export default function BasvurularView({ arsiv = false }: { arsiv?: boolean }) {
                               <a
                                 href={`tel:${telefonLink(v.tel)}`}
                                 onClick={(e) => e.stopPropagation()}
-                                className="inline-flex items-center gap-1.5 text-xs sm:text-sm text-gray-700 hover:text-blue-700 hover:underline"
+                                className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs 2xl:text-sm text-gray-700 hover:text-blue-700 hover:underline"
                               >
                                 <Phone className="h-3.5 w-3.5 flex-shrink-0" />
                                 {telefonGoster(v.tel)}
@@ -1593,7 +1596,7 @@ export default function BasvurularView({ arsiv = false }: { arsiv?: boolean }) {
                         ))}
                       </div>
                     </div>
-                    <div className="flex flex-col sm:flex-row gap-2 sm:ml-4 flex-shrink-0 min-w-[160px]">
+                    <div className="flex flex-col gap-2 flex-shrink-0">
                       <div className="flex gap-2">
                         <Button
                           variant={basvuru.contactStatus === "ILETISIME_GECILDI" ? "default" : "outline"}
@@ -1607,7 +1610,7 @@ export default function BasvurularView({ arsiv = false }: { arsiv?: boolean }) {
                               contactedBy: basvuru.lastContactedBy || ""
                             })
                           }}
-                          className="text-xs sm:text-sm flex-1 bg-green-600 hover:bg-green-700 text-white"
+                          className="px-3 text-xs flex-1 bg-green-600 hover:bg-green-700 text-white"
                         >
                           İletişime Geçildi
                         </Button>
@@ -1623,7 +1626,7 @@ export default function BasvurularView({ arsiv = false }: { arsiv?: boolean }) {
                               contactedBy: ""
                             })
                           }}
-                          className="text-xs sm:text-sm flex-1 bg-red-600 hover:bg-red-700 text-white"
+                          className="px-3 text-xs flex-1 bg-red-600 hover:bg-red-700 text-white"
                         >
                           İletişime Geçilemedi
                         </Button>
@@ -1636,10 +1639,10 @@ export default function BasvurularView({ arsiv = false }: { arsiv?: boolean }) {
                             e.stopPropagation()
                             setSelectedBasvuru(basvuru)
                           }}
-                          className="group-hover:border-blue-300 group-hover:bg-blue-50 transition-colors text-xs sm:text-sm flex-1 sm:flex-initial"
+                          className="group-hover:border-blue-300 group-hover:bg-blue-50 transition-colors px-3 text-xs flex-1"
                         >
-                          <Eye className="h-3 w-3 sm:h-4 sm:w-4 mr-1 sm:mr-2" />
-                          <span className="hidden sm:inline">Detay</span>
+                          <Eye className="h-4 w-4 mr-1" />
+                          Detay
                         </Button>
                         <Button
                           variant="outline"
@@ -1648,9 +1651,9 @@ export default function BasvurularView({ arsiv = false }: { arsiv?: boolean }) {
                             e.stopPropagation()
                             setDuzenlenen(basvuru)
                           }}
-                          className="text-xs sm:text-sm flex-1 sm:flex-initial border-amber-300 text-amber-800 hover:bg-amber-50"
+                          className="px-3 text-xs flex-1 border-amber-300 text-amber-800 hover:bg-amber-50"
                         >
-                          <Pencil className="h-3 w-3 sm:h-4 sm:w-4 mr-1 sm:mr-2" />
+                          <Pencil className="h-4 w-4 mr-1" />
                           Düzenle
                         </Button>
                       {(basvuru.ogrenciAdSoyad.includes('TEST') || 
