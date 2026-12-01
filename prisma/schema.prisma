@@ -345,6 +345,10 @@ model Basvuru {
   lastContactedAt DateTime?
   lastContactedBy String?
 
+  /// Okul tarafından yapılan son bilgi düzeltmesi
+  duzenlenmeTarihi DateTime?
+  duzenleyen       String?
+
   @@index([externalId])
   @@index([ogrenciTc])
   @@index([donem])

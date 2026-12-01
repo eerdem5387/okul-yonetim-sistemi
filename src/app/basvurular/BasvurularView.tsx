@@ -18,7 +18,9 @@ import {
   Archive,
   History,
   ArrowLeft,
+  Pencil,
 } from "lucide-react"
+import { BasvuruDuzenle } from "./BasvuruDuzenle"
 
 interface Basvuru {
   id: string
@@ -54,6 +56,8 @@ interface Basvuru {
   contactNote: string | null
   lastContactedAt: string | null
   lastContactedBy: string | null
+  duzenlenmeTarihi?: string | null
+  duzenleyen?: string | null
 }
 
 const siniflar = [
@@ -114,6 +118,7 @@ export default function BasvurularView({ arsiv = false }: { arsiv?: boolean }) {
   const [filteredCount, setFilteredCount] = useState(0)
   const [searchTerm, setSearchTerm] = useState("")
   const [selectedBasvuru, setSelectedBasvuru] = useState<Basvuru | null>(null)
+  const [duzenlenen, setDuzenlenen] = useState<Basvuru | null>(null)
   const [loading, setLoading] = useState(true)
   const [isExporting, setIsExporting] = useState(false)
   const [isSyncing, setIsSyncing] = useState(false)
@@ -1636,6 +1641,18 @@ export default function BasvurularView({ arsiv = false }: { arsiv?: boolean }) {
                           <Eye className="h-3 w-3 sm:h-4 sm:w-4 mr-1 sm:mr-2" />
                           <span className="hidden sm:inline">Detay</span>
                         </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setDuzenlenen(basvuru)
+                          }}
+                          className="text-xs sm:text-sm flex-1 sm:flex-initial border-amber-300 text-amber-800 hover:bg-amber-50"
+                        >
+                          <Pencil className="h-3 w-3 sm:h-4 sm:w-4 mr-1 sm:mr-2" />
+                          Düzenle
+                        </Button>
                       {(basvuru.ogrenciAdSoyad.includes('TEST') || 
                         basvuru.okul === 'Test Okulu' || 
                         basvuru.externalId.startsWith('test-')) && (
@@ -1691,6 +1708,31 @@ export default function BasvurularView({ arsiv = false }: { arsiv?: boolean }) {
             </div>
           )}
         </>
+      )}
+
+      {duzenlenen && (
+        <BasvuruDuzenle
+          key={duzenlenen.id}
+          kayit={duzenlenen}
+          onClose={() => setDuzenlenen(null)}
+          onSaved={() => {
+            setDuzenlenen(null)
+            void fetchBasvurular(
+              currentPage,
+              searchTerm,
+              selectedSinif,
+              selectedOkul,
+              selectedBabaMeslek,
+              selectedAnneMeslek,
+              selectedSinavGunu,
+              startDate,
+              endDate,
+              contactFilter
+            )
+            void fetchAllBasvurular()
+            void fetchStats()
+          }}
+        />
       )}
 
       {/* Detail Modal */}
@@ -2027,6 +2069,16 @@ export default function BasvurularView({ arsiv = false }: { arsiv?: boolean }) {
                           {new Date(selectedBasvuru.syncedAt).toLocaleString('tr-TR')}
                         </p>
                       </div>
+                      {selectedBasvuru.duzenlenmeTarihi && (
+                        <div className="space-y-1">
+                          <Label className="text-gray-500 text-xs font-medium uppercase tracking-wide">Son Düzenleme</Label>
+                          <p className="font-semibold text-xs sm:text-sm text-gray-800 flex items-center gap-2">
+                            <Pencil className="h-4 w-4 text-gray-500 flex-shrink-0" />
+                            {new Date(selectedBasvuru.duzenlenmeTarihi).toLocaleString('tr-TR')}
+                            {selectedBasvuru.duzenleyen ? ` · ${selectedBasvuru.duzenleyen}` : ""}
+                          </p>
+                        </div>
+                      )}
                     </div>
                   </CardContent>
                 </Card>
