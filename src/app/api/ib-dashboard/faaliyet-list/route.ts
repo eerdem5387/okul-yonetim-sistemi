@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { checkActivityAccess } from "@/lib/access-control"
 import { ActivityMainType, ActivityVerificationStatus, Prisma } from "@prisma/client"
-import { MAIN_TYPE_LABELS } from "@/lib/activity-types-config"
+import { MAIN_TYPE_LABELS, getSubtypeConfig } from "@/lib/activity-types-config"
 import { resolveActivityYearScope } from "@/lib/activity-academic-year"
 
 export interface UnifiedFaaliyetListItem {
@@ -18,6 +18,12 @@ export interface UnifiedFaaliyetListItem {
   teacherOrOrganizer: string | null
   typeLabel: string
   categoryLabel: string | null
+  /** Ana tür kodu (EGITIM, SPOR…) */
+  mainType: ActivityMainType
+  /** Alt türün okunur adı (örn. "Dil Eğitimi") */
+  subtypeLabel: string | null
+  startDate: string
+  endDate: string
 }
 
 function aggregateStatuses(statuses: ActivityVerificationStatus[]): ActivityVerificationStatus {
@@ -119,6 +125,8 @@ export async function GET(request: NextRequest) {
         title: true,
         mainType: true,
         subtype: true,
+        startDate: true,
+        endDate: true,
         teacher: { select: { firstName: true, lastName: true } },
       },
     })
@@ -140,6 +148,10 @@ export async function GET(request: NextRequest) {
           teacherOrOrganizer: `${e.teacher.firstName} ${e.teacher.lastName}`,
           typeLabel: MAIN_TYPE_LABELS[e.mainType] ?? e.mainType,
           categoryLabel: e.subtype ?? null,
+          mainType: e.mainType,
+          subtypeLabel: e.subtype ? getSubtypeConfig(e.mainType, e.subtype)?.label ?? null : null,
+          startDate: e.startDate.toISOString(),
+          endDate: e.endDate.toISOString(),
         },
       ]
     })

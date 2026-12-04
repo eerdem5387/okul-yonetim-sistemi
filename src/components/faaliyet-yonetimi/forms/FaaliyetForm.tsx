@@ -12,16 +12,15 @@ import { MufredatOnizlemeModal } from "./MufredatOnizlemeModal"
 import { getDetayEksikleri, getKatilimciEksikleri } from "./faaliyet-validation"
 import type { ParticipantData } from "./StudentRow"
 import {
-  GUNCEL_MUFREDAT_YILI,
   MAIN_TYPE_LABELS,
   getSubtypeConfig,
   hasCurrentYearCurriculum,
   resolveSubtypeMufredat,
   type ActivityMainType,
-  type SubtypeConfig,
 } from "@/lib/activity-types-config"
 import { getActivityTypeOptions } from "@/lib/activity-type-catalog"
 import { describeProgrammeDuration } from "@/lib/certificates/duration"
+import { newActivityDefaults } from "@/lib/activity-form-defaults"
 import { MAIN_TYPE_ICONS, MAIN_TYPE_ICON_STYLES } from "@/components/faaliyet-ekle/FaaliyetEklePage"
 
 interface FaaliyetFormProps {
@@ -68,26 +67,10 @@ const INITIAL_DETAY: StepDetayData = {
   projectAchievementLevel: "",
 }
 
-const SCHOOL_NAME = "Levent College"
 
 function dateInputFromIso(iso: string): string {
   if (!iso) return ""
   return iso.split("T")[0] ?? ""
-}
-
-/** Yıllık programın açıklaması: müfredattaki ilk konulardan kısa bir özet (öğretmen düzenleyebilir). */
-function describeProgramme(cfg: SubtypeConfig): string {
-  const m = resolveSubtypeMufredat(cfg)
-  const topics = [
-    ...new Set(
-      (m?.mufredat ?? [])
-        .filter((r) => r.icerik.trim() && !/break|holiday|tatil/i.test(r.konu))
-        .map((r) => r.konu.trim())
-    ),
-  ].slice(0, 5)
-  const year = (m?.akademikYil ?? GUNCEL_MUFREDAT_YILI).replace("-", "–")
-  const base = `${cfg.programmeName} annual programme of the ${year} academic year (40 weeks).`
-  return topics.length > 0 ? `${base} Topics include: ${topics.join("; ")} and more.` : base
 }
 
 // --- Taslak (yalnızca yeni faaliyet) ---
@@ -180,21 +163,11 @@ export function FaaliyetForm({ mainType, subtypeId, editEventId }: FaaliyetFormP
 
         if (!editEventId) {
           // Yeni faaliyet: akıllı varsayılanlar (öğretmen hepsini değiştirebilir)
-          const defaults: Partial<StepDetayData> = { teacherId: ownTeacherId }
-          if (mainType !== "TURNUVA") defaults.organizerName = SCHOOL_NAME
-          if (mainType !== "GEZI" && mainType !== "TURNUVA") defaults.location = SCHOOL_NAME
-          if (cfg?.programmeName) {
-            defaults.title = `${cfg.programmeName} Annual Programme ${GUNCEL_MUFREDAT_YILI.replace("-", "–")}`
-            defaults.description = describeProgramme(cfg)
-            defaults.durationMonths = "9"
-          }
-          if (yearsRes?.ok && cfg) {
-            const years = await yearsRes.json().catch(() => null)
-            const range = years?.activeRange as { startDate: string; endDate: string } | null | undefined
-            if (range && resolveSubtypeMufredat(cfg, range.startDate)?.akademikYil === GUNCEL_MUFREDAT_YILI) {
-              defaults.startDate = dateInputFromIso(range.startDate)
-              defaults.endDate = dateInputFromIso(range.endDate)
-            }
+          const years = yearsRes?.ok ? await yearsRes.json().catch(() => null) : null
+          const range = years?.activeRange as { startDate: string; endDate: string } | null | undefined
+          const defaults: Partial<StepDetayData> = {
+            teacherId: ownTeacherId,
+            ...newActivityDefaults(mainType, cfg, range),
           }
           if (cancelled) return
           setDetay({ ...INITIAL_DETAY, ...defaults })
