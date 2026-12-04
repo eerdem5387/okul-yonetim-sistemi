@@ -1,11 +1,19 @@
+import type { NextRequest } from "next/server"
 import { NextResponse } from "next/server"
+import { requireStaff } from "@/lib/auth/api-guard"
 import { prisma } from "@/lib/prisma"
 import { payloadDonem } from "@/lib/bursluluk"
 
 /**
- * Sync endpoint - Başvuru sistemindeki tüm başvuruları çekip senkronize eder
+ * Başvuru sistemindeki başvurulardan burada olmayanları ekler.
+ *
+ * Hiçbir başvuruyu SİLMEZ ve var olanları değiştirmez: okul yönetimindeki kayıtlar, başvuru
+ * sistemi boşalsa bile korunmalıdır (2026-12-04'te kaynak veritabanı boşaldıktan sonra bu uç
+ * kaynakta olmayan ~1000 başvuruyu silmişti).
  */
-export async function POST() {
+export async function POST(request: NextRequest) {
+  const authGuard = await requireStaff(request)
+  if (!authGuard.ok) return authGuard.response
   try {
     const webhookSecret = process.env.WEBHOOK_SECRET
     const basvuruSistemiUrl = process.env.BASVURU_SISTEMI_URL || 'https://basvuru-sistemi.vercel.app'
@@ -31,72 +39,12 @@ export async function POST() {
     const data = await response.json()
     const basvurular = data.basvurular || []
 
-    type IncomingBasvuru = {
-      id: string
-      ogrenciAdSoyad?: string
-      ogrenciTc?: string
-      donem?: string
-      okul?: string
-      ogrenciSinifi?: string
-      ogrenciSube?: string
-      sinavGunu?: string
-      oturum?: string
-      babaAdSoyad?: string
-      babaMeslek?: string
-      babaIsAdresi?: string
-      babaCepTel?: string
-      anneAdSoyad?: string
-      anneMeslek?: string
-      anneIsAdresi?: string
-      anneCepTel?: string
-      adresIl?: string
-      adresIlce?: string
-      adresMahalle?: string
-      adresDetay?: string
-      email?: string
-      createdAt?: string
-    }
 
     let synced = 0
     let skipped = 0
-    let deleted = 0
     let errors = 0
 
-    // 1) Mevcut kayıtları çek ve kaynakta artık olmayanları sil
-    try {
-      const existingBasvurular = await prisma.basvuru.findMany({
-        select: {
-          id: true,
-          externalId: true,
-        },
-      })
-
-      const incomingIds = new Set<string>(
-        (basvurular as IncomingBasvuru[])
-          .map((b) => b.id)
-          .filter((id): id is string => typeof id === "string")
-      )
-
-      const toDeleteIds = existingBasvurular
-        .filter((b) => !incomingIds.has(b.externalId))
-        .map((b) => b.id)
-
-      if (toDeleteIds.length > 0) {
-        const deleteResult = await prisma.basvuru.deleteMany({
-          where: {
-            id: {
-              in: toDeleteIds,
-            },
-          },
-        })
-        deleted = deleteResult.count
-      }
-    } catch (cleanupError) {
-      console.error("[Sync] Eski başvurular temizlenirken hata oluştu:", cleanupError)
-      // Temizlik hatası, insert akışını tamamen engellemesin
-    }
-
-    // 2) Her başvuruyu işle (yeni olanları ekle)
+    // Her başvuruyu işle (yalnızca yeni olanları ekle)
     for (const payload of basvurular) {
       try {
         // Aynı externalId ile daha önce kayıt var mı kontrol et
@@ -153,7 +101,6 @@ export async function POST() {
         total: basvurular.length,
         synced,
         skipped,
-        deleted,
         errors
       }
     })
