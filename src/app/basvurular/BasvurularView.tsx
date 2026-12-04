@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label"
 import { 
   Search, Eye, Calendar, User, Mail, Phone, School, GraduationCap, 
   Briefcase, X, Filter, ChevronDown, ChevronUp, 
-  FileSpreadsheet, Users, TrendingUp, Clock, RefreshCw, CheckCircle2, Trash2,
+  FileSpreadsheet, Users, TrendingUp, Clock, RefreshCw, CheckCircle2,
   PhoneCall,
   MapPin,
   Archive,
@@ -123,7 +123,6 @@ export default function BasvurularView({ arsiv = false }: { arsiv?: boolean }) {
   const [isExporting, setIsExporting] = useState(false)
   const [isSyncing, setIsSyncing] = useState(false)
   const [syncResult, setSyncResult] = useState<{ synced: number; skipped: number; errors: number } | null>(null)
-  const [deletingId, setDeletingId] = useState<string | null>(null)
   const [contactModal, setContactModal] = useState<{
     basvuru: Basvuru
     status: "ILETISIME_GECILDI" | "ILETISIME_GECILMEDI"
@@ -500,82 +499,6 @@ export default function BasvurularView({ arsiv = false }: { arsiv?: boolean }) {
     return phone
   }
 
-  const handleDelete = async (id: string, ogrenciAdSoyad: string) => {
-    if (!confirm(`"${ogrenciAdSoyad}" adlı başvuruyu silmek istediğinizden emin misiniz?`)) {
-      return
-    }
-
-    try {
-      setDeletingId(id)
-      const response = await fetch(`/api/basvurular/${id}`, {
-        method: 'DELETE'
-      })
-
-      if (!response.ok) {
-        throw new Error('Delete failed')
-      }
-
-      // Başvuruları yeniden yükle
-      await fetchBasvurular(
-        currentPage, 
-        searchTerm, 
-        selectedSinif, 
-        selectedOkul, 
-        selectedBabaMeslek, 
-        selectedAnneMeslek,
-        selectedSinavGunu,
-        startDate,
-        endDate,
-        contactFilter
-      )
-      await fetchAllBasvurular()
-      await fetchStats()
-    } catch (error) {
-      console.error("Error deleting:", error)
-      notify("Başvuru silinirken bir hata oluştu")
-    } finally {
-      setDeletingId(null)
-    }
-  }
-
-  const handleDeleteTestBasvurular = async () => {
-    if (!confirm('Tüm test başvurularını silmek istediğinizden emin misiniz?')) {
-      return
-    }
-
-    try {
-      const response = await fetch('/api/debug/basvurular', {
-        method: 'DELETE'
-      })
-
-      if (!response.ok) {
-        throw new Error('Delete failed')
-      }
-
-      const data = await response.json()
-      notify(`${data.deleted} test başvurusu silindi`)
-      
-      // Başvuruları yeniden yükle
-      await fetchBasvurular(
-        currentPage, 
-        searchTerm, 
-        selectedSinif, 
-        selectedOkul, 
-        selectedBabaMeslek, 
-        selectedAnneMeslek,
-        selectedSinavGunu,
-        startDate,
-        endDate,
-        contactFilter
-      )
-      await fetchAllBasvurular()
-      await fetchStats()
-    } catch (error) {
-      console.error("Error deleting test basvurular:", error)
-      notify("Test başvuruları silinirken bir hata oluştu")
-    }
-  }
-
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 p-3 sm:p-4 md:p-6 lg:p-8">
       {/* Page Header */}
@@ -643,22 +566,6 @@ export default function BasvurularView({ arsiv = false }: { arsiv?: boolean }) {
                 </>
               )}
             </Button>
-            )}
-            {!arsiv && allBasvurular.some(b => 
-              b.ogrenciAdSoyad.includes('TEST') || 
-              b.okul === 'Test Okulu' || 
-              b.externalId.startsWith('test-')
-            ) && (
-              <Button
-                onClick={handleDeleteTestBasvurular}
-                variant="outline"
-                size="sm"
-                className="border-red-300 text-red-700 hover:bg-red-50 text-xs sm:text-sm w-full sm:w-auto justify-center"
-              >
-                <Trash2 className="h-3 w-3 sm:h-4 sm:w-4 mr-2" />
-                <span className="hidden sm:inline">Test Başvurularını Sil</span>
-                <span className="sm:hidden">Test Sil</span>
-              </Button>
             )}
             <Button
               onClick={handleExport}
@@ -1656,26 +1563,6 @@ export default function BasvurularView({ arsiv = false }: { arsiv?: boolean }) {
                           <Pencil className="h-4 w-4 mr-1" />
                           Düzenle
                         </Button>
-                      {(basvuru.ogrenciAdSoyad.includes('TEST') || 
-                        basvuru.okul === 'Test Okulu' || 
-                        basvuru.externalId.startsWith('test-')) && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            handleDelete(basvuru.id, basvuru.ogrenciAdSoyad)
-                          }}
-                          disabled={deletingId === basvuru.id}
-                          className="text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200 hover:border-red-300"
-                        >
-                          {deletingId === basvuru.id ? (
-                            <div className="animate-spin rounded-full h-3 w-3 sm:h-4 sm:w-4 border-b-2 border-red-600" />
-                          ) : (
-                            <Trash2 className="h-3 w-3 sm:h-4 sm:w-4" />
-                          )}
-                        </Button>
-                      )}
                       </div>
                     </div>
                   </div>
