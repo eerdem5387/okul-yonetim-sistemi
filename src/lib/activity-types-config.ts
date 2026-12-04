@@ -73,6 +73,7 @@ export const CERTIFICATE_TYPES = [
   "TURNUVA_KATILIM",
   "TURNUVA_BASARI",
   "PROJE_KATILIM",
+  "KULUP_PROGRAMI",
 ] as const
 
 export type CertificateType = (typeof CERTIFICATE_TYPES)[number]
@@ -97,7 +98,27 @@ export const CERTIFICATE_TYPE_LABELS: Record<CertificateType, string> = {
   TURNUVA_KATILIM: "LEVENT COLLEGE IB PROGRAMME CERTIFICATE OF TOURNAMENT PARTICIPATION",
   TURNUVA_BASARI: "LEVENT COLLEGE IB PROGRAMME CERTIFICATE OF TOURNAMENT ACHIEVEMENT",
   PROJE_KATILIM: "LEVENT COLLEGE IB PROGRAMME CERTIFICATE OF PROJECT PARTICIPATION",
+  KULUP_PROGRAMI: "LEVENT COLLEGE IB PROGRAMME — ANNUAL CURRICULUM PROGRAMME",
 }
+
+// --- Akademik yıla bağlı müfredatlar ---
+/**
+ * Bir alt türün belirli bir akademik yıldan itibaren geçerli müfredatı.
+ * Faaliyetin başlangıç tarihi `baslangic` veya sonrasıysa bu müfredat kullanılır; böylece yeni yıl
+ * müfredatı eklendiğinde geçmiş yılların faaliyet/PDF'leri eski müfredatla kalır.
+ */
+export interface MufredatDonemi {
+  /** Örn. "2026-2027" */
+  akademikYil: string
+  /** ISO tarih (YYYY-MM-DD); yaz tatili yaklaşan yıla sayıldığı için Ağustos başı */
+  baslangic: string
+  mufredat: MufredatHafta[]
+  mufredatBaslik: string
+}
+
+/** Müfredatları yüklenmiş en güncel akademik yıl */
+export const GUNCEL_MUFREDAT_YILI = "2026-2027"
+const MUFREDAT_2026_2027_BASLANGIC = "2026-08-01"
 
 // --- Form Alan Gereksinimleri ---
 export type FormVariant = "standard" | "gezi"
@@ -164,6 +185,14 @@ export interface SubtypeConfig {
   outcomePlaceholder?: string
   /** Proje: katılımcı satırında rol alanı */
   showParticipantProjectRole?: boolean
+  /** Yıla bağlı müfredatlar (bkz. MufredatDonemi). `mufredat` alanı bunlardan önceki yıllar içindir. */
+  mufredatDonemleri?: MufredatDonemi[]
+  /** Sertifikadaki İngilizce program adı (KULUP_PROGRAMI), örn. "Choir" */
+  programmeName?: string
+  /** Seçim ekranında kısa Türkçe açıklama */
+  pickerHint?: string
+  /** Arama için ek anahtar kelimeler */
+  keywords?: string[]
 }
 
 // --- Eğitim Alt Türleri ---
@@ -180,6 +209,70 @@ import { BASKETBOL_MUFREDAT } from "./mufredatlar/basketbol"
 import { BEDEN_EGITIMI_MUFREDAT } from "./mufredatlar/beden-egitimi"
 import { HENTBOL_MUFREDAT } from "./mufredatlar/hentbol"
 import { VOLEYBOL_MUFREDAT } from "./mufredatlar/voleybol"
+import { AKIL_OYUNLARI_MUFREDAT_2026_2027 } from "./mufredatlar/2026-2027/akil-oyunlari"
+import { ARDUINO_MUFREDAT_2026_2027 } from "./mufredatlar/2026-2027/arduino"
+import { DUVAR_SANATI_MUFREDAT_2026_2027 } from "./mufredatlar/2026-2027/duvar-sanati"
+import { ERASMUS_PROJE_YAZMA_MUFREDAT_2026_2027 } from "./mufredatlar/2026-2027/erasmus-proje-yazma"
+import { GORSEL_SANATLAR_MUFREDAT_2026_2027 } from "./mufredatlar/2026-2027/gorsel-sanatlar"
+import { KORO_MUFREDAT_2026_2027 } from "./mufredatlar/2026-2027/koro"
+import { MATEMATIK_OLIMPIYAT_MUFREDAT_2026_2027 } from "./mufredatlar/2026-2027/matematik-olimpiyat"
+import { MUN_MUFREDAT_2026_2027 } from "./mufredatlar/2026-2027/mun"
+import { OKUL_DERGISI_MUFREDAT_2026_2027 } from "./mufredatlar/2026-2027/okul-dergisi"
+import { OYUN_KODLAMA_MUFREDAT_2026_2027 } from "./mufredatlar/2026-2027/oyun-kodlama"
+import { PIYANO_MUFREDAT_2026_2027 } from "./mufredatlar/2026-2027/piyano"
+import { PODCAST_MUFREDAT_2026_2027 } from "./mufredatlar/2026-2027/podcast"
+import { PROJE_YONETIMI_MUFREDAT_2026_2027 } from "./mufredatlar/2026-2027/proje-yonetimi"
+import { TIYATRO_MUFREDAT_2026_2027 } from "./mufredatlar/2026-2027/tiyatro"
+import { UC_BOYUTLU_MODELLEME_MUFREDAT_2026_2027 } from "./mufredatlar/2026-2027/uc-boyutlu-modelleme"
+import { YZ_ANIMASYON_MUFREDAT_2026_2027 } from "./mufredatlar/2026-2027/yz-animasyon"
+
+/** 2026-2027 yıllık kulüp programı (40 haftalık müfredat + katılım sertifikası) */
+function kulupProgrami(
+  id: string,
+  label: string,
+  programmeName: string,
+  mufredat: MufredatHafta[],
+  extra: Partial<SubtypeConfig> = {}
+): SubtypeConfig {
+  return {
+    id,
+    label,
+    certificateType: "KULUP_PROGRAMI",
+    requiresScore: false,
+    requiresLanguageLevel: false,
+    requiresTeacher: true,
+    requiresExtraDocument: false,
+    programmeName,
+    activityTitleLabel: "Program Başlığı",
+    activityTitlePlaceholder: `örn: ${programmeName} Annual Programme 2026–2027`,
+    pickerHint: "40 haftalık müfredat · katılım sertifikası",
+    mufredatDonemleri: [
+      {
+        akademikYil: GUNCEL_MUFREDAT_YILI,
+        baslangic: MUFREDAT_2026_2027_BASLANGIC,
+        mufredat,
+        mufredatBaslik: `LEVENT COLLEGE IB PROGRAMME — ${programmeName} Annual Curriculum (40 Weeks)`,
+      },
+    ],
+    ...extra,
+  }
+}
+
+/** 2026-2027 kulüp programları (Eğitim ana türü) */
+export const KULUP_PROGRAMLARI_2026_2027: SubtypeConfig[] = [
+  kulupProgrami("uc_boyutlu_modelleme", "3D Modelleme", "3D Modeling", UC_BOYUTLU_MODELLEME_MUFREDAT_2026_2027, { keywords: ["3d", "freecad", "tasarım"] }),
+  kulupProgrami("akil_oyunlari", "Akıl Oyunları", "Mind Games", AKIL_OYUNLARI_MUFREDAT_2026_2027, { keywords: ["satranç", "zeka", "mind games"] }),
+  kulupProgrami("arduino", "Arduino", "Arduino", ARDUINO_MUFREDAT_2026_2027, { keywords: ["elektronik", "devre", "aurdino"] }),
+  kulupProgrami("erasmus_proje_yazma", "Erasmus+ Proje Yazma", "Erasmus+ Project Writing", ERASMUS_PROJE_YAZMA_MUFREDAT_2026_2027, { keywords: ["ab proje", "avrupa birliği", "ka122"] }),
+  kulupProgrami("matematik_olimpiyat", "Matematik Olimpiyatları", "Maths Olympiad", MATEMATIK_OLIMPIYAT_MUFREDAT_2026_2027, { keywords: ["math", "olimpiyat", "kanguru", "sasmo"] }),
+  kulupProgrami("mun", "MUN Kulübü", "MUN Club", MUN_MUFREDAT_2026_2027, { keywords: ["model united nations", "birleşmiş milletler", "münazara"] }),
+  kulupProgrami("okul_dergisi", "Okul Dergisi", "School Magazine", OKUL_DERGISI_MUFREDAT_2026_2027, { keywords: ["magazine", "dergi", "yazı"] }),
+  kulupProgrami("oyun_kodlama", "Oyun Kodlama", "Game Coding", OYUN_KODLAMA_MUFREDAT_2026_2027, { keywords: ["godot", "kodlama", "game coding", "yazılım"] }),
+  kulupProgrami("podcast", "Podcast Kulübü", "Podcast Club", PODCAST_MUFREDAT_2026_2027, { keywords: ["radyo", "ses kaydı"] }),
+  kulupProgrami("proje_yonetimi", "Proje Yönetimi", "Project Management", PROJE_YONETIMI_MUFREDAT_2026_2027, { keywords: ["project management"] }),
+  kulupProgrami("tiyatro", "Tiyatro", "Theatre", TIYATRO_MUFREDAT_2026_2027, { keywords: ["drama", "sahne", "theatre"] }),
+  kulupProgrami("yz_animasyon", "Yapay Zekâ Destekli Animasyon", "AI-Assisted Animation", YZ_ANIMASYON_MUFREDAT_2026_2027, { keywords: ["yzdat", "animasyon", "ai", "yapay zeka"] }),
+]
 
 export const EGITIM_SUBTYPES: SubtypeConfig[] = [
   {
@@ -250,6 +343,7 @@ export const EGITIM_SUBTYPES: SubtypeConfig[] = [
     mufredatBaslik:
       "LEVENT COLLEGE IB PROGRAMME — Artificial Intelligence Annual Curriculum (40 Weeks)",
   },
+  ...KULUP_PROGRAMLARI_2026_2027,
 ]
 
 // --- Gezi Alt Türleri (tek giriş = alt tür seçim ekranı atlanır) ---
@@ -284,7 +378,18 @@ export const GORSEL_SANATLAR_SUBTYPES: SubtypeConfig[] = [
     mufredat: GORSEL_SANATLAR_MUFREDAT,
     mufredatBaslik:
       "LEVENT COLLEGE IB PROGRAMME — Visual Arts Annual Curriculum (40 Weeks)",
+    mufredatDonemleri: [
+      {
+        akademikYil: GUNCEL_MUFREDAT_YILI,
+        baslangic: MUFREDAT_2026_2027_BASLANGIC,
+        mufredat: GORSEL_SANATLAR_MUFREDAT_2026_2027,
+        mufredatBaslik: "LEVENT COLLEGE IB PROGRAMME — Visual Arts Annual Curriculum (40 Weeks)",
+      },
+    ],
   },
+  kulupProgrami("duvar_sanati", "Duvar Sanatı (Wall Art)", "Wall Art", DUVAR_SANATI_MUFREDAT_2026_2027, {
+    keywords: ["wall art", "pano", "duvar"],
+  }),
   {
     id: "etkinlik",
     label: "Etkinlik",
@@ -317,6 +422,8 @@ export const MUZIK_SUBTYPES: SubtypeConfig[] = [
     mufredatBaslik:
       "LEVENT COLLEGE IB PROGRAMME — Music Annual Curriculum Program (40 Weeks)",
   },
+  kulupProgrami("koro", "Koro", "Choir", KORO_MUFREDAT_2026_2027, { keywords: ["choir", "şarkı"] }),
+  kulupProgrami("piyano", "Piyano", "Piano", PIYANO_MUFREDAT_2026_2027, { keywords: ["piano", "enstrüman"] }),
   {
     id: "etkinlik_konser",
     label: "Etkinlik / Konser",
@@ -500,6 +607,38 @@ export const SUBTYPES_BY_MAIN_TYPE: Record<ActivityMainType, SubtypeConfig[]> = 
   PROJE: PROJE_SUBTYPES,
   SPOR: SPOR_SUBTYPES,
   TURNUVA: TURNUVA_SUBTYPES,
+}
+
+/** Faaliyet tarihine göre geçerli müfredat (yoksa null). Tarih verilmezse en güncel müfredat. */
+export function resolveSubtypeMufredat(
+  cfg: SubtypeConfig | undefined,
+  date?: string | Date | null
+): { mufredat: MufredatHafta[]; mufredatBaslik: string; akademikYil: string | null } | null {
+  if (!cfg) return null
+  const donemler = [...(cfg.mufredatDonemleri ?? [])].sort((a, b) => a.baslangic.localeCompare(b.baslangic))
+  const d = date ? new Date(date) : null
+  const t = d && !Number.isNaN(d.getTime()) ? d.toISOString().slice(0, 10) : null
+  const gecerli = t
+    ? [...donemler].reverse().find((p) => p.baslangic <= t)
+    : donemler[donemler.length - 1]
+  if (gecerli) {
+    return { mufredat: gecerli.mufredat, mufredatBaslik: gecerli.mufredatBaslik, akademikYil: gecerli.akademikYil }
+  }
+  if (cfg.mufredat?.length) {
+    return {
+      mufredat: cfg.mufredat,
+      mufredatBaslik: cfg.mufredatBaslik ?? "LEVENT COLLEGE IB PROGRAMME — Curriculum",
+      akademikYil: null,
+    }
+  }
+  // Yalnızca yeni yıl müfredatı olan programlarda eski tarihli kayıt: ilk dönemi göster
+  const ilk = donemler[0]
+  return ilk ? { mufredat: ilk.mufredat, mufredatBaslik: ilk.mufredatBaslik, akademikYil: ilk.akademikYil } : null
+}
+
+/** Güncel akademik yıl için yüklenmiş müfredatı olan alt tür mü? */
+export function hasCurrentYearCurriculum(cfg: SubtypeConfig): boolean {
+  return !!cfg.mufredatDonemleri?.some((p) => p.akademikYil === GUNCEL_MUFREDAT_YILI)
 }
 
 export function getSubtypeConfig(

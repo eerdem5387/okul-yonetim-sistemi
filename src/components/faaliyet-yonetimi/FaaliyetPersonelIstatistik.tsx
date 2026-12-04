@@ -23,7 +23,7 @@ import { STAFF_DEPARTMENT_LABELS } from "@/lib/hr/constants"
 import { MAIN_TYPE_LABELS } from "@/lib/activity-types-config"
 import type { ActivityMainType } from "@/lib/activity-types-config"
 import type { StaffDepartment } from "@prisma/client"
-import type { ActivityVerificationStatus } from "@/components/ib-faaliyet-dashboard/IBFaaliyetDashboard"
+import type { ActivityVerificationStatus } from "@/components/faaliyet-dashboard/FaaliyetDashboard"
 import { canViewActivityStaffStats, fetchPermissionsMe } from "@/lib/permissions/client"
 
 function getAuthHeaders(): HeadersInit {

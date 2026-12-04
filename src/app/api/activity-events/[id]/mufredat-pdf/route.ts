@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma"
 import { checkActivityAccess } from "@/lib/access-control"
 import { generatePDF, generateMufredatPageHTML } from "@/lib/pdf-generator"
 import { buildMufredatMonths } from "@/lib/mufredat-pdf"
-import { getSubtypeConfig, type ActivityMainType } from "@/lib/activity-types-config"
+import { getSubtypeConfig, resolveSubtypeMufredat, type ActivityMainType } from "@/lib/activity-types-config"
 
 function getLogoBase64(): string {
   try {
@@ -18,16 +18,19 @@ function getLogoBase64(): string {
 function buildMufredatHtml(params: {
   mainType: string
   subtype: string | null
+  /** Faaliyet başlangıç tarihi — hangi akademik yılın müfredatı kullanılacağını belirler */
+  startDate: Date
   teacherName: string
   participants: Array<{ firstName: string; lastName: string; tcNumber: string }>
 }) {
   const cfg = getSubtypeConfig(params.mainType as ActivityMainType, params.subtype ?? "")
-  const mufredat = cfg?.mufredat
+  const resolved = resolveSubtypeMufredat(cfg, params.startDate)
+  const mufredat = resolved?.mufredat
   if (!mufredat?.length) return ""
 
   const months = buildMufredatMonths(mufredat)
   const logoBase64 = getLogoBase64()
-  const programTitle = cfg?.mufredatBaslik ?? "LEVENT COLLEGE IB PROGRAMME — Curriculum"
+  const programTitle = resolved?.mufredatBaslik ?? "LEVENT COLLEGE IB PROGRAMME — Curriculum"
 
   return params.participants
     .map((p, idx) =>
@@ -84,6 +87,7 @@ export async function GET(
     const html = buildMufredatHtml({
       mainType: event.mainType,
       subtype: event.subtype,
+      startDate: event.startDate,
       teacherName: `${event.teacher.firstName} ${event.teacher.lastName}`,
       participants: selectedParticipants.map((p) => ({
         firstName: p.student.firstName,

@@ -35,13 +35,13 @@ import { ACTIVITY_MAIN_TYPES, MAIN_TYPE_LABELS } from "@/lib/activity-types-conf
 
 export type ActivityVerificationStatus = "IMZA_SURECINDE" | "ONAY_BEKLIYOR" | "ONAYLANDI"
 
-export interface IBDashboardAcademicYear {
+export interface FaaliyetDashboardAcademicYear {
   id: string
   name: string
   isActive: boolean
 }
 
-export interface IBDashboardAcademicYearOption extends IBDashboardAcademicYear {
+export interface FaaliyetDashboardAcademicYearOption extends FaaliyetDashboardAcademicYear {
   eventCount: number
 }
 
@@ -67,16 +67,16 @@ export function withActivityYear(href: string, yearId: string): string {
   return `${href}${sep}${ACTIVITY_YEAR_QUERY_KEY}=${encodeURIComponent(yearId)}`
 }
 
-export interface IBDashboardStats {
+export interface FaaliyetDashboardStats {
   total: number
   /** Aktif akademik yıldaki faaliyet sayısı */
   thisYear: number
   /** Tüm yıllardaki faaliyet sayısı */
   allYearsTotal?: number
   /** Gösterilen kapsamın akademik yılı (aktif ya da arşiv) */
-  academicYear?: IBDashboardAcademicYear | null
+  academicYear?: FaaliyetDashboardAcademicYear | null
   academicYearScope?: "active" | "year" | "all"
-  activeAcademicYear?: IBDashboardAcademicYear | null
+  activeAcademicYear?: FaaliyetDashboardAcademicYear | null
   verified: number
   unverified: number
   imzaSurecinde: number
@@ -92,7 +92,7 @@ export interface IBDashboardStats {
   }>
 }
 
-export interface IBDashboardStaffEntrySummary {
+export interface FaaliyetDashboardStaffEntrySummary {
   staffId: string
   fullName: string
   departmentLabel: string
@@ -102,7 +102,7 @@ export interface IBDashboardStaffEntrySummary {
 }
 
 /** Birleşik liste satırı — GET /api/ib-dashboard/faaliyet-list */
-export interface IBDashboardUnifiedItem {
+export interface FaaliyetDashboardUnifiedItem {
   source: "event"
   id: string
   title: string
@@ -129,7 +129,7 @@ function getAuthHeaders(): HeadersInit {
   return h
 }
 
-export interface IBFaaliyetDashboardProps {
+export interface FaaliyetDashboardProps {
   /** Varsayılan: IB Faaliyet Yönetimi */
   title?: string
   /** Varsayılan: Öğrenci faaliyetlerini yönetin... */
@@ -146,7 +146,7 @@ export interface IBFaaliyetDashboardProps {
   canViewStaffStats?: boolean
 }
 
-export function IBFaaliyetDashboard({
+export function FaaliyetDashboard({
   title = "IB Faaliyet Yönetimi",
   subtitle = "Öğrenci faaliyetlerini yönetin, doğrulayın ve IB programına hazırlayın",
   faaliyetEkleHref,
@@ -156,15 +156,15 @@ export function IBFaaliyetDashboard({
   onViewerClick,
   personelIstatistikHref = "/faaliyet-yonetimi/personel-istatistik",
   canViewStaffStats = false,
-}: IBFaaliyetDashboardProps) {
-  const [stats, setStats] = useState<IBDashboardStats | null>(null)
-  const [topStaff, setTopStaff] = useState<IBDashboardStaffEntrySummary[]>([])
+}: FaaliyetDashboardProps) {
+  const [stats, setStats] = useState<FaaliyetDashboardStats | null>(null)
+  const [topStaff, setTopStaff] = useState<FaaliyetDashboardStaffEntrySummary[]>([])
   const [staffStatsSummary, setStaffStatsSummary] = useState<{
     staffWithEntries: number
     thisYearActivities: number
     totalActivities: number
   } | null>(null)
-  const [listItems, setListItems] = useState<IBDashboardUnifiedItem[]>([])
+  const [listItems, setListItems] = useState<FaaliyetDashboardUnifiedItem[]>([])
   const [students, setStudents] = useState<Array<{ id: string; firstName: string; lastName: string; grade: string }>>([])
   const [loading, setLoading] = useState(true)
   const [loadingList, setLoadingList] = useState(false)
@@ -186,8 +186,8 @@ export function IBFaaliyetDashboard({
   const [statsError, setStatsError] = useState<string | null>(null)
   /** "" = aktif akademik yıl; <id> = arşivdeki yıl; "all" = tüm yıllar */
   const [academicYearId, setAcademicYearId] = useState<string | null>(null)
-  const [yearOptions, setYearOptions] = useState<IBDashboardAcademicYearOption[]>([])
-  const [activeYear, setActiveYear] = useState<IBDashboardAcademicYear | null>(null)
+  const [yearOptions, setYearOptions] = useState<FaaliyetDashboardAcademicYearOption[]>([])
+  const [activeYear, setActiveYear] = useState<FaaliyetDashboardAcademicYear | null>(null)
   const isArchive = !!academicYearId
   const yearReady = academicYearId !== null
   const yearQuery = academicYearId ? `academicYearId=${encodeURIComponent(academicYearId)}` : ""
@@ -385,11 +385,12 @@ export function IBFaaliyetDashboard({
     fetchActivities()
   }, [fetchActivities])
 
-  const handleDownloadPdf = async (item: IBDashboardUnifiedItem) => {
+  const handleDownloadPdf = async (item: FaaliyetDashboardUnifiedItem) => {
     const key = item.id
     setDownloadingPdfKey(key)
     try {
-      const urlPath = `/api/activity-events/${item.id}/pdf`
+      // Öğrenci başına ayrı sertifika PDF'leri, tek ZIP içinde
+      const urlPath = `/api/activity-events/${item.id}/pdf?format=zip`
       const res = await fetch(urlPath, { headers: getAuthHeaders() })
       if (!res.ok) {
         const err = await res.json().catch(() => ({ error: res.statusText }))
@@ -399,7 +400,7 @@ export function IBFaaliyetDashboard({
       const url = URL.createObjectURL(blob)
       const disposition = res.headers.get("Content-Disposition")
       const match = disposition?.match(/filename="?([^";]+)"?/)
-      const fileName = match?.[1]?.trim() || `faaliyet-${item.title.slice(0, 20)}.pdf`
+      const fileName = match?.[1]?.trim() || `sertifikalar-${item.title.slice(0, 20)}.zip`
       const a = document.createElement("a")
       a.href = url
       a.download = fileName
@@ -412,7 +413,7 @@ export function IBFaaliyetDashboard({
     }
   }
 
-  const handleDelete = async (item: IBDashboardUnifiedItem) => {
+  const handleDelete = async (item: FaaliyetDashboardUnifiedItem) => {
     const message = `"${item.title}" faaliyetini ve tüm katılımcı kayıtlarını silmek istediğinizden emin misiniz?`
     if (!confirm(message)) return
     try {
@@ -1012,7 +1013,7 @@ export function IBFaaliyetDashboard({
                               variant="ghost"
                               size="sm"
                               className="text-blue-600 h-8 w-8 p-0"
-                              title="PDF (tüm katılımcılar / birleşik)"
+                              title="Sertifikalar — öğrenci başına ayrı PDF (ZIP)"
                               onClick={() => handleDownloadPdf(row)}
                               disabled={downloadingPdfKey === row.id}
                             >

@@ -30,7 +30,7 @@ import { Button } from "@/components/ui/button"
 import { PdfPreviewModal } from "@/components/ui/pdf-preview-modal"
 import {
   MAIN_TYPE_LABELS,
-  getSubtypeConfig,
+  getSubtypeConfig, resolveSubtypeMufredat,
   type ActivityMainType,
   type MufredatHafta,
 } from "@/lib/activity-types-config"
@@ -211,27 +211,49 @@ export function FaaliyetDetay({ id }: { id: string }) {
     }
   }
 
+  /** Sunucunun verdiği dosya adını (Content-Disposition) kullanarak indirir */
+  async function downloadFrom(path: string, fallbackName: string) {
+    const res = await fetch(path, { headers: getAuthHeaders() })
+    if (!res.ok) {
+      const j = await res.json().catch(() => ({}))
+      throw new Error(j.error || "Sertifika alınamadı")
+    }
+    const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? fallbackName
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = name
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  /** Toplu indirme: her öğrenci için ayrı PDF (yalnızca kendi adı), tek ZIP içinde */
   const handleDownloadPdf = async (kind?: "participation" | "achievement") => {
     setPdfLoading(true)
     try {
-      const q = kind === "achievement" ? "?kind=achievement" : ""
-      const res = await fetch(`/api/activity-events/${id}/pdf${q}`, { headers: getAuthHeaders() })
-      if (!res.ok) {
-        const j = await res.json().catch(() => ({}))
-        throw new Error(j.error || "PDF alınamadı")
-      }
-      const blob = await res.blob()
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement("a")
-      a.href = url
+      const q = kind === "achievement" ? "&kind=achievement" : ""
       const suffix = kind === "achievement" ? "-basari" : kind === "participation" ? "-katilim" : ""
-      a.download = `sertifika-${event?.title?.slice(0, 30) ?? id}${suffix}.pdf`
-      a.click()
-      URL.revokeObjectURL(url)
+      await downloadFrom(`/api/activity-events/${id}/pdf?format=zip${q}`, `sertifikalar-${id.slice(0, 8)}${suffix}.zip`)
     } catch (e) {
-      notify(e instanceof Error ? e.message : "PDF indirilemedi")
+      notify(e instanceof Error ? e.message : "Sertifikalar indirilemedi")
     } finally {
       setPdfLoading(false)
+    }
+  }
+
+  /** Tek öğrencinin sertifikası */
+  const handleDownloadStudentPdf = async (participantId: string, achievement = false) => {
+    setActionPid(participantId)
+    try {
+      await downloadFrom(
+        `/api/activity-events/${id}/pdf?participantId=${participantId}${achievement ? "&kind=achievement" : ""}`,
+        `sertifika-${participantId.slice(0, 8)}.pdf`
+      )
+    } catch (e) {
+      notify(e instanceof Error ? e.message : "Sertifika indirilemedi")
+    } finally {
+      setActionPid(null)
     }
   }
 
@@ -305,7 +327,7 @@ export function FaaliyetDetay({ id }: { id: string }) {
                 className="text-blue-600 border-blue-200 hover:bg-blue-50"
               >
                 {pdfLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
-                <span className="ml-2 hidden sm:inline">PDF — Katılım</span>
+                <span className="ml-2 hidden sm:inline">Katılım sertifikaları (ZIP)</span>
               </Button>
               <Button
                 variant="outline"
@@ -329,7 +351,7 @@ export function FaaliyetDetay({ id }: { id: string }) {
                 className="text-sky-600 border-sky-200 hover:bg-sky-50"
               >
                 {pdfLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
-                <span className="ml-2 hidden sm:inline">PDF — Başarı</span>
+                <span className="ml-2 hidden sm:inline">Başarı sertifikaları (ZIP)</span>
               </Button>
             </>
           ) : (
@@ -346,7 +368,7 @@ export function FaaliyetDetay({ id }: { id: string }) {
                 className="text-blue-600 border-blue-200 hover:bg-blue-50"
               >
                 <Eye className="h-4 w-4" />
-                <span className="ml-2 hidden sm:inline">PDF önizle</span>
+                <span className="ml-2 hidden sm:inline">Sertifikaları önizle</span>
               </Button>
               <Button
                 variant="outline"
@@ -356,7 +378,7 @@ export function FaaliyetDetay({ id }: { id: string }) {
                 className="text-blue-600 border-blue-200 hover:bg-blue-50"
               >
                 {pdfLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
-                <span className="ml-2 hidden sm:inline">PDF İndir</span>
+                <span className="ml-2 hidden sm:inline">Tüm sertifikalar (ZIP)</span>
               </Button>
             </>
           )}
@@ -491,7 +513,8 @@ export function FaaliyetDetay({ id }: { id: string }) {
         )}
         {(() => {
           const subtypeConfig = getSubtypeConfig(event.mainType as ActivityMainType, event.subtype ?? "")
-          const mufredat = subtypeConfig?.mufredat
+          const resolvedMufredat = resolveSubtypeMufredat(subtypeConfig, event.startDate)
+          const mufredat = resolvedMufredat?.mufredat
           if (!mufredat?.length) return null
           return (
             <div className="rounded-2xl bg-white border border-indigo-200 overflow-hidden sm:col-span-2">
@@ -515,9 +538,9 @@ export function FaaliyetDetay({ id }: { id: string }) {
               </button>
               {mufredatOpen && (
                 <div className="border-t border-indigo-100">
-                  {subtypeConfig?.mufredatBaslik && (
+                  {resolvedMufredat?.mufredatBaslik && (
                     <div className="px-5 py-2 bg-indigo-700 text-white text-xs font-semibold tracking-wide text-center">
-                      {subtypeConfig.mufredatBaslik}
+                      {resolvedMufredat.mufredatBaslik}
                     </div>
                   )}
                   <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
@@ -680,6 +703,43 @@ export function FaaliyetDetay({ id }: { id: string }) {
                             <span className="ml-1.5 text-xs">İmzalı Yükle</span>
                           </Button>
                         </div>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          setPdfPreview({
+                            path: `/api/activity-events/${id}/pdf?participantId=${p.id}`,
+                            title: `${p.student.firstName} ${p.student.lastName} — sertifika`,
+                          })
+                        }
+                        className="text-blue-600 border-blue-200 hover:bg-blue-50"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        <span className="ml-1.5 text-xs">Sertifika</span>
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleDownloadStudentPdf(p.id)}
+                        disabled={actionPid === p.id}
+                        className="text-blue-600 border-blue-200 hover:bg-blue-50"
+                        title="Bu öğrencinin sertifikasını indir"
+                      >
+                        {actionPid === p.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}
+                        <span className="ml-1.5 text-xs">İndir</span>
+                      </Button>
+                      {event.certificateType === "TURNUVA_KATILIM" && p.tournamentPlacement?.trim() && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleDownloadStudentPdf(p.id, true)}
+                          disabled={actionPid === p.id}
+                          className="text-sky-600 border-sky-200 hover:bg-sky-50"
+                        >
+                          <FileDown className="h-3.5 w-3.5" />
+                          <span className="ml-1.5 text-xs">Başarı belgesi</span>
+                        </Button>
                       )}
                       <Button
                         size="sm"

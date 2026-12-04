@@ -1,3 +1,5 @@
+// Not: Yol adındaki "ib-dashboard" tarihseldir — bu, genel Faaliyet Yönetimi API'sidir. Yayındaki mobil
+// uygulama bu yolu kullandığı için yeniden adlandırılmadı.
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { checkActivityAccess } from "@/lib/access-control"
@@ -37,8 +39,8 @@ export async function GET(request: NextRequest) {
 
   try {
     const { searchParams } = new URL(request.url)
-    const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10))
-    const limit = Math.min(50, parseInt(searchParams.get("limit") || "20", 10))
+    const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10) || 1)
+    const limit = Math.min(50, Math.max(1, parseInt(searchParams.get("limit") || "20", 10) || 20))
     const studentId = searchParams.get("studentId") || ""
     const search = searchParams.get("search") || ""
     const startDate = searchParams.get("startDate") || ""
@@ -74,32 +76,27 @@ export async function GET(request: NextRequest) {
       andE.push({ participants: { some: { studentId } } })
     }
 
-    const events = await prisma.activityEvent.findMany({
-      where: andE.length ? { AND: andE } : undefined,
-      include: {
-        teacher: { select: { firstName: true, lastName: true } },
+    const where = andE.length ? { AND: andE } : undefined
+
+    // 1) Hafif sorgu: tüm eşleşen faaliyetlerin yalnızca id, tarih ve katılımcı durumları.
+    //    Durum filtresi katılımcılardan türetildiği için DB'de sayfalanamaz; eskiden 800 kayıtla
+    //    kesildiğinden "Tüm yıllar" görünümünde eski faaliyetler listede hiç görünmüyordu.
+    const light = await prisma.activityEvent.findMany({
+      where,
+      select: {
+        id: true,
+        createdAt: true,
         participants: { select: { verificationStatus: true } },
       },
-      orderBy: { createdAt: "desc" },
-      take: 800,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     })
 
-    let eventItems: UnifiedFaaliyetListItem[] = events.map((e) => {
-      const st = e.participants.map((p) => p.verificationStatus)
-      return {
-        source: "event",
-        id: e.id,
-        title: e.title,
-        // Liste sıralaması için "oluşturulma tarihi" (createdAt) kullanılmalı.
-        sortDate: e.createdAt.toISOString(),
-        participantCount: e.participants.length,
-        verificationStatus: aggregateStatuses(st),
-        detailHref: `/faaliyet-yonetimi/${e.id}`,
-        teacherOrOrganizer: `${e.teacher.firstName} ${e.teacher.lastName}`,
-        typeLabel: MAIN_TYPE_LABELS[e.mainType] ?? e.mainType,
-        categoryLabel: e.subtype ?? null,
-      }
-    })
+    let rows = light.map((e) => ({
+      id: e.id,
+      createdAt: e.createdAt,
+      participantCount: e.participants.length,
+      verificationStatus: aggregateStatuses(e.participants.map((p) => p.verificationStatus)),
+    }))
 
     if (
       verificationStatus === "IMZA_SURECINDE" ||
@@ -107,16 +104,45 @@ export async function GET(request: NextRequest) {
       verificationStatus === "ONAYLANDI"
     ) {
       const v = verificationStatus as ActivityVerificationStatus
-      eventItems = eventItems.filter((i) => i.verificationStatus === v)
+      rows = rows.filter((r) => r.verificationStatus === v)
     }
 
-    const merged = [...eventItems].sort(
-      (a, b) => new Date(b.sortDate).getTime() - new Date(a.sortDate).getTime()
-    )
-
-    const total = merged.length
+    const total = rows.length
     const totalPages = Math.max(1, Math.ceil(total / limit))
-    const slice = merged.slice((page - 1) * limit, page * limit)
+    const pageRows = rows.slice((page - 1) * limit, page * limit)
+
+    // 2) Yalnızca bu sayfadaki faaliyetlerin ayrıntıları
+    const details = await prisma.activityEvent.findMany({
+      where: { id: { in: pageRows.map((r) => r.id) } },
+      select: {
+        id: true,
+        title: true,
+        mainType: true,
+        subtype: true,
+        teacher: { select: { firstName: true, lastName: true } },
+      },
+    })
+    const detailMap = new Map(details.map((d) => [d.id, d]))
+
+    const slice: UnifiedFaaliyetListItem[] = pageRows.flatMap((r) => {
+      const e = detailMap.get(r.id)
+      if (!e) return []
+      return [
+        {
+          source: "event" as const,
+          id: e.id,
+          title: e.title,
+          // Liste sıralaması için "oluşturulma tarihi" (createdAt) kullanılır.
+          sortDate: r.createdAt.toISOString(),
+          participantCount: r.participantCount,
+          verificationStatus: r.verificationStatus,
+          detailHref: `/faaliyet-yonetimi/${e.id}`,
+          teacherOrOrganizer: `${e.teacher.firstName} ${e.teacher.lastName}`,
+          typeLabel: MAIN_TYPE_LABELS[e.mainType] ?? e.mainType,
+          categoryLabel: e.subtype ?? null,
+        },
+      ]
+    })
 
     return NextResponse.json({
       items: slice,

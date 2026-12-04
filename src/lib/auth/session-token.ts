@@ -147,6 +147,8 @@ export function verifySessionToken(
     parsed = parsePayload(token)
     if (!parsed) return null
     if (!isLegacyTokenAcceptanceEnabled()) return null
+    // IB Viewer token'ları baştan beri imzalı üretiliyor; imzasız biçim yalnızca sahtecilik için kullanılabilir.
+    if (parsed.kind === "ib_viewer") return null
     legacy = true
   } else {
     const payload = token.slice(0, dot)

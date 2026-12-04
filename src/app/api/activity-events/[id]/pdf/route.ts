@@ -2,66 +2,42 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { checkActivityAccess } from "@/lib/access-control"
 import { generatePDF } from "@/lib/pdf-generator"
-import { buildLanguageCertificateHTML, LanguageCertData } from "@/lib/certificates/dil-egitimi-katilim"
-import { buildFenCertificateHTML, FenCertData } from "@/lib/certificates/ingilizce-fen-sertifika"
-import { buildMatematikCertificateHTML, MatematikCertData } from "@/lib/certificates/ingilizce-matematik-sertifika"
-import { buildRobotikCertificateHTML, RobotikCertData } from "@/lib/certificates/robotik-sertifika"
-import { buildYapayZekaCertificateHTML, YapayZekaCertData } from "@/lib/certificates/yapay-zeka-sertifika"
-import { buildGeziCertificateHTML, GeziCertData } from "@/lib/certificates/gezi-katilim"
-import {
-  buildGorselSanatlarEgitimCertificateHTML,
-  GorselSanatlarEgitimCertData,
-} from "@/lib/certificates/gorsel-sanatlar-egitim"
-import {
-  buildGorselSanatlarEtkinlikCertificateHTML,
-  GorselSanatlarEtkinlikCertData,
-} from "@/lib/certificates/gorsel-sanatlar-etkinlik"
-import { buildMuzikEgitimCertificateHTML, MuzikEgitimCertData } from "@/lib/certificates/muzik-egitim"
-import { buildMuzikEserIcraCertificateHTML, MuzikEserIcraCertData } from "@/lib/certificates/muzik-eser-icra"
-import {
-  buildGastronomiEgitimCertificateHTML,
-  type GastronomiEgitimCertData,
-} from "@/lib/certificates/gastronomi-egitim"
-import {
-  buildGastronomiEtkinlikCertificateHTML,
-  type GastronomiEtkinlikCertData,
-} from "@/lib/certificates/gastronomi-etkinlik"
-import {
-  buildBasketbolEgitimCertificateHTML,
-  type BasketbolEgitimCertData,
-} from "@/lib/certificates/basketbol-egitim"
-import {
-  buildBedenEgitimCertificateHTML,
-  type BedenEgitimCertData,
-} from "@/lib/certificates/beden-egitim"
-import {
-  buildHentbolEgitimCertificateHTML,
-  type HentbolEgitimCertData,
-} from "@/lib/certificates/hentbol-egitim"
-import {
-  buildVoleybolEgitimCertificateHTML,
-  type VoleybolEgitimCertData,
-} from "@/lib/certificates/voleybol-egitim"
-import {
-  buildTurnuvaKatilimCertificateHTML,
-  type TurnuvaKatilimCertData,
-} from "@/lib/certificates/turnuva-katilim"
-import {
-  buildTurnuvaBasariCertificateHTML,
-  type TurnuvaBasariCertData,
-} from "@/lib/certificates/turnuva-basari"
-import {
-  buildProjeKatilimCertificateHTML,
-  type ProjeKatilimCertData,
-} from "@/lib/certificates/proje-katilim"
-import { applyGlobalCertificateLayout } from "@/lib/certificates/global-certificate-layout"
+import { buildLanguageCertificateHTML } from "@/lib/certificates/dil-egitimi-katilim"
+import { buildFenCertificateHTML } from "@/lib/certificates/ingilizce-fen-sertifika"
+import { buildMatematikCertificateHTML } from "@/lib/certificates/ingilizce-matematik-sertifika"
+import { buildRobotikCertificateHTML } from "@/lib/certificates/robotik-sertifika"
+import { buildYapayZekaCertificateHTML } from "@/lib/certificates/yapay-zeka-sertifika"
+import { buildGeziCertificateHTML } from "@/lib/certificates/gezi-katilim"
+import { buildGorselSanatlarEgitimCertificateHTML } from "@/lib/certificates/gorsel-sanatlar-egitim"
+import { buildGorselSanatlarEtkinlikCertificateHTML } from "@/lib/certificates/gorsel-sanatlar-etkinlik"
+import { buildMuzikEgitimCertificateHTML } from "@/lib/certificates/muzik-egitim"
+import { buildMuzikEserIcraCertificateHTML } from "@/lib/certificates/muzik-eser-icra"
+import { buildGastronomiEgitimCertificateHTML } from "@/lib/certificates/gastronomi-egitim"
+import { buildGastronomiEtkinlikCertificateHTML } from "@/lib/certificates/gastronomi-etkinlik"
+import { buildBasketbolEgitimCertificateHTML } from "@/lib/certificates/basketbol-egitim"
+import { buildBedenEgitimCertificateHTML } from "@/lib/certificates/beden-egitim"
+import { buildHentbolEgitimCertificateHTML } from "@/lib/certificates/hentbol-egitim"
+import { buildVoleybolEgitimCertificateHTML } from "@/lib/certificates/voleybol-egitim"
+import { buildTurnuvaKatilimCertificateHTML } from "@/lib/certificates/turnuva-katilim"
+import { buildTurnuvaBasariCertificateHTML } from "@/lib/certificates/turnuva-basari"
+import { buildProjeKatilimCertificateHTML } from "@/lib/certificates/proje-katilim"
+import { buildKulupProgramiCertificateHTML } from "@/lib/certificates/kulup-programi"
+import { describeProgrammeDuration } from "@/lib/certificates/duration"
+import { asciiFileSlug, splitCertificatesToZip } from "@/lib/certificates/split"
+import { getSubtypeConfig, type ActivityMainType } from "@/lib/activity-types-config"
 
 export const maxDuration = 60
 
-export async function GET(
-  request: NextRequest,
-  context: { params: Promise<{ id: string }> }
-) {
+/**
+ * GET /api/activity-events/[id]/pdf
+ *
+ * Sertifikalar her zaman öğrenci başınadır: bir sayfada yalnızca bir öğrencinin adı bulunur.
+ *   ?participantId=…  → yalnızca o öğrencinin sertifikası (tek PDF)
+ *   ?format=zip       → her öğrenci için ayrı PDF dosyası, tek ZIP içinde (toplu indirme)
+ *   (varsayılan)      → tüm öğrencilerin ayrı sertifika sayfaları tek PDF'te (önizleme / mobil)
+ *   ?kind=achievement → turnuva başarı belgesi (yalnızca derece girilmiş öğrenciler)
+ */
+export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   const { hasAccess } = await checkActivityAccess(request)
   if (!hasAccess) {
     return NextResponse.json({ error: "Yetkisiz erişim" }, { status: 403 })
@@ -75,15 +51,9 @@ export async function GET(
       include: {
         teacher: { select: { firstName: true, lastName: true } },
         participants: {
+          orderBy: { createdAt: "asc" },
           include: {
-            student: {
-              select: {
-                firstName: true,
-                lastName: true,
-                tcNumber: true,
-                grade: true,
-              },
-            },
+            student: { select: { firstName: true, lastName: true, tcNumber: true, grade: true } },
           },
         },
       },
@@ -93,399 +63,236 @@ export async function GET(
       return NextResponse.json({ error: "Faaliyet bulunamadı" }, { status: 404 })
     }
 
-    const pdfKind = request.nextUrl.searchParams.get("kind")
-    const participantId = request.nextUrl.searchParams.get("participantId")
-    const selectedParticipants = participantId
-      ? event.participants.filter((p) => p.id === participantId)
-      : event.participants
+    const search = request.nextUrl.searchParams
+    const pdfKind = search.get("kind")
+    const participantId = search.get("participantId")
+    const asZip = search.get("format") === "zip" && !participantId
 
-    if (participantId && selectedParticipants.length === 0) {
+    const selected = participantId ? event.participants.filter((p) => p.id === participantId) : event.participants
+    if (participantId && selected.length === 0) {
       return NextResponse.json({ error: "Katılımcı bulunamadı" }, { status: 404 })
     }
 
-    let html = ""
+    const meta = (event.metadata as Record<string, unknown> | null) ?? {}
+    const teacherName = `${event.teacher.firstName} ${event.teacher.lastName}`.trim()
+    const startDate = event.startDate.toISOString()
+    const endDate = event.endDate.toISOString()
+    const createdAt = event.createdAt.toISOString()
+    const programmeDuration = describeProgrammeDuration({
+      mainType: event.mainType,
+      subtype: event.subtype,
+      startDate,
+      endDate,
+      durationHours: event.durationHours,
+      durationDays: event.durationDays,
+      durationMonths: event.durationMonths,
+      durationYears: event.durationYears,
+    })
 
-    if (event.certificateType === "TURNUVA_KATILIM") {
-      const meta = (event.metadata as Record<string, unknown> | null) ?? {}
-      const totalRaw = meta.tournamentTotalParticipants
-      const totalParticipants =
-        typeof totalRaw === "number"
-          ? totalRaw
-          : parseInt(String(totalRaw ?? ""), 10) || 0
-      const teacherName = `${event.teacher.firstName} ${event.teacher.lastName}`
+    const isAchievement = event.certificateType === "TURNUVA_KATILIM" && pdfKind === "achievement"
+    const totalTournament = (() => {
+      const raw = meta.tournamentTotalParticipants
+      return typeof raw === "number" ? raw : parseInt(String(raw ?? ""), 10) || 0
+    })()
 
-      if (pdfKind === "achievement") {
-        const placed = selectedParticipants.filter((p) => (p.tournamentPlacement ?? "").trim())
-        if (totalParticipants < 1) {
-          return NextResponse.json(
-            { error: "Toplam yarışmacı sayısı kayıtta yok veya geçersiz" },
-            { status: 400 }
-          )
-        }
-        if (!placed.length) {
-          return NextResponse.json({ error: "Derece girilmiş katılımcı yok" }, { status: 400 })
-        }
-        const certData: TurnuvaBasariCertData = {
-          tournamentDescription: event.description || event.title,
-          totalParticipants,
-          startDate: event.startDate.toISOString(),
-          endDate: event.endDate.toISOString(),
-          teacherName,
-          createdAt: event.createdAt.toISOString(),
-          participants: placed.map((p) => ({
-            firstName: p.student.firstName,
-            lastName: p.student.lastName,
-            tcNumber: p.student.tcNumber,
-            grade: p.student.grade,
-            placement: (p.tournamentPlacement ?? "").trim(),
-          })),
-        }
-        html = buildTurnuvaBasariCertificateHTML(certData)
-      } else {
-        const certData: TurnuvaKatilimCertData = {
-          tournamentDescription: event.description || event.title,
-          startDate: event.startDate.toISOString(),
-          endDate: event.endDate.toISOString(),
-          teacherName,
-          createdAt: event.createdAt.toISOString(),
-          participants: selectedParticipants.map((p) => ({
-            firstName: p.student.firstName,
-            lastName: p.student.lastName,
-            tcNumber: p.student.tcNumber,
-            grade: p.student.grade,
-          })),
-        }
-        html = buildTurnuvaKatilimCertificateHTML(certData)
+    // Sertifikası üretilecek öğrenciler (sıra = PDF'teki sıra = ZIP'teki dosyalar)
+    const included = isAchievement ? selected.filter((p) => (p.tournamentPlacement ?? "").trim()) : selected
+    if (isAchievement) {
+      if (totalTournament < 1) {
+        return NextResponse.json({ error: "Toplam yarışmacı sayısı kayıtta yok veya geçersiz" }, { status: 400 })
       }
-    } else if (event.certificateType === "DIL_EGITIMI_KATILIM") {
-      const certData: LanguageCertData = {
-        title: event.title,
-        educationDescription: event.description || event.title,
-        startDate: event.startDate.toISOString(),
-        endDate: event.endDate.toISOString(),
-        teacherName: `${event.teacher.firstName} ${event.teacher.lastName}`,
-        organizerName: event.organizerName,
-        createdAt: event.createdAt.toISOString(),
-        participants: selectedParticipants.map((p) => ({
-          firstName: p.student.firstName,
-          lastName: p.student.lastName,
-          tcNumber: p.student.tcNumber,
-          grade: p.student.grade,
-          score: p.score ?? 0,
-          languageLevel: p.languageLevel ?? "A1",
-        })),
+      if (!included.length) {
+        return NextResponse.json({ error: "Derece girilmiş katılımcı yok" }, { status: 400 })
       }
-      html = buildLanguageCertificateHTML(certData)
-    } else if (event.certificateType === "INGILIZCE_FEN_SERTIFIKA") {
-      const certData: FenCertData = {
-        title: event.title,
-        educationDescription: event.description || event.title,
-        startDate: event.startDate.toISOString(),
-        endDate: event.endDate.toISOString(),
-        teacherName: `${event.teacher.firstName} ${event.teacher.lastName}`,
-        organizerName: event.organizerName,
-        createdAt: event.createdAt.toISOString(),
-        participants: selectedParticipants.map((p) => ({
-          firstName: p.student.firstName,
-          lastName: p.student.lastName,
-          tcNumber: p.student.tcNumber,
-          grade: p.student.grade,
-          score: p.score ?? 0,
-        })),
-      }
-      html = buildFenCertificateHTML(certData)
-    } else if (event.certificateType === "INGILIZCE_MATEMATIK_SERTIFIKA") {
-      const certData: MatematikCertData = {
-        title: event.title,
-        educationDescription: event.description || event.title,
-        startDate: event.startDate.toISOString(),
-        endDate: event.endDate.toISOString(),
-        teacherName: `${event.teacher.firstName} ${event.teacher.lastName}`,
-        organizerName: event.organizerName,
-        createdAt: event.createdAt.toISOString(),
-        participants: selectedParticipants.map((p) => ({
-          firstName: p.student.firstName,
-          lastName: p.student.lastName,
-          tcNumber: p.student.tcNumber,
-          grade: p.student.grade,
-          score: p.score ?? 0,
-        })),
-      }
-      html = buildMatematikCertificateHTML(certData)
-    } else if (event.certificateType === "ROBOTIK_SERTIFIKA") {
-      const certData: RobotikCertData = {
-        title: event.title,
-        educationDescription: event.description || event.title,
-        startDate: event.startDate.toISOString(),
-        endDate: event.endDate.toISOString(),
-        teacherName: `${event.teacher.firstName} ${event.teacher.lastName}`,
-        organizerName: event.organizerName,
-        createdAt: event.createdAt.toISOString(),
-        participants: selectedParticipants.map((p) => ({
-          firstName: p.student.firstName,
-          lastName: p.student.lastName,
-          tcNumber: p.student.tcNumber,
-          grade: p.student.grade,
-          score: p.score ?? 0,
-        })),
-      }
-      html = buildRobotikCertificateHTML(certData)
-    } else if (event.certificateType === "YAPAY_ZEKA_SERTIFIKA") {
-      const certData: YapayZekaCertData = {
-        title: event.title,
-        educationDescription: event.description || event.title,
-        startDate: event.startDate.toISOString(),
-        endDate: event.endDate.toISOString(),
-        teacherName: `${event.teacher.firstName} ${event.teacher.lastName}`,
-        organizerName: event.organizerName,
-        createdAt: event.createdAt.toISOString(),
-        participants: selectedParticipants.map((p) => ({
-          firstName: p.student.firstName,
-          lastName: p.student.lastName,
-          tcNumber: p.student.tcNumber,
-          grade: p.student.grade,
-          score: p.score ?? 0,
-        })),
-      }
-      html = buildYapayZekaCertificateHTML(certData)
-    } else if (event.certificateType === "GEZI_KATILIM") {
-      const certData: GeziCertData = {
-        title: event.title,
-        description: event.description || event.title,
-        startDate: event.startDate.toISOString(),
-        endDate: event.endDate.toISOString(),
-        teacherName: `${event.teacher.firstName} ${event.teacher.lastName}`,
-        createdAt: event.createdAt.toISOString(),
-        participants: selectedParticipants.map((p) => ({
-          firstName: p.student.firstName,
-          lastName: p.student.lastName,
-          tcNumber: p.student.tcNumber,
-          grade: p.student.grade,
-        })),
-      }
-      html = buildGeziCertificateHTML(certData)
-    } else if (event.certificateType === "GORSEL_SANATLAR_EGITIM") {
-      const meta = (event.metadata as Record<string, unknown> | null) ?? {}
-      const certData: GorselSanatlarEgitimCertData = {
-        title: event.title,
-        description: event.description || event.title,
-        startDate: event.startDate.toISOString(),
-        endDate: event.endDate.toISOString(),
-        teacherName: `${event.teacher.firstName} ${event.teacher.lastName}`,
-        organizerName: event.organizerName,
-        createdAt: event.createdAt.toISOString(),
-        numberOfArtworks: typeof meta.numberOfArtworks === "number" ? meta.numberOfArtworks : 0,
-        vicePrincipalName: typeof meta.vicePrincipalName === "string" ? meta.vicePrincipalName : "",
-        participants: selectedParticipants.map((p) => ({
-          firstName: p.student.firstName,
-          lastName: p.student.lastName,
-          tcNumber: p.student.tcNumber,
-          grade: p.student.grade,
-        })),
-      }
-      html = buildGorselSanatlarEgitimCertificateHTML(certData)
-    } else if (event.certificateType === "GORSEL_SANATLAR_ETKINLIK") {
-      const certData: GorselSanatlarEtkinlikCertData = {
-        title: event.title,
-        startDate: event.startDate.toISOString(),
-        endDate: event.endDate.toISOString(),
-        teacherName: `${event.teacher.firstName} ${event.teacher.lastName}`,
-        createdAt: event.createdAt.toISOString(),
-        participants: selectedParticipants.map((p) => ({
-          firstName: p.student.firstName,
-          lastName: p.student.lastName,
-          tcNumber: p.student.tcNumber,
-          grade: p.student.grade,
-          artworkDescription: p.artworkDescription ?? "",
-          participationPhotoUrl: p.participationPhotoUrl ?? "",
-        })),
-      }
-      html = buildGorselSanatlarEtkinlikCertificateHTML(certData)
-    } else if (event.certificateType === "MUZIK_EGITIM") {
-      const certData: MuzikEgitimCertData = {
-        title: event.title,
-        startDate: event.startDate.toISOString(),
-        endDate: event.endDate.toISOString(),
-        teacherName: `${event.teacher.firstName} ${event.teacher.lastName}`,
-        organizerName: event.organizerName,
-        createdAt: event.createdAt.toISOString(),
-        participants: selectedParticipants.map((p) => ({
-          firstName: p.student.firstName,
-          lastName: p.student.lastName,
-          tcNumber: p.student.tcNumber,
-          grade: p.student.grade,
-        })),
-      }
-      html = buildMuzikEgitimCertificateHTML(certData)
-    } else if (event.certificateType === "GASTRONOMI_EGITIM") {
-      const certData: GastronomiEgitimCertData = {
-        title: event.title,
-        startDate: event.startDate.toISOString(),
-        endDate: event.endDate.toISOString(),
-        teacherName: `${event.teacher.firstName} ${event.teacher.lastName}`,
-        organizerName: event.organizerName,
-        createdAt: event.createdAt.toISOString(),
-        participants: selectedParticipants.map((p) => ({
-          firstName: p.student.firstName,
-          lastName: p.student.lastName,
-          tcNumber: p.student.tcNumber,
-          grade: p.student.grade,
-        })),
-      }
-      html = buildGastronomiEgitimCertificateHTML(certData)
-    } else if (event.certificateType === "GASTRONOMI_ETKINLIK") {
-      const certData: GastronomiEtkinlikCertData = {
-        title: event.title,
-        startDate: event.startDate.toISOString(),
-        endDate: event.endDate.toISOString(),
-        teacherName: `${event.teacher.firstName} ${event.teacher.lastName}`,
-        createdAt: event.createdAt.toISOString(),
-        participants: selectedParticipants.map((p) => ({
-          firstName: p.student.firstName,
-          lastName: p.student.lastName,
-          tcNumber: p.student.tcNumber,
-          grade: p.student.grade,
-          artworkDescription: p.artworkDescription ?? "",
-          participationPhotoUrl: p.participationPhotoUrl ?? "",
-        })),
-      }
-      html = buildGastronomiEtkinlikCertificateHTML(certData)
-    } else if (event.certificateType === "MUZIK_ESER_ICRA") {
-      const certData: MuzikEserIcraCertData = {
-        title: event.title,
-        startDate: event.startDate.toISOString(),
-        endDate: event.endDate.toISOString(),
-        teacherName: `${event.teacher.firstName} ${event.teacher.lastName}`,
-        createdAt: event.createdAt.toISOString(),
-        participants: selectedParticipants.map((p) => ({
-          firstName: p.student.firstName,
-          lastName: p.student.lastName,
-          tcNumber: p.student.tcNumber,
-          grade: p.student.grade,
-          artworkDescription: p.artworkDescription ?? "",
-          participationPhotoUrl: p.participationPhotoUrl ?? "",
-        })),
-      }
-      html = buildMuzikEserIcraCertificateHTML(certData)
-    } else if (event.certificateType === "BASKETBOL_EGITIM") {
-      const certData: BasketbolEgitimCertData = {
-        title: event.title,
-        educationDescription: event.description || event.title,
-        startDate: event.startDate.toISOString(),
-        endDate: event.endDate.toISOString(),
-        teacherName: `${event.teacher.firstName} ${event.teacher.lastName}`,
-        organizerName: event.organizerName,
-        createdAt: event.createdAt.toISOString(),
-        participants: selectedParticipants.map((p) => ({
-          firstName: p.student.firstName,
-          lastName: p.student.lastName,
-          tcNumber: p.student.tcNumber,
-          grade: p.student.grade,
-          score: p.score ?? 0,
-        })),
-      }
-      html = buildBasketbolEgitimCertificateHTML(certData)
-    } else if (event.certificateType === "BEDEN_EGITIMI_EGITIM") {
-      const certData: BedenEgitimCertData = {
-        title: event.title,
-        educationDescription: event.description || event.title,
-        startDate: event.startDate.toISOString(),
-        endDate: event.endDate.toISOString(),
-        teacherName: `${event.teacher.firstName} ${event.teacher.lastName}`,
-        organizerName: event.organizerName,
-        createdAt: event.createdAt.toISOString(),
-        participants: selectedParticipants.map((p) => ({
-          firstName: p.student.firstName,
-          lastName: p.student.lastName,
-          tcNumber: p.student.tcNumber,
-          grade: p.student.grade,
-          score: p.score ?? 0,
-        })),
-      }
-      html = buildBedenEgitimCertificateHTML(certData)
-    } else if (event.certificateType === "HENTBOL_EGITIM") {
-      const certData: HentbolEgitimCertData = {
-        title: event.title,
-        educationDescription: event.description || event.title,
-        startDate: event.startDate.toISOString(),
-        endDate: event.endDate.toISOString(),
-        teacherName: `${event.teacher.firstName} ${event.teacher.lastName}`,
-        organizerName: event.organizerName,
-        createdAt: event.createdAt.toISOString(),
-        participants: selectedParticipants.map((p) => ({
-          firstName: p.student.firstName,
-          lastName: p.student.lastName,
-          tcNumber: p.student.tcNumber,
-          grade: p.student.grade,
-          score: p.score ?? 0,
-        })),
-      }
-      html = buildHentbolEgitimCertificateHTML(certData)
-    } else if (event.certificateType === "VOLEYBOL_EGITIM") {
-      const certData: VoleybolEgitimCertData = {
-        title: event.title,
-        educationDescription: event.description || event.title,
-        startDate: event.startDate.toISOString(),
-        endDate: event.endDate.toISOString(),
-        teacherName: `${event.teacher.firstName} ${event.teacher.lastName}`,
-        organizerName: event.organizerName,
-        createdAt: event.createdAt.toISOString(),
-        participants: selectedParticipants.map((p) => ({
-          firstName: p.student.firstName,
-          lastName: p.student.lastName,
-          tcNumber: p.student.tcNumber,
-          grade: p.student.grade,
-          score: p.score ?? 0,
-        })),
-      }
-      html = buildVoleybolEgitimCertificateHTML(certData)
-    } else if (event.certificateType === "PROJE_KATILIM") {
-      const meta = (event.metadata as Record<string, unknown> | null) ?? {}
-      const achievementLevel =
-        typeof meta.projectAchievementLevel === "string" && meta.projectAchievementLevel.trim()
-          ? meta.projectAchievementLevel.trim()
-          : "—"
-      const certData: ProjeKatilimCertData = {
-        projectDescription: event.description || event.title,
-        startDate: event.startDate.toISOString(),
-        endDate: event.endDate.toISOString(),
-        teacherName: `${event.teacher.firstName} ${event.teacher.lastName}`,
-        achievementLevel,
-        createdAt: event.createdAt.toISOString(),
-        participants: selectedParticipants.map((p) => ({
-          firstName: p.student.firstName,
-          lastName: p.student.lastName,
-          tcNumber: p.student.tcNumber,
-          grade: p.student.grade,
-        })),
-      }
-      html = buildProjeKatilimCertificateHTML(certData)
-    } else {
-      return NextResponse.json({ error: "Bu sertifika tipi için PDF şablonu henüz tanımlı değil" }, { status: 400 })
+    }
+    if (!included.length) {
+      return NextResponse.json({ error: "Bu faaliyette sertifika üretilecek katılımcı yok" }, { status: 400 })
     }
 
-    const normalizedHtml = applyGlobalCertificateLayout(html)
-
-    const pdfResult = await generatePDF(normalizedHtml, {
-      format: "A4",
-      margin: { top: "0mm", right: "0mm", bottom: "0mm", left: "0mm" },
-      disableGlobalLogo: true,
+    const base = (p: (typeof included)[number]) => ({
+      firstName: p.student.firstName,
+      lastName: p.student.lastName,
+      tcNumber: p.student.tcNumber,
+      grade: p.student.grade,
     })
-    const pdfBuffer = Buffer.from(pdfResult)
+    const people = included.map(base)
+    const scored = included.map((p) => ({ ...base(p), score: p.score ?? 0 }))
+    const creations = included.map((p) => ({
+      ...base(p),
+      artworkDescription: p.artworkDescription ?? "",
+      participationPhotoUrl: p.participationPhotoUrl ?? "",
+    }))
+    const education = {
+      title: event.title,
+      educationDescription: event.description || event.title,
+      startDate,
+      endDate,
+      teacherName,
+      organizerName: event.organizerName,
+      createdAt,
+      programmeDuration,
+    }
+    const annual = { title: event.title, startDate, endDate, teacherName, organizerName: event.organizerName, createdAt, programmeDuration }
+    const creation = { title: event.title, startDate, endDate, teacherName, createdAt, participants: creations }
 
-    const safeTitle = event.title.replace(/[^a-z0-9]/gi, "-").toLowerCase()
-    const turnuvaSuffix =
-      event.certificateType === "TURNUVA_KATILIM"
-        ? pdfKind === "achievement"
-          ? "-achievement"
-          : "-participation"
-        : ""
-    const filename = `sertifika-${safeTitle}-${id.slice(0, 8)}${turnuvaSuffix}.pdf`
+    let html: string
+    switch (event.certificateType) {
+      case "TURNUVA_KATILIM":
+        html = isAchievement
+          ? buildTurnuvaBasariCertificateHTML({
+              tournamentTitle: event.title,
+              tournamentDescription: event.description || event.title,
+              totalParticipants: totalTournament,
+              startDate,
+              endDate,
+              teacherName,
+              createdAt,
+              participants: included.map((p) => ({ ...base(p), placement: (p.tournamentPlacement ?? "").trim() })),
+            })
+          : buildTurnuvaKatilimCertificateHTML({
+              tournamentTitle: event.title,
+              tournamentDescription: event.description || event.title,
+              startDate,
+              endDate,
+              teacherName,
+              createdAt,
+              participants: people,
+            })
+        break
+      case "DIL_EGITIMI_KATILIM":
+        html = buildLanguageCertificateHTML({
+          ...education,
+          participants: included.map((p) => ({ ...base(p), score: p.score ?? 0, languageLevel: p.languageLevel ?? "A1" })),
+        })
+        break
+      case "INGILIZCE_FEN_SERTIFIKA":
+        html = buildFenCertificateHTML({ ...education, participants: scored })
+        break
+      case "INGILIZCE_MATEMATIK_SERTIFIKA":
+        html = buildMatematikCertificateHTML({ ...education, participants: scored })
+        break
+      case "ROBOTIK_SERTIFIKA":
+        html = buildRobotikCertificateHTML({ ...education, participants: scored })
+        break
+      case "YAPAY_ZEKA_SERTIFIKA":
+        html = buildYapayZekaCertificateHTML({ ...education, participants: scored })
+        break
+      case "BASKETBOL_EGITIM":
+        html = buildBasketbolEgitimCertificateHTML({ ...education, participants: scored })
+        break
+      case "BEDEN_EGITIMI_EGITIM":
+        html = buildBedenEgitimCertificateHTML({ ...education, participants: scored })
+        break
+      case "HENTBOL_EGITIM":
+        html = buildHentbolEgitimCertificateHTML({ ...education, participants: scored })
+        break
+      case "VOLEYBOL_EGITIM":
+        html = buildVoleybolEgitimCertificateHTML({ ...education, participants: scored })
+        break
+      case "GEZI_KATILIM":
+        html = buildGeziCertificateHTML({
+          title: event.title,
+          description: event.description || event.title,
+          startDate,
+          endDate,
+          teacherName,
+          createdAt,
+          programmeDuration,
+          participants: people,
+        })
+        break
+      case "GORSEL_SANATLAR_EGITIM":
+        html = buildGorselSanatlarEgitimCertificateHTML({
+          title: event.title,
+          description: event.description || event.title,
+          startDate,
+          endDate,
+          teacherName,
+          organizerName: event.organizerName,
+          createdAt,
+          numberOfArtworks: typeof meta.numberOfArtworks === "number" ? meta.numberOfArtworks : parseInt(String(meta.numberOfArtworks ?? ""), 10) || 0,
+          vicePrincipalName: typeof meta.vicePrincipalName === "string" ? meta.vicePrincipalName : "",
+          // Tek öğrencinin sertifikasında da faaliyetin gerçek katılımcı sayısı yazılır
+          totalParticipants: event.participants.length,
+          programmeDuration,
+          participants: people,
+        })
+        break
+      case "GORSEL_SANATLAR_ETKINLIK":
+        html = buildGorselSanatlarEtkinlikCertificateHTML(creation)
+        break
+      case "MUZIK_ESER_ICRA":
+        html = buildMuzikEserIcraCertificateHTML(creation)
+        break
+      case "GASTRONOMI_ETKINLIK":
+        html = buildGastronomiEtkinlikCertificateHTML(creation)
+        break
+      case "MUZIK_EGITIM":
+        html = buildMuzikEgitimCertificateHTML({ ...annual, participants: people })
+        break
+      case "GASTRONOMI_EGITIM":
+        html = buildGastronomiEgitimCertificateHTML({ ...annual, participants: people })
+        break
+      case "PROJE_KATILIM":
+        html = buildProjeKatilimCertificateHTML({
+          projectTitle: event.title,
+          projectDescription: event.description || event.title,
+          startDate,
+          endDate,
+          teacherName,
+          achievementLevel:
+            typeof meta.projectAchievementLevel === "string" && meta.projectAchievementLevel.trim()
+              ? meta.projectAchievementLevel.trim()
+              : "—",
+          createdAt,
+          participants: included.map((p) => ({ ...base(p), projectRole: p.projectRole ?? null })),
+        })
+        break
+      case "KULUP_PROGRAMI": {
+        const cfg = getSubtypeConfig(event.mainType as ActivityMainType, event.subtype ?? "")
+        html = buildKulupProgramiCertificateHTML({
+          ...annual,
+          programmeName: cfg?.programmeName ?? event.title,
+          participants: people,
+        })
+        break
+      }
+      default:
+        return NextResponse.json({ error: "Bu sertifika tipi için PDF şablonu henüz tanımlı değil" }, { status: 400 })
+    }
 
-    return new NextResponse(pdfBuffer, {
+    const pdfBytes = Buffer.from(
+      await generatePDF(html, {
+        format: "A4",
+        margin: { top: "0mm", right: "0mm", bottom: "0mm", left: "0mm" },
+        disableGlobalLogo: true,
+      })
+    )
+
+    const safeTitle = asciiFileSlug(event.title).toLowerCase().slice(0, 40)
+    const kindSuffix =
+      event.certificateType === "TURNUVA_KATILIM" ? (isAchievement ? "-basari" : "-katilim") : ""
+
+    if (asZip) {
+      const names = included.map((p) => `${p.student.firstName} ${p.student.lastName}`.trim())
+      const zip = await splitCertificatesToZip(html, pdfBytes, names, isAchievement ? "basari-belgesi" : "sertifika")
+      return new NextResponse(Buffer.from(zip), {
+        headers: {
+          "Content-Type": "application/zip",
+          "Content-Disposition": `attachment; filename="sertifikalar-${safeTitle}${kindSuffix}.zip"`,
+          "Cache-Control": "no-store",
+        },
+      })
+    }
+
+    const filename = participantId
+      ? `${asciiFileSlug(`${selected[0].student.firstName} ${selected[0].student.lastName}`)}-${safeTitle}${kindSuffix}.pdf`
+      : `sertifika-${safeTitle}-${id.slice(0, 8)}${kindSuffix}.pdf`
+    return new NextResponse(pdfBytes, {
       headers: {
         "Content-Type": "application/pdf",
         "Content-Disposition": `attachment; filename="${filename}"`,
+        "Cache-Control": "no-store",
       },
     })
   } catch (error) {

@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { IBFaaliyetDashboard } from "@/components/ib-faaliyet-dashboard/IBFaaliyetDashboard"
+import { FaaliyetDashboard } from "@/components/faaliyet-dashboard/FaaliyetDashboard"
 import { IbViewerManagementModal } from "@/components/faaliyet-yonetimi/IbViewerManagementModal"
 import { canViewActivityStaffStats, fetchPermissionsMe } from "@/lib/permissions/client"
 
@@ -20,7 +20,7 @@ export default function FaaliyetYonetimiPage() {
 
   return (
     <div className="p-6">
-      <IBFaaliyetDashboard
+      <FaaliyetDashboard
         title="Faaliyet Yönetimi"
         subtitle="Öğrenci faaliyetlerini görüntüleyin; imza, onay ve doğrulama süreçlerini takip edin"
         faaliyetEkleHref="/faaliyet-ekle"

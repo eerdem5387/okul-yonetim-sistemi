@@ -1,3 +1,5 @@
+// Not: Yol adındaki "ib-dashboard" tarihseldir — bu, genel Faaliyet Yönetimi API'sidir. Yayındaki mobil
+// uygulama bu yolu kullandığı için yeniden adlandırılmadı.
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { checkActivityStaffStatsAccess } from "@/lib/access-control"

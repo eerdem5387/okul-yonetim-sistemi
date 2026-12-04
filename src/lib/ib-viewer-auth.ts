@@ -8,11 +8,11 @@ export interface IbViewerSession {
   fullName: string
 }
 
+/**
+ * Token yalnızca `Authorization: Bearer …` başlığından okunur. URL'deki `?token=` kabul edilmez:
+ * sorgu dizesi sunucu loglarına, tarayıcı geçmişine ve Referer başlığına sızar.
+ */
 export function getIbViewerTokenFromRequest(request: NextRequest): string | null {
-  const url = new URL(request.url)
-  const fromQuery = url.searchParams.get("token")
-  if (fromQuery) return fromQuery
-
   const authHeader = request.headers.get("authorization") || request.headers.get("Authorization")
   if (authHeader?.toLowerCase().startsWith("bearer ")) {
     return authHeader.slice(7).trim()

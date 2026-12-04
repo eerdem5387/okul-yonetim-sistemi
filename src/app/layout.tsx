@@ -212,7 +212,7 @@ export default function RootLayout({
       if (pathname === "/ib-viewer/login") return
       const ibToken = localStorage.getItem("ib_viewer_token")
       if (!ibToken) {
-        hardRedirect("/login")
+        hardRedirect("/ib-viewer/login")
         return
       }
       return

@@ -140,6 +140,8 @@ function normalizeTemplateLogoSources(html: string): string {
   return html
     .replace(/src="\/logo\.png"/g, `src="${logoUri}"`)
     .replace(/src='\/logo\.png'/g, `src='${logoUri}'`)
+    // SVG <image href="/logo.png"> (sertifika mührü)
+    .replace(/href="\/logo\.png"/g, `href="${logoUri}"`)
 }
 
 export async function generatePDF(
@@ -1281,7 +1283,8 @@ export function generateIBActivityReportHTML(data: {
     firstName: string
     lastName: string
     grade: string
-    birthDate: string
+    /** Yoksa raporda "Belirtilmemiş" yazılır */
+    birthDate: string | null
   }
   activities: Array<{
     type: string
@@ -1290,7 +1293,8 @@ export function generateIBActivityReportHTML(data: {
     activityDate: string
     location: string | null
     organizer: string | null
-    duration: number | null
+    /** Sayı → dakika; metin → olduğu gibi (örn. "2 gün 4 saat") */
+    duration: number | string | null
     participants: number | null
     outcome: string | null
     evidence: string
@@ -1408,7 +1412,7 @@ export function generateIBActivityReportHTML(data: {
             </tr>
             <tr>
               <td style="width: 30%; padding: 8px 0; color: #666; font-weight: 600; vertical-align: top;">${t.duration}:</td>
-              <td style="padding: 8px 0; color: #333; vertical-align: top;">${activity.duration !== null && activity.duration !== undefined ? `${activity.duration} ${t.minutes}` : `<span style="color: #999; font-style: italic;">${notSpecified}</span>`}</td>
+              <td style="padding: 8px 0; color: #333; vertical-align: top;">${typeof activity.duration === 'string' && activity.duration.trim() !== '' ? escapeHTML(activity.duration) : typeof activity.duration === 'number' ? `${activity.duration} ${t.minutes}` : `<span style="color: #999; font-style: italic;">${notSpecified}</span>`}</td>
             </tr>
             <tr>
               <td style="width: 30%; padding: 8px 0; color: #666; font-weight: 600; vertical-align: top;">${t.participants}:</td>
@@ -1563,7 +1567,7 @@ export function generateIBActivityReportHTML(data: {
         </div>
         <div class="info-row">
           <div class="info-label">${t.birthDate}:</div>
-          <div class="info-value">${formatDate(student.birthDate)}</div>
+          <div class="info-value">${student.birthDate ? formatDate(student.birthDate) : (isEnglish ? 'Not specified' : 'Belirtilmemiş')}</div>
         </div>
       </div>
       

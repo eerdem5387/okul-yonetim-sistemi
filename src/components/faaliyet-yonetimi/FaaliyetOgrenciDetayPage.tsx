@@ -4,15 +4,15 @@ import { useState, useEffect, useCallback } from "react"
 import { useParams } from "next/navigation"
 import { Card, CardContent } from "@/components/ui/card"
 import { Loader2 } from "lucide-react"
-import { StudentActivityDetail } from "@/components/ib-faaliyet-dashboard/StudentActivityDetail"
-import type { StudentActivityDetailActivity } from "@/components/ib-faaliyet-dashboard/StudentActivityDetail"
+import { StudentActivityDetail } from "@/components/faaliyet-dashboard/StudentActivityDetail"
+import type { StudentActivityDetailActivity } from "@/components/faaliyet-dashboard/StudentActivityDetail"
 import {
   readActivityYearFromUrl,
   withActivityYear,
   ACTIVITY_YEAR_QUERY_KEY,
-  type IBDashboardAcademicYear,
-  type IBDashboardAcademicYearOption,
-} from "@/components/ib-faaliyet-dashboard/IBFaaliyetDashboard"
+  type FaaliyetDashboardAcademicYear,
+  type FaaliyetDashboardAcademicYearOption,
+} from "@/components/faaliyet-dashboard/FaaliyetDashboard"
 
 function getAuthHeaders(): HeadersInit {
   const token =
@@ -45,8 +45,8 @@ export function FaaliyetOgrenciDetayPage({
   const [loading, setLoading] = useState(true)
   /** "" = aktif akademik yıl; <id> = geçmiş yıl; "all" = tüm yıllar (null: URL henüz okunmadı) */
   const [academicYearId, setAcademicYearId] = useState<string | null>(null)
-  const [yearOptions, setYearOptions] = useState<IBDashboardAcademicYearOption[]>([])
-  const [activeYear, setActiveYear] = useState<IBDashboardAcademicYear | null>(null)
+  const [yearOptions, setYearOptions] = useState<FaaliyetDashboardAcademicYearOption[]>([])
+  const [activeYear, setActiveYear] = useState<FaaliyetDashboardAcademicYear | null>(null)
 
   useEffect(() => {
     setAcademicYearId(readActivityYearFromUrl())

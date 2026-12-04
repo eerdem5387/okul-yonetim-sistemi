@@ -25,6 +25,8 @@ import {
 import { buildProjeKatilimCertificateHTML } from "@/lib/certificates/proje-katilim"
 import { applyGlobalCertificateLayout } from "@/lib/certificates/global-certificate-layout"
 
+import { buildKulupProgramiCertificateHTML } from "@/lib/certificates/kulup-programi"
+
 /** PDF render (Puppeteer) can exceed default serverless timeout on Vercel */
 export const maxDuration = 60
 
@@ -78,6 +80,8 @@ export async function POST(request: NextRequest) {
       html = buildVoleybolEgitimCertificateHTML(certData)
     } else if (certificateType === "TURNUVA_KATILIM") {
       html = buildTurnuvaKatilimCertificateHTML(certData)
+    } else if (certificateType === "KULUP_PROGRAMI") {
+      html = buildKulupProgramiCertificateHTML(certData)
     } else if (certificateType === "PROJE_KATILIM") {
       html = buildProjeKatilimCertificateHTML(certData)
     } else if (certificateType === "TURNUVA_BASARI") {

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { LogIn, Award, Lock, ArrowLeft } from "lucide-react"
+import { saveIbViewerSession } from "@/lib/ib-viewer-client"
 
 export default function IBViewerLoginPage() {
   const router = useRouter()
@@ -29,9 +30,7 @@ export default function IBViewerLoginPage() {
 
       if (response.ok) {
         const data = await response.json()
-        localStorage.setItem("ib_viewer_token", data.token)
-        localStorage.setItem("ib_viewer_id", data.viewer.id)
-        localStorage.setItem("ib_viewer_name", data.viewer.fullName)
+        saveIbViewerSession(data.token, data.viewer)
         router.push("/ib-viewer")
         router.refresh()
       } else {

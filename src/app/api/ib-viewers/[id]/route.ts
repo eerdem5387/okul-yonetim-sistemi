@@ -1,9 +1,15 @@
 import { NextRequest, NextResponse } from "next/server"
+import { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import bcrypt from "bcrypt"
 import { resolveActorWithPermission } from "@/lib/permissions"
+import { parseIbViewerAccountInput, toSafeIbViewer } from "@/lib/ib-viewer-accounts"
 
-// PUT - IB Viewer güncelle
+function isNotFound(error: unknown) {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025"
+}
+
+// PUT - IB Viewer güncelle (yalnızca gönderilen alanlar değişir)
 export async function PUT(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
@@ -15,47 +21,39 @@ export async function PUT(
 
   try {
     const params = await context.params
-    const body = await request.json()
-    const { username, password, fullName, email, organization, isActive } = body
+    const parsed = parseIbViewerAccountInput(await request.json().catch(() => null), "update")
+    if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 })
+    const { password, ...rest } = parsed.data
 
-    const updateData: {
-      fullName: string
-      email: string | null
-      organization: string | null
-      isActive: boolean
-      username?: string
-      password?: string
-    } = { fullName, email, organization, isActive }
-
-    if (username) {
+    if (rest.username) {
       const existing = await prisma.iBViewer.findFirst({
-        where: { username, NOT: { id: params.id } },
+        where: { username: rest.username, NOT: { id: params.id } },
+        select: { id: true },
       })
       if (existing) {
         return NextResponse.json({ error: "Bu kullanıcı adı zaten kullanılıyor" }, { status: 400 })
       }
-      updateData.username = username
-    }
-
-    if (password) {
-      updateData.password = await bcrypt.hash(password, 10)
     }
 
     const viewer = await prisma.iBViewer.update({
       where: { id: params.id },
-      data: updateData,
+      data: {
+        ...rest,
+        ...(password ? { password: await bcrypt.hash(password, 10) } : {}),
+      },
     })
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { password: _, ...safeViewer } = viewer
-    return NextResponse.json(safeViewer)
+    return NextResponse.json(toSafeIbViewer(viewer))
   } catch (error) {
+    if (isNotFound(error)) {
+      return NextResponse.json({ error: "IB Viewer bulunamadı" }, { status: 404 })
+    }
     console.error("Error updating IB viewer:", error)
-    return NextResponse.json({ error: "Failed to update IB viewer" }, { status: 500 })
+    return NextResponse.json({ error: "IB Viewer güncellenemedi" }, { status: 500 })
   }
 }
 
-// DELETE - IB Viewer sil
+// DELETE - IB Viewer hesabını sil (yalnızca giriş hesabı; faaliyet/öğrenci verisine dokunmaz)
 export async function DELETE(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
@@ -70,7 +68,10 @@ export async function DELETE(
     await prisma.iBViewer.delete({ where: { id: params.id } })
     return NextResponse.json({ success: true })
   } catch (error) {
+    if (isNotFound(error)) {
+      return NextResponse.json({ error: "IB Viewer bulunamadı" }, { status: 404 })
+    }
     console.error("Error deleting IB viewer:", error)
-    return NextResponse.json({ error: "Failed to delete IB viewer" }, { status: 500 })
+    return NextResponse.json({ error: "IB Viewer silinemedi" }, { status: 500 })
   }
 }

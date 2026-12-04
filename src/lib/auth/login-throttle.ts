@@ -6,11 +6,12 @@ import { prisma } from "@/lib/prisma"
 const MAX_ATTEMPTS = 10
 const WINDOW_MINUTES = 15
 
-type Kind = "staff" | "parent"
+type Kind = "staff" | "parent" | "ib_viewer"
 
-/** TC düz metin olarak saklanmaz. */
-function throttleKey(kind: Kind, tcNumber: string): string {
-  return `${kind}:${createHash("sha256").update(tcNumber.trim()).digest("hex")}`
+/** Kimlik (TC / kullanıcı adı) düz metin olarak saklanmaz. IB kullanıcı adları büyük/küçük harf duyarsız sayılır. */
+function throttleKey(kind: Kind, identifier: string): string {
+  const normalized = kind === "ib_viewer" ? identifier.trim().toLowerCase() : identifier.trim()
+  return `${kind}:${createHash("sha256").update(normalized).digest("hex")}`
 }
 
 /**

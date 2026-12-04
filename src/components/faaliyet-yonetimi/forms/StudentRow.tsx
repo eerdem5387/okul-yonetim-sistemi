@@ -144,6 +144,42 @@ export function StudentRow({
     }
   }
 
+  const hasFields =
+    requiresScore ||
+    requiresLanguageLevel ||
+    !!requiresArtworkDescription ||
+    showParticipationPhoto ||
+    !!showParticipantProjectRole ||
+    !!showTournamentPlacement ||
+    requiresExtraDocument ||
+    !!optionalExtraDocument
+
+  // Öğrenci başına alan yoksa (ör. kulüp programları) kompakt satır
+  if (!hasFields) {
+    return (
+      <div className="flex items-center justify-between gap-3 px-4 py-2.5">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600">
+            {index + 1}
+          </span>
+          <p className="truncate text-sm font-medium text-slate-900">{participant.studentName}</p>
+          <span className="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-500">
+            {participant.studentGrade}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={onRemove}
+          className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-500"
+          title="Katılımcıyı çıkar"
+          aria-label={`${participant.studentName} katılımcısını çıkar`}
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+    )
+  }
+
   return (
     <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
       {/* Öğrenci Başlık */}
@@ -158,9 +194,11 @@ export function StudentRow({
           </div>
         </div>
         <button
+          type="button"
           onClick={onRemove}
           className="rounded-lg p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors"
           title="Katılımcıyı çıkar"
+          aria-label={`${participant.studentName} katılımcısını çıkar`}
         >
           <X className="h-4 w-4" />
         </button>

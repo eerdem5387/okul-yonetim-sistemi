@@ -198,8 +198,11 @@ export function IbViewerManagementModal({ onClose }: { onClose: () => void }) {
                         value={formData.password}
                         onChange={(e) => setFormData((p) => ({ ...p, password: e.target.value }))}
                         required={!editingViewer}
+                        minLength={8}
+                        autoComplete="new-password"
                         className="mt-1.5"
                       />
+                      <p className="mt-1 text-xs text-gray-500">En az 8 karakter</p>
                     </div>
                   </div>
                   <div>

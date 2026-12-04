@@ -2,18 +2,10 @@
 import { notify } from "@/lib/notify"
 
 import { useRef, useState } from "react"
-import { Upload, X, BookOpen, ChevronDown, ChevronUp, FileText, Loader2 } from "lucide-react"
+import { ChevronDown, ChevronUp, FileText, ImagePlus, Loader2, Video, X } from "lucide-react"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
-import {
-  DURATION_OPTIONS,
-  getPrincipalByGrade,
-  type MufredatHafta,
-  type FormVariant,
-} from "@/lib/activity-types-config"
-import { formatMufredatWeekLabel } from "@/lib/mufredat-pdf"
+import { DURATION_OPTIONS, getPrincipalByGrade, type SubtypeConfig } from "@/lib/activity-types-config"
 import {
   PROJE_DOCUMENT_STATEMENT,
   PROJE_PROGRAMME_DURATION_WEEKS,
@@ -62,113 +54,152 @@ interface Teacher {
 
 interface StepDetayProps {
   data: StepDetayData
-  onChange: (data: StepDetayData) => void
+  /** Kısmi güncelleme; eşzamanlı yüklemelerde eski değerin üzerine yazılmasını önler */
+  onPatch: (patch: Partial<StepDetayData>) => void
   teachers: Teacher[]
-  subtypeLabel: string
-  mufredat?: MufredatHafta[]
-  mufredatBaslik?: string
-  formVariant?: FormVariant
-  showGeziTuru?: boolean
-  showGeziProgrami?: boolean
-  showUlasimTuru?: boolean
-  showNumberOfArtworks?: boolean
-  showVicePrincipal?: boolean
-  showTournamentTotalParticipants?: boolean
-  activityTitleLabel?: string
-  activityTitlePlaceholder?: string
-  descriptionFieldLabel?: string
-  descriptionPlaceholder?: string
-  projectDocumentPreview?: boolean
-  showProjectPurpose?: boolean
-  showProjectAchievementLevel?: boolean
-  requireProjectOutcome?: boolean
-  outcomeFieldLabel?: string
-  outcomePlaceholder?: string
-  /** Proje belgesi önizlemesi — 2. adımdan gelen katılımcılar */
+  cfg: SubtypeConfig
+  /** Kaydetme denendi ve eksik var: zorunlu boş alanlar vurgulanır */
+  showErrors: boolean
+  /** Açıklama müfredattan otomatik dolduruldu (bilgilendirme notu) */
+  descriptionAutoFilled?: boolean
+  /** Proje belgesi önizlemesi için katılımcılar */
   projectPreviewParticipants?: { name: string; tcNumber: string; projectRole: string; grade: string }[]
-  onNext: () => void
+}
+
+const selectCls =
+  "h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+
+const GEZI_TURLERI = [
+  "Müze",
+  "Bilim Merkezi",
+  "Doğa / Kamp",
+  "Kültürel Mekân",
+  "Fabrika / Atölye",
+  "Spor Tesisi",
+  "Yurt Dışı",
+  "Diğer",
+]
+const ULASIM_TURLERI = ["Otobüs", "Tren", "Uçak", "Yürüyüş", "Diğer"]
+
+type DurationField = "durationHours" | "durationDays" | "durationMonths" | "durationYears"
+const DURATION_UNITS: { field: DurationField; label: string; options: number[] }[] = [
+  { field: "durationHours", label: "Saat", options: DURATION_OPTIONS.hours },
+  { field: "durationDays", label: "Gün", options: DURATION_OPTIONS.days },
+  { field: "durationMonths", label: "Ay", options: DURATION_OPTIONS.months },
+  { field: "durationYears", label: "Yıl", options: DURATION_OPTIONS.years },
+]
+
+function Field({
+  label,
+  required,
+  hint,
+  invalid,
+  className = "",
+  htmlFor,
+  children,
+}: {
+  label: string
+  required?: boolean
+  hint?: React.ReactNode
+  invalid?: boolean
+  className?: string
+  htmlFor?: string
+  children: React.ReactNode
+}) {
+  return (
+    <div className={className}>
+      <label htmlFor={htmlFor} className="mb-1.5 flex items-baseline gap-1 text-sm font-medium text-slate-700">
+        {label}
+        {required && <span className="text-rose-500" aria-hidden>*</span>}
+      </label>
+      <div className={invalid ? "rounded-lg ring-2 ring-rose-300" : undefined}>{children}</div>
+      {invalid ? (
+        <p className="mt-1 text-xs text-rose-600">Bu alan zorunlu.</p>
+      ) : (
+        hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>
+      )}
+    </div>
+  )
 }
 
 export function StepDetay({
   data,
-  onChange,
+  onPatch,
   teachers,
-  subtypeLabel,
-  mufredat,
-  mufredatBaslik,
-  formVariant,
-  showGeziTuru,
-  showGeziProgrami,
-  showUlasimTuru,
-  showNumberOfArtworks,
-  showVicePrincipal,
-  showTournamentTotalParticipants,
-  activityTitleLabel,
-  activityTitlePlaceholder,
-  descriptionFieldLabel,
-  descriptionPlaceholder,
-  projectDocumentPreview,
-  showProjectPurpose,
-  showProjectAchievementLevel,
-  requireProjectOutcome,
-  outcomeFieldLabel,
-  outcomePlaceholder,
+  cfg,
+  showErrors,
+  descriptionAutoFilled,
   projectPreviewParticipants,
-  onNext,
 }: StepDetayProps) {
-  const isGezi = formVariant === "gezi"
-  const titleFieldLabel = isGezi ? "Gezi Başlığı" : activityTitleLabel ?? "Eğitim Başlığı"
-  const titleFieldPlaceholder = isGezi
-    ? "örn: Ankara Bilim Merkezi Gezisi 2025"
-    : activityTitlePlaceholder ?? `${subtypeLabel} Eğitimi — örn: 2024-2025 Bahar Dönemi`
+  const isGezi = cfg.formVariant === "gezi"
   const evidenceRef = useRef<HTMLInputElement>(null)
   const [uploading, setUploading] = useState(false)
-  const [mufredatAcik, setMufredatAcik] = useState(false)
+  const [dragging, setDragging] = useState(false)
   const [projeDocAcik, setProjeDocAcik] = useState(false)
+  const [extraOpen, setExtraOpen] = useState(() => !data.organizerName.trim())
+  const [durationUnit, setDurationUnit] = useState<DurationField>(
+    () => DURATION_UNITS.find((u) => data[u.field])?.field ?? (isGezi ? "durationDays" : "durationHours")
+  )
 
+  const missing = (v: string) => showErrors && !v.trim()
+  const positiveMissing = (v: string) => showErrors && !(parseInt(v, 10) > 0)
+
+  const titleLabel = isGezi ? "Gezi başlığı" : cfg.activityTitleLabel ?? "Başlık"
+  const titlePlaceholder = isGezi
+    ? "örn: Ankara Bilim Merkezi Gezisi"
+    : cfg.activityTitlePlaceholder ?? `örn: ${cfg.label} — Bahar Dönemi`
+  const descriptionLabel = cfg.descriptionFieldLabel ?? (isGezi ? "Gezi açıklaması" : "Açıklama")
+  const descriptionPlaceholder =
+    cfg.descriptionPlaceholder ??
+    (isGezi
+      ? "Gezinin amacını ve kapsamını kısaca açıklayın…"
+      : "Faaliyetin içeriğini ve amacını birkaç cümleyle açıklayın…")
+  const outcomeLabel = cfg.outcomeFieldLabel ?? (isGezi ? "Amaç / kazanım" : "Sonuç / kazanım")
+  const outcomePlaceholder =
+    cfg.outcomePlaceholder ??
+    (isGezi ? "Bu geziden öğrencilerin ne kazanması bekleniyor?" : "Beklenen sonuç veya kazanım…")
+
+  const selectedTeacher = teachers.find((t) => t.id === data.teacherId)
+  const teacherPreviewName = selectedTeacher ? `${selectedTeacher.firstName} ${selectedTeacher.lastName}` : "—"
   const principalForPreview =
     projectPreviewParticipants && projectPreviewParticipants.length > 0
       ? getPrincipalByGrade(projectPreviewParticipants[0].grade)
       : "—"
 
-  const selectedTeacher = teachers.find((t) => t.id === data.teacherId)
-  const teacherPreviewName = selectedTeacher
-    ? `${selectedTeacher.firstName} ${selectedTeacher.lastName}`
-    : "—"
-
   function formatPreviewDate(d: string): string {
     if (!d?.trim()) return "—"
-    try {
-      return new Date(d).toLocaleDateString("en-GB", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      })
-    } catch {
-      return d
-    }
+    const date = new Date(d)
+    return Number.isNaN(date.getTime())
+      ? d
+      : date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
   }
 
-  function set(field: keyof StepDetayData, value: string | string[]) {
-    onChange({ ...data, [field]: value })
+  function setStartDate(v: string) {
+    // Bitiş boşsa veya başlangıçtan önceyse başlangıçla eşitle (tek günlük faaliyetlerde ikinci giriş gerekmez)
+    if (v && (!data.endDate || data.endDate < v)) onPatch({ startDate: v, endDate: v })
+    else onPatch({ startDate: v })
   }
 
-  async function handleEvidenceUpload(e: React.ChangeEvent<HTMLInputElement>): Promise<void> {
-    const files = e.target.files
-    if (!files?.length) return
+  async function uploadEvidence(files: FileList | File[]) {
+    const list = Array.from(files)
+    if (list.length === 0) return
     setUploading(true)
     const token = typeof window !== "undefined" ? localStorage.getItem("auth_token") : null
     const headers: Record<string, string> = {}
     if (token) headers["Authorization"] = `Bearer ${token}`
-
     try {
       const newUrls: string[] = []
-      for (let i = 0; i < files.length; i++) {
-        const f = files[i]
+      for (const f of list) {
         const isVideo = f.type.startsWith("video/")
-        const maxB = isVideo ? CLIENT_MAX_EVIDENCE_VIDEO_BYTES : CLIENT_MAX_EVIDENCE_IMAGE_BYTES
-        const label = isVideo ? "Video kanıtı" : "Görsel kanıt"
-        const sizeErr = assertFileMaxSize(f, maxB, label)
+        if (!isVideo && !f.type.startsWith("image/") && !/\.(heic|heif)$/i.test(f.name)) {
+          notify(`${f.name}: yalnızca görsel veya video yüklenebilir`)
+          continue
+        }
+        const sizeErr = assertFileMaxSize(
+          f,
+          isVideo ? CLIENT_MAX_EVIDENCE_VIDEO_BYTES : CLIENT_MAX_EVIDENCE_IMAGE_BYTES,
+          isVideo ? "Video kanıtı" : "Görsel kanıt"
+        )
         if (sizeErr) {
           notify(sizeErr)
           continue
@@ -184,110 +215,110 @@ export function StepDetay({
         if (parsed.ok && parsed.url) newUrls.push(parsed.url)
         else notify(parsed.error || "Yükleme başarısız")
       }
-      set("evidenceUrls", [...data.evidenceUrls, ...newUrls])
+      if (newUrls.length > 0) onPatch({ evidenceUrls: [...data.evidenceUrls, ...newUrls] })
     } finally {
       setUploading(false)
       if (evidenceRef.current) evidenceRef.current.value = ""
     }
   }
 
-  function removeEvidence(url: string) {
-    set("evidenceUrls", data.evidenceUrls.filter((u) => u !== url))
+  // --- Süre: tek birim + değer; eski kayıtlarda birden çok birim doluysa dört alan gösterilir ---
+  const filledUnits = DURATION_UNITS.filter((u) => data[u.field])
+  const durationSummary =
+    filledUnits.map((u) => `${data[u.field]} ${u.label.toLocaleLowerCase("tr")}`).join(" ") || null
+
+  function renderDuration() {
+    if (isGezi) {
+      return (
+        <select
+          aria-label="Süre (gün)"
+          value={data.durationDays}
+          onChange={(e) => onPatch({ durationDays: e.target.value })}
+          className={selectCls}
+        >
+          <option value="">Belirtilmedi</option>
+          {DURATION_OPTIONS.days.map((d) => (
+            <option key={d} value={d}>
+              {d} gün
+            </option>
+          ))}
+        </select>
+      )
+    }
+    if (filledUnits.length > 1) {
+      return (
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {DURATION_UNITS.map((u) => (
+            <select
+              key={u.field}
+              aria-label={`Süre (${u.label})`}
+              value={data[u.field]}
+              onChange={(e) => onPatch({ [u.field]: e.target.value })}
+              className={selectCls}
+            >
+              <option value="">— {u.label}</option>
+              {u.options.map((n) => (
+                <option key={n} value={n}>
+                  {n} {u.label}
+                </option>
+              ))}
+            </select>
+          ))}
+        </div>
+      )
+    }
+    const unit = DURATION_UNITS.find((u) => u.field === durationUnit) ?? DURATION_UNITS[0]
+    return (
+      <div className="flex gap-2">
+        <select
+          aria-label="Süre"
+          value={data[unit.field]}
+          onChange={(e) => onPatch({ [unit.field]: e.target.value })}
+          className={selectCls}
+        >
+          <option value="">Belirtilmedi</option>
+          {unit.options.map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Süre birimi"
+          value={unit.field}
+          onChange={(e) => {
+            const next = DURATION_UNITS.find((u) => u.field === e.target.value)!
+            const current = data[unit.field]
+            setDurationUnit(next.field)
+            // Değeri yeni birime taşı (seçenek aralığındaysa)
+            const keep = current && next.options.includes(Number(current)) ? current : ""
+            onPatch({ [unit.field]: "", [next.field]: keep })
+          }}
+          className={`${selectCls} w-28 shrink-0`}
+        >
+          {DURATION_UNITS.map((u) => (
+            <option key={u.field} value={u.field}>
+              {u.label}
+            </option>
+          ))}
+        </select>
+      </div>
+    )
   }
 
-  const isValid =
-    data.title.trim() &&
-    data.description.trim() &&
-    data.organizerName.trim() &&
-    data.startDate &&
-    data.endDate &&
-    data.location.trim() &&
-    data.teacherId &&
-    (!isGezi || !showGeziTuru || data.geziTuru.trim()) &&
-    (!showVicePrincipal || data.vicePrincipalName.trim()) &&
-    (!showTournamentTotalParticipants ||
-      (data.tournamentTotalParticipants.trim() !== "" &&
-        !isNaN(parseInt(data.tournamentTotalParticipants, 10)) &&
-        parseInt(data.tournamentTotalParticipants, 10) > 0)) &&
-    (!showProjectPurpose || data.projectPurpose.trim()) &&
-    (!showProjectAchievementLevel || data.projectAchievementLevel.trim()) &&
-    (!requireProjectOutcome || data.outcome.trim()) &&
-    (!showNumberOfArtworks ||
-      (data.numberOfArtworks.trim() !== "" &&
-        !isNaN(parseInt(data.numberOfArtworks, 10)) &&
-        parseInt(data.numberOfArtworks, 10) > 0))
+  const extraForcedOpen = showErrors && !data.organizerName.trim()
+  const extraIsOpen = extraOpen || extraForcedOpen
+  const extraSummary = [
+    data.organizerName.trim() || "Organizatör girilmedi",
+    durationSummary,
+    !cfg.requireProjectOutcome && data.outcome.trim() ? "Kazanım girildi" : null,
+  ]
+    .filter(Boolean)
+    .join(" · ")
 
   return (
     <div className="space-y-6">
-      {/* Müfredat Önizleme */}
-      {mufredat && mufredat.length > 0 && (
-        <div className="rounded-xl border border-indigo-200 bg-indigo-50 overflow-hidden">
-          {/* Başlık + Aç/Kapat */}
-          <button
-            type="button"
-            onClick={() => setMufredatAcik((v) => !v)}
-            className="w-full flex items-center justify-between px-4 py-3 hover:bg-indigo-100/60 transition-colors"
-          >
-            <div className="flex items-center gap-2">
-              <BookOpen className="h-4 w-4 text-indigo-600" />
-              <span className="text-sm font-semibold text-indigo-700">Müfredat Önizlemesi</span>
-              <span className="rounded-full bg-indigo-200 text-indigo-700 text-xs px-2 py-0.5 font-medium">
-                {mufredat.length} Hafta
-              </span>
-            </div>
-            {mufredatAcik
-              ? <ChevronUp className="h-4 w-4 text-indigo-500" />
-              : <ChevronDown className="h-4 w-4 text-indigo-500" />
-            }
-          </button>
-
-          {mufredatAcik && (
-            <div className="border-t border-indigo-200">
-              {/* Başlık Satırı */}
-              {mufredatBaslik && (
-                <div className="px-4 py-2 bg-indigo-700 text-white text-xs font-semibold tracking-wide text-center">
-                  {mufredatBaslik}
-                </div>
-              )}
-              <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
-                <table className="w-full text-xs">
-                  <thead className="sticky top-0 bg-indigo-100 z-10">
-                    <tr>
-                      <th className="px-3 py-2 text-left font-semibold text-indigo-700 w-14">Hafta</th>
-                      <th className="px-3 py-2 text-left font-semibold text-indigo-700 w-36">Konu</th>
-                      <th className="px-3 py-2 text-left font-semibold text-indigo-700 w-52">İçerik</th>
-                      <th className="px-3 py-2 text-left font-semibold text-indigo-700">Hedef</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {mufredat.map((row, i) => (
-                      <>
-                        {row.ay && (
-                          <tr key={`ay-${i}`}>
-                            <td colSpan={4} className="px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold uppercase tracking-wider">
-                              {row.ay}
-                            </td>
-                          </tr>
-                        )}
-                        <tr key={`row-${i}`} className={i % 2 === 0 ? "bg-white" : "bg-indigo-50/40"}>
-                          <td className="px-3 py-2 font-semibold text-indigo-700 align-top whitespace-nowrap">
-                            {formatMufredatWeekLabel(row.hafta)}
-                          </td>
-                          <td className="px-3 py-2 text-gray-800 align-top font-medium">{row.konu}</td>
-                          <td className="px-3 py-2 text-gray-700 align-top">{row.icerik}</td>
-                          <td className="px-3 py-2 text-gray-600 align-top leading-relaxed">{row.hedef}</td>
-                        </tr>
-                      </>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {projectDocumentPreview && (
+      {cfg.projectDocumentPreview && (
         <div className="rounded-xl border border-amber-200 bg-amber-50/70 overflow-hidden">
           <button
             type="button"
@@ -364,7 +395,7 @@ export function StepDetay({
                   </dt>
                   <dd>{principalForPreview}</dd>
                 </div>
-                {showVicePrincipal && (
+                {cfg.showVicePrincipal && (
                   <div className="sm:col-span-2">
                     <dt className="font-semibold text-slate-500 uppercase text-[10px] tracking-wide">
                       Vice Principal
@@ -386,7 +417,7 @@ export function StepDetay({
                 </div>
                 <div className="sm:col-span-2">
                   <dt className="font-semibold text-slate-500 uppercase text-[10px] tracking-wide">
-                    {outcomeFieldLabel ?? "Expected Outcomes"}
+                    {cfg.outcomeFieldLabel ?? "Expected Outcomes"}
                   </dt>
                   <dd className="whitespace-pre-wrap">{data.outcome.trim() || "—"}</dd>
                 </div>
@@ -423,8 +454,7 @@ export function StepDetay({
                   </div>
                 ) : (
                   <p className="text-slate-400 italic py-2">
-                    Katılımcılar 2. adımda eklendikten sonra tablo burada güncellenir. Geri dönüp
-                    kontrol edebilirsiniz.
+                    Katılımcılar bölümünde öğrenci ekledikçe tablo burada güncellenir.
                   </p>
                 )}
               </div>
@@ -450,427 +480,375 @@ export function StepDetay({
       )}
 
       <div className="grid gap-5 sm:grid-cols-2">
-        {/* Başlık */}
-        <div className="sm:col-span-2">
-          <Label htmlFor="title" className="text-sm font-medium">
-            {titleFieldLabel} <span className="text-red-500">*</span>
-          </Label>
+        <Field
+          label={titleLabel}
+          required
+          invalid={missing(data.title)}
+          className="sm:col-span-2"
+          htmlFor="faaliyet-title"
+        >
           <Input
-            id="title"
+            id="faaliyet-title"
             value={data.title}
-            onChange={(e) => set("title", e.target.value)}
-            placeholder={titleFieldPlaceholder}
-            className="mt-1.5"
+            onChange={(e) => onPatch({ title: e.target.value })}
+            placeholder={titlePlaceholder}
           />
-        </div>
+        </Field>
 
-        {/* Gezi Türü */}
-        {showGeziTuru && (
-          <div>
-            <Label className="text-sm font-medium">
-              Gezi Türü <span className="text-red-500">*</span>
-            </Label>
-            <select
-              value={data.geziTuru}
-              onChange={(e) => set("geziTuru", e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"
-            >
-              <option value="">Gezi türü seçin...</option>
-              <option value="Müze">Müze</option>
-              <option value="Bilim Merkezi">Bilim Merkezi</option>
-              <option value="Doğa / Kamp">Doğa / Kamp</option>
-              <option value="Kültürel Mekân">Kültürel Mekân</option>
-              <option value="Fabrika / Atölye">Fabrika / Atölye</option>
-              <option value="Spor Tesisi">Spor Tesisi</option>
-              <option value="Yurt Dışı">Yurt Dışı</option>
-              <option value="Diğer">Diğer</option>
-            </select>
-          </div>
-        )}
-
-        {/* Ulaşım Türü */}
-        {showUlasimTuru && (
-          <div>
-            <Label className="text-sm font-medium">Ulaşım Türü</Label>
-            <select
-              value={data.ulasimTuru}
-              onChange={(e) => set("ulasimTuru", e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"
-            >
-              <option value="">— Seçiniz</option>
-              <option value="Otobüs">Otobüs</option>
-              <option value="Tren">Tren</option>
-              <option value="Uçak">Uçak</option>
-              <option value="Yürüyüş">Yürüyüş</option>
-              <option value="Diğer">Diğer</option>
-            </select>
-          </div>
-        )}
-
-        {/* Başlangıç Tarihi */}
-        <div>
-          <Label className="text-sm font-medium">
-            Başlangıç Tarihi <span className="text-red-500">*</span>
-          </Label>
+        <Field label="Başlangıç" required invalid={missing(data.startDate)} htmlFor="faaliyet-start">
           <Input
+            id="faaliyet-start"
             type="date"
             value={data.startDate}
-            onChange={(e) => set("startDate", e.target.value)}
-            className="mt-1.5"
+            onChange={(e) => setStartDate(e.target.value)}
           />
-        </div>
-
-        {/* Bitiş Tarihi */}
-        <div>
-          <Label className="text-sm font-medium">
-            Bitiş Tarihi <span className="text-red-500">*</span>
-          </Label>
+        </Field>
+        <Field
+          label="Bitiş"
+          required
+          invalid={missing(data.endDate)}
+          htmlFor="faaliyet-end"
+          hint={data.startDate && data.endDate === data.startDate ? "Tek günlük faaliyet" : undefined}
+        >
           <Input
+            id="faaliyet-end"
             type="date"
+            min={data.startDate || undefined}
             value={data.endDate}
-            onChange={(e) => set("endDate", e.target.value)}
-            className="mt-1.5"
+            onChange={(e) => onPatch({ endDate: e.target.value })}
           />
-        </div>
+        </Field>
 
-        {/* Konum */}
-        <div>
-          <Label className="text-sm font-medium">
-            {isGezi ? "Gidilen Yer / Konum" : "Konum"} <span className="text-red-500">*</span>
-          </Label>
+        <Field
+          label={isGezi ? "Gidilen yer" : "Konum"}
+          required
+          invalid={missing(data.location)}
+          htmlFor="faaliyet-location"
+        >
           <Input
+            id="faaliyet-location"
             value={data.location}
-            onChange={(e) => set("location", e.target.value)}
-            placeholder={isGezi ? "örn: Ankara Bilim Merkezi" : "örn: Levent Koleji, B Blok Derslik 3"}
-            className="mt-1.5"
+            onChange={(e) => onPatch({ location: e.target.value })}
+            placeholder={isGezi ? "örn: Ankara Bilim Merkezi" : "örn: Levent College"}
           />
-        </div>
+        </Field>
 
-        {/* Organizatör */}
-        <div>
-          <Label className="text-sm font-medium">
-            Organizatör / Kurum <span className="text-red-500">*</span>
-          </Label>
-          <Input
-            value={data.organizerName}
-            onChange={(e) => set("organizerName", e.target.value)}
-            placeholder="Faaliyeti düzenleyen kurum adı"
-            className="mt-1.5"
-          />
-        </div>
-
-        {/* Süre */}
-        <div className="sm:col-span-2">
-          <Label className="text-sm font-medium">Süre</Label>
-          {isGezi ? (
-            // Gezi için sadece Gün
-            <div className="grid grid-cols-2 gap-2 mt-1.5 sm:grid-cols-4">
-              <select
-                value={data.durationDays}
-                onChange={(e) => set("durationDays", e.target.value)}
-                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"
-              >
-                <option value="">— Gün</option>
-                {DURATION_OPTIONS.days.map((d) => (
-                  <option key={d} value={d}>{d} Gün</option>
-                ))}
-              </select>
-            </div>
-          ) : (
-            // Eğitim için 4 dropdown
-            <div className="grid grid-cols-4 gap-2 mt-1.5">
-              <div>
-                <select
-                  value={data.durationHours}
-                  onChange={(e) => set("durationHours", e.target.value)}
-                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"
-                >
-                  <option value="">— Saat</option>
-                  {DURATION_OPTIONS.hours.map((h) => (
-                    <option key={h} value={h}>{h} Saat</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <select
-                  value={data.durationDays}
-                  onChange={(e) => set("durationDays", e.target.value)}
-                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"
-                >
-                  <option value="">— Gün</option>
-                  {DURATION_OPTIONS.days.map((d) => (
-                    <option key={d} value={d}>{d} Gün</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <select
-                  value={data.durationMonths}
-                  onChange={(e) => set("durationMonths", e.target.value)}
-                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"
-                >
-                  <option value="">— Ay</option>
-                  {DURATION_OPTIONS.months.map((m) => (
-                    <option key={m} value={m}>{m} Ay</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <select
-                  value={data.durationYears}
-                  onChange={(e) => set("durationYears", e.target.value)}
-                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"
-                >
-                  <option value="">— Yıl</option>
-                  {DURATION_OPTIONS.years.map((y) => (
-                    <option key={y} value={y}>{y} Yıl</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Turnuva: toplam yarışmacı */}
-        {showTournamentTotalParticipants && (
-          <div className="sm:col-span-2">
-            <Label className="text-sm font-medium">
-              Turnuvadaki toplam yarışmacı sayısı{" "}
-              <span className="text-red-500">*</span>
-              <span className="text-gray-400 font-normal text-xs ml-1">
-                (Certificate of Achievement metninde kullanılır)
-              </span>
-            </Label>
-            <Input
-              type="number"
-              min={1}
-              value={data.tournamentTotalParticipants}
-              onChange={(e) => set("tournamentTotalParticipants", e.target.value)}
-              placeholder="örn: 24"
-              className="mt-1.5 max-w-xs"
-            />
-          </div>
-        )}
-
-        {/* Açıklama */}
-        <div className="sm:col-span-2">
-          <Label className="text-sm font-medium">
-            {descriptionFieldLabel
-              ? descriptionFieldLabel
-              : isGezi
-                ? "Gezi Açıklaması"
-                : "Açıklama / Eğitim İçeriği"}{" "}
-            <span className="text-red-500">*</span>
-          </Label>
-          <Textarea
-            value={data.description}
-            onChange={(e) => set("description", e.target.value)}
-            placeholder={
-              descriptionPlaceholder
-                ? descriptionPlaceholder
-                : isGezi
-                  ? "Gezinin amacını ve kapsamını kısaca açıklayın..."
-                  : "Eğitimin içeriğini, amacını ve kapsamını açıklayın..."
-            }
-            rows={3}
-            className="mt-1.5"
-          />
-        </div>
-
-        {showProjectPurpose && (
-          <div className="sm:col-span-2">
-            <Label htmlFor="projectPurpose" className="text-sm font-medium">
-              Project Purpose <span className="text-red-500">*</span>
-            </Label>
-            <Textarea
-              id="projectPurpose"
-              value={data.projectPurpose}
-              onChange={(e) => set("projectPurpose", e.target.value)}
-              placeholder="Why this project; alignment with IB aims and learner profile…"
-              rows={3}
-              className="mt-1.5"
-            />
-          </div>
-        )}
-
-        {/* Gezi Programı */}
-        {showGeziProgrami && (
-          <div className="sm:col-span-2">
-            <Label className="text-sm font-medium">Gezi Programı / Gündem</Label>
-            <Textarea
-              value={data.geziProgrami}
-              onChange={(e) => set("geziProgrami", e.target.value)}
-              placeholder="Örn:&#10;09:00 — Okul çıkışı&#10;10:30 — Müze girişi&#10;12:00 — Öğle molası&#10;14:00 — Rehberli tur&#10;16:00 — Dönüş"
-              rows={5}
-              className="mt-1.5 font-mono text-sm"
-            />
-          </div>
-        )}
-
-        {/* Sonuç / Kazanım — proje: Expected Outcomes */}
-        <div className="sm:col-span-2">
-          <Label htmlFor="outcome" className="text-sm font-medium">
-            {outcomeFieldLabel
-              ? outcomeFieldLabel
-              : isGezi
-                ? "Amaç / Kazanım"
-                : "Sonuç / Kazanım"}
-            {requireProjectOutcome && <span className="text-red-500"> *</span>}
-          </Label>
-          {requireProjectOutcome ? (
-            <Textarea
-              id="outcome"
-              value={data.outcome}
-              onChange={(e) => set("outcome", e.target.value)}
-              placeholder={
-                outcomePlaceholder ??
-                (isGezi
-                  ? "Bu geziden öğrencilerin ne kazanması bekleniyor?"
-                  : "Bu eğitimden beklenen sonuç veya kazanım...")
-              }
-              rows={4}
-              className="mt-1.5"
-            />
-          ) : (
-            <Input
-              id="outcome"
-              value={data.outcome}
-              onChange={(e) => set("outcome", e.target.value)}
-              placeholder={
-                outcomePlaceholder ??
-                (isGezi
-                  ? "Bu geziden öğrencilerin ne kazanması bekleniyor?"
-                  : "Bu eğitimden beklenen sonuç veya kazanım...")
-              }
-              className="mt-1.5"
-            />
-          )}
-        </div>
-
-        {showProjectAchievementLevel && (
-          <div className="sm:col-span-2">
-            <Label htmlFor="projectAchievementLevel" className="text-sm font-medium">
-              Achievement level (sertifika metninde kullanılır){" "}
-              <span className="text-red-500">*</span>
-            </Label>
-            <Input
-              id="projectAchievementLevel"
-              value={data.projectAchievementLevel}
-              onChange={(e) => set("projectAchievementLevel", e.target.value)}
-              placeholder="örn: Excellent, Proficient, Standard Achieved"
-              className="mt-1.5 max-w-md"
-            />
-            <p className="text-xs text-slate-500 mt-1">
-              İngilizce kısa ifade; sertifikadaki “rated as ___” cümlesine yazılır.
-            </p>
-          </div>
-        )}
-
-        {/* Eser Sayısı (Görsel Sanatlar) */}
-        {showNumberOfArtworks && (
-          <div>
-            <Label className="text-sm font-medium">
-              Number of Artworks <span className="text-red-500">*</span>
-            </Label>
-            <Input
-              type="number"
-              min={1}
-              value={data.numberOfArtworks}
-              onChange={(e) => set("numberOfArtworks", e.target.value)}
-              placeholder="örn: 40"
-              className="mt-1.5"
-            />
-          </div>
-        )}
-
-        {/* Müdür Yardımcısı (Görsel Sanatlar) */}
-        {showVicePrincipal && (
-          <div>
-            <Label className="text-sm font-medium">
-              Vice Principal Name Surname <span className="text-red-500">*</span>
-            </Label>
-            <Input
-              value={data.vicePrincipalName}
-              onChange={(e) => set("vicePrincipalName", e.target.value)}
-              placeholder="Müdür yardımcısının adı soyadı"
-              className="mt-1.5"
-            />
-          </div>
-        )}
-
-        {/* Sorumlu Öğretmen */}
-        <div className="sm:col-span-2">
-          <Label className="text-sm font-medium">
-            Sorumlu Öğretmen <span className="text-red-500">*</span>
-          </Label>
+        <Field label="Sorumlu öğretmen" required invalid={showErrors && !data.teacherId} htmlFor="faaliyet-teacher">
           <select
+            id="faaliyet-teacher"
             value={data.teacherId}
-            onChange={(e) => set("teacherId", e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"
+            onChange={(e) => onPatch({ teacherId: e.target.value })}
+            className={selectCls}
           >
-            <option value="">Öğretmen seçin...</option>
+            <option value="">Öğretmen seçin…</option>
             {teachers.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.firstName} {t.lastName}
               </option>
             ))}
           </select>
-        </div>
+        </Field>
 
-        {/* Kanıt Yükleme */}
-        <div className="sm:col-span-2">
-          <Label className="text-sm font-medium">Kanıt (Görsel veya Video)</Label>
-          <p className="text-xs text-gray-400 mt-0.5 mb-2">
-            Görsel en fazla 3 MB · video en fazla 4 MB (barındırma sınırı). iPhone HEIC desteklenir.
-          </p>
-          <div
-            className={`flex items-center justify-center border-2 border-dashed border-gray-200 rounded-xl p-6 transition-colors ${
-              uploading ? "opacity-60 pointer-events-none" : "cursor-pointer hover:border-indigo-300 hover:bg-indigo-50/50"
-            }`}
-            onClick={() => !uploading && evidenceRef.current?.click()}
-          >
-            <div className="flex flex-col items-center gap-2 text-gray-400">
-              {uploading ? (
-                <Loader2 className="h-7 w-7 animate-spin text-indigo-500" />
-              ) : (
-                <Upload className="h-7 w-7" />
-              )}
-              <p className="text-sm">{uploading ? "Yükleniyor…" : "Kanıt dosyası yükle"}</p>
-              {!uploading && <p className="text-xs">Tıklayın veya sürükleyin</p>}
-            </div>
-          </div>
-          <input
-            ref={evidenceRef}
-            type="file"
-            accept="image/*,video/mp4,video/webm,video/quicktime"
-            multiple
-            className="hidden"
-            onChange={handleEvidenceUpload}
-          />
-
-          {data.evidenceUrls.length > 0 && (
-            <div className="mt-2 space-y-1.5">
-              {data.evidenceUrls.map((url, i) => (
-                <div key={i} className="flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm">
-                  <span className="flex-1 truncate text-gray-600">{url.split("/").pop()}</span>
-                  <button onClick={() => removeEvidence(url)} className="text-gray-400 hover:text-red-500">
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
+        {cfg.showGeziTuru && (
+          <Field label="Gezi türü" required invalid={missing(data.geziTuru)} htmlFor="faaliyet-gezi-turu">
+            <select
+              id="faaliyet-gezi-turu"
+              value={data.geziTuru}
+              onChange={(e) => onPatch({ geziTuru: e.target.value })}
+              className={selectCls}
+            >
+              <option value="">Seçin…</option>
+              {GEZI_TURLERI.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
               ))}
-            </div>
-          )}
-        </div>
+            </select>
+          </Field>
+        )}
+
+        {cfg.showUlasimTuru && (
+          <Field label="Ulaşım" htmlFor="faaliyet-ulasim">
+            <select
+              id="faaliyet-ulasim"
+              value={data.ulasimTuru}
+              onChange={(e) => onPatch({ ulasimTuru: e.target.value })}
+              className={selectCls}
+            >
+              <option value="">Belirtilmedi</option>
+              {ULASIM_TURLERI.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+
+        {cfg.showTournamentTotalParticipants && (
+          <Field
+            label="Turnuvadaki toplam yarışmacı"
+            required
+            invalid={positiveMissing(data.tournamentTotalParticipants)}
+            hint="Başarı belgesindeki “… yarışmacı arasında” ifadesinde kullanılır."
+            htmlFor="faaliyet-turnuva-toplam"
+          >
+            <Input
+              id="faaliyet-turnuva-toplam"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              value={data.tournamentTotalParticipants}
+              onChange={(e) => onPatch({ tournamentTotalParticipants: e.target.value })}
+              placeholder="örn: 24"
+            />
+          </Field>
+        )}
+
+        {cfg.showNumberOfArtworks && (
+          <Field
+            label="Eser sayısı"
+            required
+            invalid={positiveMissing(data.numberOfArtworks)}
+            htmlFor="faaliyet-eser-sayisi"
+          >
+            <Input
+              id="faaliyet-eser-sayisi"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              value={data.numberOfArtworks}
+              onChange={(e) => onPatch({ numberOfArtworks: e.target.value })}
+              placeholder="örn: 40"
+            />
+          </Field>
+        )}
+
+        {cfg.showVicePrincipal && (
+          <Field
+            label="Müdür yardımcısı"
+            required
+            invalid={missing(data.vicePrincipalName)}
+            htmlFor="faaliyet-mudur-yrd"
+          >
+            <Input
+              id="faaliyet-mudur-yrd"
+              value={data.vicePrincipalName}
+              onChange={(e) => onPatch({ vicePrincipalName: e.target.value })}
+              placeholder="Ad Soyad"
+            />
+          </Field>
+        )}
+
+        <Field
+          label={descriptionLabel}
+          required
+          invalid={missing(data.description)}
+          className="sm:col-span-2"
+          htmlFor="faaliyet-description"
+          hint={
+            descriptionAutoFilled
+              ? "Müfredattan otomatik dolduruldu — dilerseniz düzenleyin."
+              : undefined
+          }
+        >
+          <Textarea
+            id="faaliyet-description"
+            value={data.description}
+            onChange={(e) => onPatch({ description: e.target.value })}
+            placeholder={descriptionPlaceholder}
+            rows={3}
+          />
+        </Field>
+
+        {cfg.showProjectPurpose && (
+          <Field
+            label="Project purpose"
+            required
+            invalid={missing(data.projectPurpose)}
+            className="sm:col-span-2"
+            htmlFor="faaliyet-project-purpose"
+          >
+            <Textarea
+              id="faaliyet-project-purpose"
+              value={data.projectPurpose}
+              onChange={(e) => onPatch({ projectPurpose: e.target.value })}
+              placeholder="Why this project; alignment with IB aims and learner profile…"
+              rows={3}
+            />
+          </Field>
+        )}
+
+        {cfg.requireProjectOutcome && (
+          <Field
+            label={outcomeLabel}
+            required
+            invalid={missing(data.outcome)}
+            className="sm:col-span-2"
+            htmlFor="faaliyet-outcome"
+          >
+            <Textarea
+              id="faaliyet-outcome"
+              value={data.outcome}
+              onChange={(e) => onPatch({ outcome: e.target.value })}
+              placeholder={outcomePlaceholder}
+              rows={3}
+            />
+          </Field>
+        )}
+
+        {cfg.showProjectAchievementLevel && (
+          <Field
+            label="Achievement level"
+            required
+            invalid={missing(data.projectAchievementLevel)}
+            className="sm:col-span-2"
+            htmlFor="faaliyet-achievement"
+            hint="Sertifikadaki “rated as ___” cümlesine yazılır (İngilizce kısa ifade)."
+          >
+            <Input
+              id="faaliyet-achievement"
+              value={data.projectAchievementLevel}
+              onChange={(e) => onPatch({ projectAchievementLevel: e.target.value })}
+              placeholder="örn: Excellent, Proficient, Standard Achieved"
+            />
+          </Field>
+        )}
+
+        {cfg.showGeziProgrami && (
+          <Field label="Gezi programı" className="sm:col-span-2" htmlFor="faaliyet-gezi-programi">
+            <Textarea
+              id="faaliyet-gezi-programi"
+              value={data.geziProgrami}
+              onChange={(e) => onPatch({ geziProgrami: e.target.value })}
+              placeholder={"09:00 — Okul çıkışı\n10:30 — Müze girişi\n16:00 — Dönüş"}
+              rows={4}
+              className="font-mono text-sm"
+            />
+          </Field>
+        )}
       </div>
 
-      <div className="flex justify-end pt-4 border-t border-gray-100">
-        <Button
-          onClick={onNext}
-          disabled={!isValid}
-          className="bg-indigo-600 hover:bg-indigo-700 text-white px-8"
+      {/* Ek ayrıntılar — çoğunlukla varsayılanla dolu; gerekmedikçe kapalı */}
+      <div className="rounded-xl border border-slate-200">
+        <button
+          type="button"
+          onClick={() => setExtraOpen((v) => !v)}
+          aria-expanded={extraIsOpen}
+          className="flex w-full items-center gap-3 px-4 py-3 text-left"
         >
-          Devam: Katılımcılar →
-        </Button>
+          <span className="flex-1">
+            <span className="block text-sm font-medium text-slate-700">Ek ayrıntılar</span>
+            {!extraIsOpen && <span className="block truncate text-xs text-slate-500">{extraSummary}</span>}
+          </span>
+          {extraIsOpen ? (
+            <ChevronUp className="h-4 w-4 text-slate-400" />
+          ) : (
+            <ChevronDown className="h-4 w-4 text-slate-400" />
+          )}
+        </button>
+        {extraIsOpen && (
+          <div className="grid gap-5 border-t border-slate-100 px-4 py-4 sm:grid-cols-2">
+            <Field
+              label="Organizatör / kurum"
+              required
+              invalid={missing(data.organizerName)}
+              htmlFor="faaliyet-organizer"
+            >
+              <Input
+                id="faaliyet-organizer"
+                value={data.organizerName}
+                onChange={(e) => onPatch({ organizerName: e.target.value })}
+                placeholder="Faaliyeti düzenleyen kurum"
+              />
+            </Field>
+            <Field label="Süre">{renderDuration()}</Field>
+            {!cfg.requireProjectOutcome && (
+              <Field label={outcomeLabel} className="sm:col-span-2" htmlFor="faaliyet-outcome">
+                <Input
+                  id="faaliyet-outcome"
+                  value={data.outcome}
+                  onChange={(e) => onPatch({ outcome: e.target.value })}
+                  placeholder={outcomePlaceholder}
+                />
+              </Field>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Kanıt */}
+      <div>
+        <div className="mb-1.5 flex items-baseline justify-between gap-2">
+          <span className="text-sm font-medium text-slate-700">Fotoğraf / video kanıtı</span>
+          <span className="text-xs text-slate-400">İsteğe bağlı · görsel 3 MB, video 4 MB</span>
+        </div>
+        <button
+          type="button"
+          disabled={uploading}
+          onClick={() => evidenceRef.current?.click()}
+          onDragOver={(e) => {
+            e.preventDefault()
+            setDragging(true)
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault()
+            setDragging(false)
+            if (!uploading) void uploadEvidence(e.dataTransfer.files)
+          }}
+          className={`flex w-full items-center justify-center gap-3 rounded-xl border-2 border-dashed px-4 py-5 text-sm transition ${
+            dragging
+              ? "border-indigo-400 bg-indigo-50 text-indigo-700"
+              : "border-slate-200 text-slate-500 hover:border-indigo-300 hover:bg-slate-50"
+          } disabled:cursor-wait disabled:opacity-70`}
+        >
+          {uploading ? (
+            <Loader2 className="h-5 w-5 animate-spin text-indigo-500" />
+          ) : (
+            <ImagePlus className="h-5 w-5" />
+          )}
+          {uploading ? "Yükleniyor…" : dragging ? "Bırakın" : "Dosya seçin veya buraya sürükleyin"}
+        </button>
+        <input
+          ref={evidenceRef}
+          type="file"
+          accept="image/*,.heic,.heif,video/mp4,video/webm,video/quicktime"
+          multiple
+          className="hidden"
+          onChange={(e) => e.target.files && void uploadEvidence(e.target.files)}
+        />
+        {data.evidenceUrls.length > 0 && (
+          <ul className="mt-2 flex flex-wrap gap-2">
+            {data.evidenceUrls.map((url) => {
+              const isVideo = /\.(mp4|webm|mov)(\?|$)/i.test(url)
+              const name = decodeURIComponent(url.split("/").pop()?.split("?")[0] ?? "dosya")
+              return (
+                <li
+                  key={url}
+                  className="group relative h-20 w-20 overflow-hidden rounded-lg border border-slate-200 bg-slate-50"
+                  title={name}
+                >
+                  {isVideo ? (
+                    <span className="flex h-full w-full items-center justify-center text-slate-400">
+                      <Video className="h-6 w-6" />
+                    </span>
+                  ) : (
+                    <img src={url} alt={name} className="h-full w-full object-cover" />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onPatch({ evidenceUrls: data.evidenceUrls.filter((u) => u !== url) })}
+                    aria-label={`${name} kanıtını kaldır`}
+                    className="absolute right-1 top-1 rounded-full bg-white/90 p-0.5 text-slate-500 shadow hover:text-rose-600"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
       </div>
     </div>
   )

@@ -126,7 +126,8 @@ export function FaaliyetListesi() {
   const handleDownloadPdf = async (id: string, title: string) => {
     setDownloadingId(id)
     try {
-      const res = await fetch(`/api/activity-events/${id}/pdf`, { headers: getAuthHeaders() })
+      // Öğrenci başına ayrı sertifika PDF'leri, tek ZIP içinde
+      const res = await fetch(`/api/activity-events/${id}/pdf?format=zip`, { headers: getAuthHeaders() })
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
         throw new Error(err.error || "PDF alınamadı")
@@ -135,7 +136,8 @@ export function FaaliyetListesi() {
       const url = URL.createObjectURL(blob)
       const a = document.createElement("a")
       a.href = url
-      a.download = `sertifika-${title.slice(0, 30)}.pdf`
+      a.download =
+        /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? `sertifikalar-${title.slice(0, 30)}.zip`
       a.click()
       URL.revokeObjectURL(url)
     } catch (e) {
@@ -268,7 +270,7 @@ export function FaaliyetListesi() {
                               variant="ghost"
                               size="sm"
                               className="h-8 w-8 p-0 text-blue-600 hover:text-blue-700"
-                              title="PDF İndir"
+                              title="Sertifikalar — öğrenci başına ayrı PDF (ZIP)"
                               onClick={() => handleDownloadPdf(ev.id, ev.title)}
                               disabled={downloadingId === ev.id}
                             >

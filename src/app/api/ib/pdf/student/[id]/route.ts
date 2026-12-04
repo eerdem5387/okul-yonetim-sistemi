@@ -1,65 +1,63 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { generatePDF, generateIBActivityReportHTML } from "@/lib/pdf-generator"
-import { requireIbViewerFromRequest } from "@/lib/ib-viewer-auth"
+import { requireStaffOrIbViewer } from "@/lib/auth/api-guard"
 import { getApprovedActivitiesForStudentPdf } from "@/lib/ib-viewer-data"
-import { IB_MAIN_TYPE_LABELS } from "@/lib/ib-activity-types"
+import { resolveActivityYearScope } from "@/lib/activity-academic-year"
 
+const MAIN_TYPE_LABELS = {
+  tr: { education: "Eğitim", event: "Etkinlik", sport: "Spor", competition: "Yarışma" },
+  en: { education: "Education", event: "Event", sport: "Sport", competition: "Competition" },
+} as const
+
+/**
+ * GET /api/ib/pdf/student/:id?lang=tr|en&academicYearId=<id|all>
+ * Öğrencinin onaylı faaliyetlerinden IB faaliyet raporu (PDF). IB Viewer veya personel erişebilir.
+ */
 export async function GET(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  try {
-    const session = await requireIbViewerFromRequest(request)
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
+  const authGuard = await requireStaffOrIbViewer(request)
+  if (!authGuard.ok) return authGuard.response
 
-    const params = await context.params
-    const studentId = params.id
-    const language = (new URL(request.url).searchParams.get("lang") || "tr") as "tr" | "en"
+  try {
+    const { id: studentId } = await context.params
+    const searchParams = new URL(request.url).searchParams
+    const language: "tr" | "en" = searchParams.get("lang") === "en" ? "en" : "tr"
+    const scope = await resolveActivityYearScope(searchParams)
 
     const student = await prisma.student.findUnique({
       where: { id: studentId },
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        grade: true,
-        birthDate: true,
-      },
+      select: { id: true, firstName: true, lastName: true, grade: true, birthDate: true },
     })
 
     if (!student) {
-      return NextResponse.json({ error: "Student not found" }, { status: 404 })
+      return NextResponse.json({ error: "Öğrenci bulunamadı" }, { status: 404 })
     }
 
-    if (!student.birthDate) {
-      return NextResponse.json({ error: "Student birth date is missing" }, { status: 400 })
-    }
-
-    const approvedRows = await getApprovedActivitiesForStudentPdf(studentId)
+    const approvedRows = await getApprovedActivitiesForStudentPdf(studentId, scope.eventWhere, language)
 
     const html = generateIBActivityReportHTML({
       student: {
         firstName: student.firstName,
         lastName: student.lastName,
         grade: student.grade,
-        birthDate: student.birthDate.toISOString(),
+        birthDate: student.birthDate ? student.birthDate.toISOString() : null,
       },
       activities: approvedRows.map((row) => ({
-        type: IB_MAIN_TYPE_LABELS[row.mainTypeLabel],
+        type: MAIN_TYPE_LABELS[language][row.mainTypeLabel],
         title: row.title,
         description: row.description,
         activityDate: row.startDate.toISOString(),
-        location: null,
+        location: row.location,
         organizer: row.organizerName,
-        duration: null,
-        participants: null,
+        duration: row.duration,
+        participants: row.participantCount,
         outcome: row.outcome,
-        evidence: "",
+        evidence: row.evidence,
         notes: null,
-        verifiedAt: row.endDate.toISOString(),
+        verifiedAt: row.verifiedAt ? row.verifiedAt.toISOString() : null,
       })),
       language,
     })
@@ -79,10 +77,11 @@ export async function GET(
       headers: {
         "Content-Type": "application/pdf",
         "Content-Disposition": `attachment; filename="${fileName}"`,
+        "Cache-Control": "no-store",
       },
     })
   } catch (error) {
     console.error("Error generating IB activity report PDF:", error)
-    return NextResponse.json({ error: "Failed to generate PDF" }, { status: 500 })
+    return NextResponse.json({ error: "PDF oluşturulamadı" }, { status: 500 })
   }
 }

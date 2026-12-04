@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
-import { IBFaaliyetDashboard } from "@/components/ib-faaliyet-dashboard/IBFaaliyetDashboard"
+import { FaaliyetDashboard } from "@/components/faaliyet-dashboard/FaaliyetDashboard"
 import { Loader2 } from "lucide-react"
 import {
   canViewActivityEvents,
@@ -55,7 +55,7 @@ export default function OgretmenFaaliyetYonetimiPage() {
 
   return (
     <div className="p-6">
-      <IBFaaliyetDashboard
+      <FaaliyetDashboard
         title="Faaliyet Yönetimi"
         subtitle="Öğrenci faaliyetlerinizi görüntüleyin ve yönetin"
         faaliyetEkleHref="/faaliyet-ekle"

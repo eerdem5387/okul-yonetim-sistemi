@@ -1,0 +1,50 @@
+/**
+ * LEVENT COLLEGE IB PROGRAMME — ERASMUS+ PROJECT WRITING ANNUAL CURRICULUM (2026–2027)
+ * Programme Duration: 40 weeks
+ * Kaynak: "AB PROJE MÜFREDAT.docx" (otomatik aktarıldı; metin kaynak belgeyle aynıdır, yalnızca bariz yazım hataları düzeltildi)
+ */
+
+import type { MufredatHafta } from "../ingilizce"
+
+export const ERASMUS_PROJE_YAZMA_MUFREDAT_2026_2027: MufredatHafta[] = [
+  { ay: "SEPTEMBER 2026", hafta: 1, konu: "Introduction to EU Project Writing", icerik: "Explore examples of EU, Erasmus+, and school education projects and define the club’s working goals.", hedef: "Explains the main purpose of European Union projects and the importance of project-based learning." },
+  { hafta: 2, konu: "Getting to Know the Erasmus+ Programme", icerik: "Introduce Erasmus+ school education activities and KA122-SCH mobility projects; examine example project titles.", hedef: "Recognises the aims, priorities, and school education opportunities of the Erasmus+ programme." },
+  { hafta: 3, konu: "European Priorities", icerik: "Explore EU and Erasmus+ priorities through a matching activity and identify examples from school life.", hedef: "Explains the priorities of inclusion, digital transformation, environmental sustainability, and democratic participation." },
+  { hafta: 4, konu: "Needs Analysis", icerik: "Examine sample survey and observation data; prepare a list of areas for development at school.", hedef: "Identifies the needs of the school and target group based on evidence." },
+  { hafta: 5, konu: "Project Problem and Rationale", icerik: "Create a problem tree and write the causes, consequences.", hedef: "Develops a clear and coherent project problem based on the needs analysis." },
+  { ay: "OCTOBER 2026", hafta: 6, konu: "Target Group and Participant Profile", icerik: "Create a target group profile and evaluate equal opportunities, inclusion, and participant needs.", hedef: "Defines the project’s target group and the criteria to be considered when selecting participants." },
+  { hafta: 7, konu: "Project Aims and Measurable Objectives", icerik: "Write project objectives using the SMART method and identify a measurable success indicator for each objective.", hedef: "Develops an overall aim and measurable specific objectives." },
+  { hafta: 8, konu: "Activity and Mobility Design", icerik: "Compare suitable formats through examples, such as job shadowing, courses and training, and student learning activities.", hedef: "Designs learning activities that are aligned with project objectives." },
+  { hafta: 9, konu: "Learning Outcomes", icerik: "Write learning outcomes using action verbs and prepare an activity-objective-outcome relationship table.", hedef: "Defines the knowledge, skills, and attitudes to be acquired through the activities." },
+  { hafta: 10, konu: "Researching Partner and Host Organisations", icerik: "Examine organisation profiles and create a shortlist based on areas of expertise, experience, activity alignment, and reliability.", hedef: "Develops research criteria for identifying suitable host organisations." },
+  { ay: "NOVEMBER 2026", hafta: 11, konu: "Project Work Plan", icerik: "Prepare a work plan and timeline covering the preparation, implementation, follow-up, and dissemination phases.", hedef: "Creates a feasible schedule by dividing project activities into stages." },
+  { hafta: 12, konu: "Participant Selection and Preparation", icerik: "Design sample selection criteria and processes for linguistic and cultural preparation, information sessions, and parental consent.", hedef: "Plans transparent participant selection and pre-mobility preparation processes." },
+  { hafta: 13, konu: "MID-TERM BREAK", icerik: "", hedef: "" },
+  { hafta: 14, konu: "Budget and Eligible Costs", icerik: "Review the main Erasmus+ budget categories and prepare a resource and cost plan for a sample activity.", hedef: "Recognises the basic elements of a project budget and resource planning." },
+  { hafta: 15, konu: "Risk, Safety, and Protection", icerik: "Prepare a risk table covering travel, health, safety, communication, and participant protection.", hedef: "Identifies risks in mobility activities and project implementation and develops preventive measures." },
+  { ay: "DECEMBER 2026", hafta: 16, konu: "Getting to Know the Erasmus+ Application Form", icerik: "Examine the sections of the KA122-SCH application form and explain the project summary, organisation information, and needs sections through examples.", hedef: "Recognises the main sections and flow of information in the application form." },
+  { hafta: 17, konu: "Writing the Project Summary", icerik: "Evaluate sample project summaries and draft a concise summary for the club’s project idea.", hedef: "Expresses the project’s purpose, target group, and expected results clearly and concisely." },
+  { hafta: 18, konu: "Transferring Needs and Objectives into the Application", icerik: "Present needs, objectives, and indicators in application language and check their consistency.", hedef: "Establishes a coherent link between the needs analysis and project objectives." },
+  { hafta: 19, konu: "Writing Activity Descriptions", icerik: "Write the purpose, content, method, duration, and participant profile for a sample mobility activity.", hedef: "Explains the content, participants, and learning methods of project activities." },
+  { hafta: 20, konu: "Quality Standards and Learning Support", icerik: "Prepare a quality standards checklist and plan participant support and the recognition of learning outcomes.", hedef: "Explains the inclusion, preparation, follow-up, and recognition dimensions of the Erasmus quality standards." },
+  { ay: "JANUARY 2027", hafta: 21, konu: "Digital and Green Practices", icerik: "Research digital collaboration tools and green travel and activity options; add suggestions to the project plan.", hedef: "Develops ways to use digital tools and environmentally friendly practices in the project." },
+  { hafta: 22, konu: "Dissemination Plan", icerik: "Prepare a dissemination plan for the school noticeboard, website, social media, presentations, and local stakeholder events.", hedef: "Designs dissemination activities to communicate project results to target audiences." },
+  { hafta: 23, konu: "Impact and Sustainability", icerik: "Identify impact indicators and write a sustainability plan.", hedef: "Plans the short- and long-term impact and continuity of the project." },
+  { hafta: 24, konu: "MID-TERM BREAK", icerik: "", hedef: "" },
+  { ay: "FEBRUARY 2027", hafta: 25, konu: "MID-TERM BREAK", icerik: "", hedef: "" },
+  { hafta: 26, konu: "Developing the Application Text", icerik: "Review the prepared sections, reduce repetition, and strengthen the text with concrete examples and evidence.", hedef: "Uses clear, coherent, and evidence-based language in the application text." },
+  { hafta: 27, konu: "Logical Framework and Consistency", icerik: "Create a logical framework table and check how each activity contributes to the project objectives.", hedef: "Establishes logical links between needs, objectives, activities, outputs, and impact." },
+  { hafta: 28, konu: "Evaluation Methods", icerik: "Prepare examples of pre- and post-tests, surveys, observation, participation records, and product evaluation tools.", hedef: "Selects appropriate evaluation tools to measure project success." },
+  { ay: "MARCH 2027", hafta: 29, konu: "Reviewing the Project Budget and Resources", icerik: "Compare activities with estimated costs and identify unrealistic budget items and missing resources.", hedef: "Evaluates the alignment between the activity plan, resources, and budget estimates." },
+  { hafta: 30, konu: "PUBLIC HOLIDAY", icerik: "", hedef: "" },
+  { hafta: 31, konu: "Completing the Application Form Draft", icerik: "Combine the project summary, needs, objectives, activities, participants, impact, and dissemination sections into one draft.", hedef: "Brings the main sections of the project application together as a coherent whole." },
+  { hafta: 32, konu: "Peer and Expert Feedback", icerik: "Groups review drafts.", hedef: "Reviews the application draft against evaluation criteria." },
+  { ay: "APRIL 2027", hafta: 33, konu: "Improving Project Quality", icerik: "Rewrite incomplete or weak sections and make objectives and indicators more specific.", hedef: "Improves the project draft by using feedback." },
+  { hafta: 34, konu: "MID-TERM BREAK", icerik: "", hedef: "" },
+  { hafta: 35, konu: "Application Checklist", icerik: "Apply a final checklist covering eligibility, consistency, language, attachments, timeline, and budget.", hedef: "Carries out systematic content and eligibility checks before submission." },
+  { hafta: 36, konu: "Project Presentation and Defence", icerik: "Prepare a project presentation; student teams explain the project aims, activities, and expected impact orally.", hedef: "Presents the project idea to stakeholders with supporting reasons and answers questions." },
+  { ay: "MAY 2027", hafta: 37, konu: "Preparing Dissemination Materials", icerik: "Prepare a project poster, a short information text, and presentation visuals.", hedef: "Promotes the project idea and expected results through effective communication materials." },
+  { hafta: 38, konu: "Creating the Project File", icerik: "Compile the needs analysis, objectives, activity plan, budget, risk table, and evaluation tools into a project file.", hedef: "Collects project documents in an organised and traceable file." },
+  { hafta: 39, konu: "Self-Evaluation and Lessons Learned", icerik: "Students complete a self-evaluation form and share reflections on teamwork and project-writing skills.", hedef: "Evaluates the skills acquired and areas for development during the project-writing process." },
+  { hafta: 40, konu: "End-of-Year Project Fair", icerik: "Display project posters and presentations and collect feedback from visitors.", hedef: "Presents the prepared project idea clearly to the school community." },
+]
