@@ -277,7 +277,7 @@ export function EmptyState({ title, hint, action }: { title: string; hint?: stri
   )
 }
 
-type PickerTeacher = {
+export type PickerTeacher = {
   id: string
   firstName: string
   lastName: string
@@ -313,6 +313,12 @@ export function TeacherPicker({
   const triggerRef = useRef<HTMLButtonElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const selected = teachers.find((t) => t.id === value) ?? null
+
+  // Sonradan eklenen satırlarda da odaklansın (yalnızca ilk mount'ta)
+  useEffect(() => {
+    if (autoFocus) triggerRef.current?.focus()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const matches = useMemo(() => {
     const q = normalizeSearch(query)

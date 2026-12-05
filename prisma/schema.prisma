@@ -725,6 +725,7 @@ model Staff {
   assignedClasses       Class[]             @relation("ClassCounselor")
   teacherSchedules      Schedule[]          @relation("TeacherSchedules")
   studyGroupSessions    StudyGroupSession[] @relation("StudyGroupSessionTeacher")
+  gradeEtutExamProctors GradeEtutExamProctor[]
   homeworks             Homework[]          @relation("TeacherHomeworks")
   attendances           Attendance[]        @relation("TeacherAttendances")
   createdExams          Exam[]              @relation("ExamCreator")
@@ -1722,11 +1723,27 @@ model GradeEtutExam {
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  proctors  GradeEtutExamProctor[]
 
   @@unique([grade, dayOfWeek, startTime, endTime])
   @@index([grade, dayOfWeek])
   @@index([dayOfWeek, startTime])
   @@map("grade_etut_exams")
+}
+
+/// Deneme saatine atanan öğretmen (gözetmen) ve dersliği; bir saate birden fazla öğretmen atanabilir.
+model GradeEtutExamProctor {
+  id        String        @id @default(cuid())
+  examId    String
+  teacherId String
+  room      String?
+  createdAt DateTime      @default(now())
+  exam      GradeEtutExam @relation(fields: [examId], references: [id], onDelete: Cascade)
+  teacher   Staff         @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@unique([examId, teacherId])
+  @@index([teacherId])
+  @@map("grade_etut_exam_proctors")
 }
 
 /// Ders programında seçilen ders adları (Matematik, Fizik vb.) — Branş ile bağlı

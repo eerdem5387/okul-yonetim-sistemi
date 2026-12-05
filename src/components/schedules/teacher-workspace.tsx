@@ -21,7 +21,7 @@ type Teacher = { id: string; firstName: string; lastName: string; subject: strin
 type Item = {
   id: string
   teacherId: string
-  kind: "class" | "study" | "club"
+  kind: "class" | "study" | "club" | "deneme"
   label: string
   detail: string
   dayOfWeek: number
@@ -259,11 +259,13 @@ export function TeacherWorkspace({
               onChange={setKind}
               options={[
                 { id: "all", label: "Tümü", count: selected.items.length },
-                ...(["class", "study", "club"] as const).map((k) => ({
-                  id: k,
-                  label: KIND_UI[k].label,
-                  count: countOf(k),
-                })),
+                ...(["class", "study", "club", "deneme"] as const)
+                  .filter((k) => k !== "deneme" || countOf(k) > 0)
+                  .map((k) => ({
+                    id: k,
+                    label: KIND_UI[k].label,
+                    count: countOf(k),
+                  })),
               ]}
             />
 

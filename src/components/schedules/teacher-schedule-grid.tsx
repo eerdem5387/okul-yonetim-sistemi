@@ -22,7 +22,7 @@ export type TeacherScheduleItem = {
   room?: string | null
   className: string
   /** class = ders, study = ÖÇG, club = kulüp etüdü */
-  kind?: "class" | "study" | "club"
+  kind?: "class" | "study" | "club" | "deneme"
 }
 
 export type TeacherGridSlot = LessonSlot & {
@@ -219,7 +219,7 @@ export function TeacherScheduleGrid({
         </p>
       )}
 
-      <KindLegend kinds={["class", "study", "club", "conflict"]} />
+      <KindLegend kinds={["class", "study", "club", "deneme", "conflict"]} />
 
       <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
         <table className="w-full table-fixed border-collapse min-w-[720px]">

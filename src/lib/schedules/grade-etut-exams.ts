@@ -12,12 +12,31 @@ export type GradeEtutExamRow = {
   title: string
   notes: string | null
   isActive: boolean
+  proctors: GradeEtutExamProctorRow[]
+}
+
+export type GradeEtutExamProctorRow = {
+  id: string
+  teacherId: string
+  room: string | null
+  teacher: { id: string; firstName: string; lastName: string }
 }
 
 export async function listGradeEtutExams(): Promise<GradeEtutExamRow[]> {
   return prisma.gradeEtutExam.findMany({
     where: { isActive: true },
     orderBy: [{ grade: "asc" }, { dayOfWeek: "asc" }, { startTime: "asc" }],
+    include: {
+      proctors: {
+        select: {
+          id: true,
+          teacherId: true,
+          room: true,
+          teacher: { select: { id: true, firstName: true, lastName: true } },
+        },
+        orderBy: { createdAt: "asc" },
+      },
+    },
   })
 }
 

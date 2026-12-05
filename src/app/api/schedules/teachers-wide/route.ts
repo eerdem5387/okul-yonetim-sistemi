@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic"
 export type TeacherWideItem = {
   id: string
   teacherId: string
-  kind: "class" | "study" | "club"
+  kind: "class" | "study" | "club" | "deneme"
   label: string
   detail: string
   dayOfWeek: number
@@ -24,7 +24,7 @@ export type TeacherWideItem = {
  */
 export async function GET() {
   try {
-    const [staff, schedules, studySessions, clubSchedules] = await Promise.all([
+    const [staff, schedules, studySessions, clubSchedules, examProctors] = await Promise.all([
       prisma.staff.findMany({
         where: { isActive: true },
         select: {
@@ -88,6 +88,15 @@ export async function GET() {
         },
         orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }],
       }),
+      prisma.gradeEtutExamProctor.findMany({
+        where: { exam: { isActive: true } },
+        select: {
+          id: true,
+          teacherId: true,
+          room: true,
+          exam: { select: { grade: true, dayOfWeek: true, startTime: true, endTime: true, title: true } },
+        },
+      }),
     ])
 
     const teachers = staff
@@ -147,6 +156,21 @@ export async function GET() {
         startTime: normalizeTime(c.startTime),
         endTime: normalizeTime(c.endTime),
         room: c.room ?? null,
+      })
+    }
+
+    for (const p of examProctors) {
+      if (!teacherIds.has(p.teacherId)) continue
+      items.push({
+        id: `deneme:${p.id}`,
+        teacherId: p.teacherId,
+        kind: "deneme",
+        label: `${p.exam.grade}. sınıf`,
+        detail: p.exam.title || "Deneme",
+        dayOfWeek: p.exam.dayOfWeek,
+        startTime: normalizeTime(p.exam.startTime),
+        endTime: normalizeTime(p.exam.endTime),
+        room: p.room ?? null,
       })
     }
 

@@ -79,7 +79,7 @@ export function ScheduleFullscreen({
   onCloseRef.current = onClose
   const [search, setSearch] = useState("")
   const [day, setDay] = useState<number | "all">("all")
-  const [kind, setKind] = useState<"all" | "class" | "club" | "study">("all")
+  const [kind, setKind] = useState<"all" | "class" | "club" | "study" | "deneme">("all")
   const [onlyScheduled, setOnlyScheduled] = useState(true)
   const [conflictsOnly, setConflictsOnly] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
@@ -121,7 +121,7 @@ export function ScheduleFullscreen({
   }, [])
 
   const current = BOARDS.find((b) => b.id === board) ?? BOARDS[0]
-  const etutKind = kind === "class" ? "all" : kind
+  const etutKind = kind === "class" || kind === "deneme" ? "all" : kind
   const zoomIndex = ZOOMS.indexOf(zoom)
 
   // Mobil üst çubuğun altında kalmaması için sayfanın en üst katmanında çizilir
@@ -209,6 +209,7 @@ export function ScheduleFullscreen({
                 ...(board === "teachers" ? [{ id: "class" as const, label: "Ders" }] : []),
                 { id: "club" as const, label: "Kulüp" },
                 { id: "study" as const, label: "ÖÇG" },
+                ...(board === "teachers" ? [{ id: "deneme" as const, label: "Deneme" }] : []),
               ]}
             />
           )}

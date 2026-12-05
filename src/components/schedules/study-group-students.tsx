@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useRef, useState } from "react"
-import { Loader2, UserPlus, Users, X } from "lucide-react"
+import { ChevronDown, Loader2, UserPlus, Users, X } from "lucide-react"
 import { notify } from "@/lib/notify"
 import { normalizeSearch } from "@/components/schedules/schedule-ui"
 import { parseStudentGradeLevel } from "@/lib/student-grade-level"
@@ -100,9 +100,20 @@ export function StudyGroupStudents({
 
   return (
     <div className="mt-2 space-y-1.5">
-      <details className="text-xs text-gray-600">
-        <summary className="cursor-pointer py-1 font-medium text-gray-700">
-          {members.length > 0 ? `${members.length} öğrenci` : "Öğrenci yok"}
+      <details className="group/students text-xs text-gray-600">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg py-1.5 font-medium text-gray-700 hover:text-gray-900 [&::-webkit-details-marker]:hidden">
+          <span className="inline-flex items-center gap-1.5">
+            <Users className="h-3.5 w-3.5 text-gray-400" />
+            Öğrenciler
+            <span className="rounded-full bg-gray-100 px-1.5 text-[11px] text-gray-600">{members.length}</span>
+          </span>
+          {members.length > 0 && (
+            <span className="inline-flex items-center gap-0.5 text-[11px] font-normal text-gray-500">
+              <span className="group-open/students:hidden">Listeyi göster</span>
+              <span className="hidden group-open/students:inline">Gizle</span>
+              <ChevronDown className="h-3.5 w-3.5 transition group-open/students:rotate-180" />
+            </span>
+          )}
         </summary>
         <ul className="mt-1 max-h-44 overflow-y-auto">
           {members.map((m) => (
@@ -129,7 +140,7 @@ export function StudyGroupStudents({
         </ul>
       </details>
 
-      <div className="relative">
+      <div className="relative pb-0.5">
         {busy ? (
           <Loader2 className="absolute left-2.5 top-2.5 h-4 w-4 animate-spin text-gray-500" />
         ) : (

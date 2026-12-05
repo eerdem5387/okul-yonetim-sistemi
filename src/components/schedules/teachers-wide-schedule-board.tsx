@@ -24,7 +24,7 @@ type TeacherCol = {
 type WideItem = {
   id: string
   teacherId: string
-  kind: "class" | "study" | "club"
+  kind: "class" | "study" | "club" | "deneme"
   label: string
   detail: string
   dayOfWeek: number
@@ -43,7 +43,7 @@ type PeriodCol = {
   ranges: Array<{ startTime: string; endTime: string }>
 }
 
-type KindFilter = "all" | "class" | "study" | "club"
+type KindFilter = "all" | "class" | "study" | "club" | "deneme"
 
 function basePeriodLabel(label: string): string {
   return label.replace(/\s*[·\-–]\s*(Ortaokul|Lise)\s*$/i, "").trim()
@@ -347,7 +347,7 @@ export function TeachersWideScheduleBoard({
         {visibleConflicts > 0 && (
           <span className="font-semibold text-rose-700">{visibleConflicts} çakışmalı</span>
         )}
-        <KindLegend kinds={["class", "club", "study", "conflict"]} />
+        <KindLegend kinds={["class", "club", "study", "deneme", "conflict"]} />
         {freeCol ? (
           <button
             type="button"
