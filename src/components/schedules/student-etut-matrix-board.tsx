@@ -15,19 +15,16 @@ import {
 } from "@/components/ui/dialog"
 import { clubMatchesStudentGrade } from "@/lib/club-grade-levels"
 import { hasTimeConflict } from "@/lib/schedules/time-conflict"
+import {
+  groupCellItems,
+  itemMeta,
+  shortLabel,
+  type MatrixDayItem,
+} from "@/lib/schedules/student-matrix-cells"
 
 type KindFilter = "all" | "club" | "study"
 
-type DayItem = {
-  key: string
-  kind: "CLUB" | "STUDY_GROUP" | "GRADE_EXAM"
-  label: string
-  startTime: string
-  endTime: string
-  clubGroupId: string | null
-  studyGroupId: string | null
-  scheduleOrSessionId: string
-}
+type DayItem = MatrixDayItem
 
 type FreeSlot = {
   label: string
@@ -95,11 +92,6 @@ type ConflictTarget = {
   dayOfWeek: number
   dayLabel: string
   items: DayItem[]
-}
-
-function shortLabel(label: string): string {
-  // "Kulüp Adı · Grup" → kısa gösterim
-  return label.replace(/\s*·\s*/g, " · ")
 }
 
 export function StudentEtutMatrixBoard({
@@ -368,7 +360,14 @@ export function StudentEtutMatrixBoard({
           for (const d of exportWeekdays) {
             const cell = s.days[String(d.dayOfWeek)]
             const items = filterItems(cell?.items ?? [])
-            line.push(items.map((it) => shortLabel(it.label)).join("\n"))
+            line.push(
+              groupCellItems(items)
+                .map(({ item }) => {
+                  const meta = itemMeta(item)
+                  return meta ? `${shortLabel(item.label)} (${meta})` : shortLabel(item.label)
+                })
+                .join("\n")
+            )
           }
           aoa.push(line)
           combined.push([`${grade}. Sınıf`, name, ...line.slice(1)])
@@ -611,23 +610,38 @@ export function StudentEtutMatrixBoard({
                                           +
                                         </span>
                                       ) : (
-                                        <div className="space-y-0.5">
-                                          {items.map((it) => (
-                                            <p
-                                              key={it.key}
-                                              className={`text-[11px] leading-snug ${
-                                                conflict
-                                                  ? "font-semibold text-rose-800"
-                                                  : it.kind === "GRADE_EXAM"
-                                                    ? "font-semibold text-sky-900"
-                                                    : it.kind === "STUDY_GROUP"
-                                                      ? "text-violet-900"
-                                                      : "text-amber-950"
-                                              }`}
-                                            >
-                                              {shortLabel(it.label)}
-                                            </p>
-                                          ))}
+                                        <div className="space-y-1">
+                                          {(conflict
+                                            ? items.map((item) => ({ item, count: 1 }))
+                                            : groupCellItems(items)
+                                          ).map(({ item: it, count }) => {
+                                            const meta = itemMeta(it)
+                                            return (
+                                              <div key={it.key} className="leading-snug">
+                                                <p
+                                                  className={`text-[11px] ${
+                                                    conflict
+                                                      ? "font-semibold text-rose-800"
+                                                      : it.kind === "GRADE_EXAM"
+                                                        ? "font-semibold text-sky-900"
+                                                        : it.kind === "STUDY_GROUP"
+                                                          ? "text-violet-900"
+                                                          : "text-amber-950"
+                                                  }`}
+                                                >
+                                                  {shortLabel(it.label)}
+                                                  {count > 1 && (
+                                                    <span className="ml-1 text-[10px] font-normal text-gray-400">
+                                                      ×{count}
+                                                    </span>
+                                                  )}
+                                                </p>
+                                                {meta && (
+                                                  <p className="text-[10px] text-gray-500">{meta}</p>
+                                                )}
+                                              </div>
+                                            )
+                                          })}
                                           {freeSlots.length > 0 && (
                                             <p className="text-[10px] text-amber-700/80">
                                               {freeSlots.length} boş etüt

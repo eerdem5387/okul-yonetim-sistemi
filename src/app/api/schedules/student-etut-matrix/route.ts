@@ -20,6 +20,17 @@ type DayItem = {
   clubGroupId: string | null
   studyGroupId: string | null
   scheduleOrSessionId: string
+  /** Öğretmen(ler) — "Ad Soyad", birden çok ise virgülle */
+  teacher: string | null
+  /** Derslik(ler) */
+  room: string | null
+}
+
+const fullName = (p: { firstName: string; lastName: string } | null | undefined) =>
+  p ? `${p.firstName} ${p.lastName}`.trim() || null : null
+const joinUnique = (xs: Array<string | null | undefined>) => {
+  const out = [...new Set(xs.map((x) => x?.trim()).filter((x): x is string => !!x))]
+  return out.length > 0 ? out.join(", ") : null
 }
 
 type FreeSlot = {
@@ -89,7 +100,14 @@ export async function GET(request: NextRequest) {
               select: {
                 id: true,
                 name: true,
-                club: { select: { id: true, name: true, gradeLevels: true } },
+                club: {
+                  select: {
+                    id: true,
+                    name: true,
+                    gradeLevels: true,
+                    instructor: { select: { firstName: true, lastName: true } },
+                  },
+                },
                 schedules: {
                   where: { isActive: true },
                   select: {
@@ -97,6 +115,8 @@ export async function GET(request: NextRequest) {
                     dayOfWeek: true,
                     startTime: true,
                     endTime: true,
+                    room: true,
+                    instructor: { select: { firstName: true, lastName: true } },
                   },
                 },
               },
@@ -113,6 +133,7 @@ export async function GET(request: NextRequest) {
               select: {
                 id: true,
                 name: true,
+                instructor: { select: { firstName: true, lastName: true } },
                 schedules: {
                   where: { isActive: true, clubGroupId: null },
                   select: {
@@ -120,6 +141,8 @@ export async function GET(request: NextRequest) {
                     dayOfWeek: true,
                     startTime: true,
                     endTime: true,
+                    room: true,
+                    instructor: { select: { firstName: true, lastName: true } },
                   },
                 },
               },
@@ -145,7 +168,8 @@ export async function GET(request: NextRequest) {
                     dayOfWeek: true,
                     startTime: true,
                     endTime: true,
-                    topic: true,
+                    room: true,
+                    teacher: { select: { firstName: true, lastName: true } },
                   },
                 },
               },
@@ -267,6 +291,8 @@ export async function GET(request: NextRequest) {
           clubGroupId: g.id,
           studyGroupId: null,
           scheduleOrSessionId: sch.id,
+          teacher: fullName(sch.instructor) ?? fullName(g.club.instructor),
+          room: sch.room?.trim() || null,
         })
       }
     }
@@ -285,6 +311,8 @@ export async function GET(request: NextRequest) {
           clubGroupId: null,
           studyGroupId: null,
           scheduleOrSessionId: sch.id,
+          teacher: fullName(sch.instructor) ?? fullName(sel.club.instructor),
+          room: sch.room?.trim() || null,
         })
       }
     }
@@ -301,6 +329,8 @@ export async function GET(request: NextRequest) {
           clubGroupId: null,
           studyGroupId: g.id,
           scheduleOrSessionId: sess.id,
+          teacher: fullName(sess.teacher),
+          room: sess.room?.trim() || null,
         })
       }
     }
@@ -329,6 +359,8 @@ export async function GET(request: NextRequest) {
           clubGroupId: null,
           studyGroupId: null,
           scheduleOrSessionId: exam.id,
+          teacher: joinUnique(exam.proctors.map((p) => fullName(p.teacher))),
+          room: joinUnique(exam.proctors.map((p) => p.room)),
         })
       }
     }

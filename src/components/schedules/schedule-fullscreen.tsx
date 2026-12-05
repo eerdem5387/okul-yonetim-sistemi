@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import {
   CalendarDays,
+  Loader2,
   Maximize,
   Minus,
   Plus,
@@ -21,6 +22,7 @@ import { StudentEtutMatrixBoard } from "@/components/schedules/student-etut-matr
 import { FilterChip, SearchField, Segmented } from "@/components/schedules/schedule-ui"
 import { notify } from "@/lib/notify"
 import { printTables } from "@/lib/schedules/print-tables"
+import { printStudentMatrix } from "@/lib/schedules/print-student-matrix"
 import { DAY_NAMES, DAY_SHORT, WEEKDAY_INDEXES, type GradeBand, type LessonSlot } from "@/lib/schedules/lesson-slots"
 import type { SlotKind } from "@/lib/schedules/day-templates"
 
@@ -83,6 +85,7 @@ export function ScheduleFullscreen({
   const [onlyScheduled, setOnlyScheduled] = useState(true)
   const [conflictsOnly, setConflictsOnly] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
+  const [printPicker, setPrintPicker] = useState(false)
   const [zoom, setZoom] = useState(() => {
     const saved = Number(localStorage.getItem(ZOOM_KEY))
     return ZOOMS.includes(saved) ? saved : 1
@@ -265,8 +268,12 @@ export function ScheduleFullscreen({
               type="button"
               className={iconButton}
               aria-label="Yazdır"
-              title="Görünen tabloyu yazdır"
+              title={board === "students" ? "Sınıf düzeyi seçip yazdır" : "Görünen tabloyu yazdır"}
               onClick={() => {
+                if (board === "students") {
+                  setPrintPicker(true)
+                  return
+                }
                 const scope = day === "all" ? "Haftalık" : DAY_NAMES[day]
                 if (!printTables(boardRef.current, `${current.label} — ${scope} program`)) notify("Yazdırılacak tablo yok")
               }}
@@ -324,7 +331,103 @@ export function ScheduleFullscreen({
           />
         )}
       </div>
+      {printPicker && (
+        <PrintGradePicker
+          grades={band === "ortaokul" ? [5, 6, 7, 8] : band === "lise" ? [9, 10, 11, 12] : [5, 6, 7, 8, 9, 10, 11, 12]}
+          onClose={() => setPrintPicker(false)}
+        />
+      )}
     </div>,
     document.body
+  )
+}
+
+/** Öğrenci tablosunu yazdırmadan önce tek bir sınıf düzeyi seçtirir. */
+function PrintGradePicker({ grades, onClose }: { grades: number[]; onClose: () => void }) {
+  const [loading, setLoading] = useState<number | null>(null)
+  const firstRef = useRef<HTMLButtonElement>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
+  useEffect(() => {
+    firstRef.current?.focus()
+    // Esc yalnızca bu pencereyi kapatsın, tam ekranı değil
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return
+      e.preventDefault()
+      e.stopPropagation()
+      onCloseRef.current()
+    }
+    window.addEventListener("keydown", onKey, true)
+    return () => window.removeEventListener("keydown", onKey, true)
+  }, [])
+
+  const print = async (grade: number) => {
+    setLoading(grade)
+    try {
+      const res = await fetch(`/api/schedules/student-etut-matrix?grade=${grade}`, { cache: "no-store" })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || "Tablo alınamadı")
+      const rows = data.byGrade?.[String(grade)] ?? []
+      if (rows.length === 0) {
+        notify(`${grade}. sınıfta öğrenci yok`)
+        return
+      }
+      printStudentMatrix({ grade, weekdays: data.weekdays ?? [], rows })
+      onClose()
+    } catch (e) {
+      notify(e instanceof Error ? e.message : "Yazdırılamadı")
+    } finally {
+      setLoading(null)
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="print-grade-title"
+        className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 id="print-grade-title" className="text-base font-semibold text-gray-900">
+              Hangi sınıf düzeyi yazdırılsın?
+            </h2>
+            <p className="mt-1 text-xs text-gray-500">
+              Seçtiğiniz düzeyin tablosu tek A4 sayfaya sığacak şekilde yazdırılır.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+            aria-label="Kapat"
+            onClick={onClose}
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="mt-4 grid grid-cols-4 gap-2">
+          {grades.map((g, i) => (
+            <button
+              key={g}
+              ref={i === 0 ? firstRef : undefined}
+              type="button"
+              disabled={loading !== null}
+              onClick={() => void print(g)}
+              className="inline-flex h-12 items-center justify-center rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-800 hover:border-indigo-400 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            >
+              {loading === g ? <Loader2 className="h-4 w-4 animate-spin" /> : `${g}. sınıf`}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
   )
 }
