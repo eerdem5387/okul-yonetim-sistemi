@@ -23,6 +23,10 @@ export type TeacherScheduleItem = {
   className: string
   /** class = ders, study = ÖÇG, club = kulüp etüdü */
   kind?: "class" | "study" | "club" | "deneme"
+  /** Ek satır (ör. "18 öğrenci") */
+  extra?: string
+  /** Hücre köşesindeki rozet (ör. sınıf düzeyi "7. sınıf") */
+  badge?: string
 }
 
 export type TeacherGridSlot = LessonSlot & {
@@ -147,6 +151,8 @@ export function TeacherScheduleGrid({
   saturdaySlots,
   title,
   showAllPeriods = false,
+  periods = "all",
+  onSelectItem,
 }: {
   items: TeacherScheduleItem[]
   weekdaySlots?: TeacherGridSlot[]
@@ -154,6 +160,10 @@ export function TeacherScheduleGrid({
   title?: string
   /** Boş ders saatlerini de göster (öğretmenin boşlukları görünsün) */
   showAllPeriods?: boolean
+  /** Yalnızca ders ya da yalnızca etüt satırlarını göster */
+  periods?: "all" | "lesson" | "etut"
+  /** Verilirse hücreler tıklanabilir olur */
+  onSelectItem?: (item: TeacherScheduleItem) => void
 }) {
   const hasSaturday = items.some((i) => i.dayOfWeek === SATURDAY_INDEX)
   const dayIndexes = useMemo(
@@ -164,7 +174,7 @@ export function TeacherScheduleGrid({
     [hasSaturday]
   )
 
-  const { rows, startToPeriod } = useMemo(
+  const { rows: allRows, startToPeriod } = useMemo(
     () =>
       buildPeriodRows(
         weekdaySlots && weekdaySlots.length > 0
@@ -179,20 +189,36 @@ export function TeacherScheduleGrid({
       ),
     [weekdaySlots, saturdaySlots, items, hasSaturday, showAllPeriods]
   )
+  const rows = useMemo(
+    () =>
+      periods === "all"
+        ? allRows
+        : allRows.filter((r) => (periods === "etut" ? r.isEtut : !r.isEtut) || r.label.includes("–")),
+    [allRows, periods]
+  )
 
   const byCell = useMemo(() => {
     const map = new Map<string, TeacherScheduleItem[]>()
+    const push = (key: string, item: TeacherScheduleItem) => {
+      const list = map.get(key) ?? []
+      if (!list.includes(item)) list.push(item)
+      map.set(key, list)
+    }
     for (const item of items) {
       if (!dayIndexes.includes(item.dayOfWeek)) continue
       const period = startToPeriod.get(normalizeTime(item.startTime))
       if (!period) continue
-      const key = `${item.dayOfWeek}|${period}`
-      const list = map.get(key) ?? []
-      list.push(item)
-      map.set(key, list)
+      push(`${item.dayOfWeek}|${period}`, item)
+      // Birden çok saate yayılan etkinlik (ör. 16:10–17:20 kulüp) kapsadığı sonraki satırlarda da görünsün
+      const start = normalizeTime(item.startTime)
+      const end = normalizeTime(item.endTime)
+      for (const row of rows) {
+        if (row.key === period) continue
+        if (row.startTimes.some((t) => t > start && t < end)) push(`${item.dayOfWeek}|${row.key}`, item)
+      }
     }
     return map
-  }, [items, dayIndexes, startToPeriod])
+  }, [items, dayIndexes, startToPeriod, rows])
 
   const unmatched = useMemo(() => {
     return items.filter(
@@ -219,7 +245,15 @@ export function TeacherScheduleGrid({
         </p>
       )}
 
-      <KindLegend kinds={["class", "study", "club", "deneme", "conflict"]} />
+      <KindLegend
+        kinds={
+          periods === "lesson"
+            ? ["class", "conflict"]
+            : periods === "etut"
+              ? ["study", "club", "deneme", "conflict"]
+              : ["class", "study", "club", "deneme", "conflict"]
+        }
+      />
 
       <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
         <table className="w-full table-fixed border-collapse min-w-[720px]">
@@ -274,12 +308,29 @@ export function TeacherScheduleGrid({
                                 hasTimeConflict(o.startTime, o.endTime, item.startTime, item.endTime)
                             )
                             const kind = item.kind ?? "class"
+                            const Tag = onSelectItem ? "button" : "div"
                             return (
-                              <div
+                              <Tag
                                 key={item.id}
-                                className={`rounded-md px-2 py-1.5 ${KIND_UI[conflict ? "conflict" : kind].cell}`}
+                                {...(onSelectItem
+                                  ? { type: "button" as const, onClick: () => onSelectItem(item) }
+                                  : {})}
+                                className={`block w-full rounded-md px-2 py-1.5 text-left ${KIND_UI[conflict ? "conflict" : kind].cell} ${
+                                  onSelectItem
+                                    ? "cursor-pointer transition hover:brightness-95 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                                    : ""
+                                }`}
                               >
-                                <p className="text-xs font-semibold leading-tight">{item.subjectName}</p>
+                                {item.badge ? (
+                                  <div className="flex items-start justify-between gap-1">
+                                    <p className="min-w-0 text-xs font-semibold leading-tight">{item.subjectName}</p>
+                                    <span className="shrink-0 rounded bg-white/80 px-1 py-px text-[10px] font-semibold leading-tight ring-1 ring-inset ring-black/10">
+                                      {item.badge}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <p className="text-xs font-semibold leading-tight">{item.subjectName}</p>
+                                )}
                                 <p className="mt-0.5 text-[11px] leading-tight opacity-90">
                                   {[item.className, kind === "class" ? "" : KIND_UI[kind].label]
                                     .filter(Boolean)
@@ -289,7 +340,10 @@ export function TeacherScheduleGrid({
                                   {normalizeTime(item.startTime)}–{normalizeTime(item.endTime)}
                                   {item.room ? ` · ${item.room}` : ""}
                                 </p>
-                              </div>
+                                {item.extra && (
+                                  <p className="text-[11px] leading-tight opacity-75">{item.extra}</p>
+                                )}
+                              </Tag>
                             )
                           })}
                         </div>

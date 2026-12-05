@@ -81,7 +81,8 @@ export async function GET(request: NextRequest) {
         where: {
           dayOfWeek,
           isActive: true,
-          club: { instructorId: teacherId },
+          // Programın kendi öğretmeni; yoksa kulübün sorumlu öğretmeni
+          OR: [{ instructorId: teacherId }, { instructorId: null, club: { instructorId: teacherId } }],
         },
         include: {
           club: {
