@@ -65,11 +65,16 @@ interface Club {
   _count?: { membershipRequests?: number; demandRequests?: number; schedules?: number }
 }
 
-function clubScheduleDayLabel(schedules: ClubScheduleSlot[] | undefined): string | null {
-  if (!schedules?.length) return null
+/** Kartta gösterilen kulüp günleri (kulüp düzeyi program varsa o, yoksa grup programları) */
+function clubScheduleDays(schedules: ClubScheduleSlot[] | undefined): number[] {
+  if (!schedules?.length) return []
   const clubLevel = schedules.filter((s) => s.clubGroupId == null)
   const use = clubLevel.length > 0 ? clubLevel : schedules
-  const days = [...new Set(use.map((s) => s.dayOfWeek))].sort((a, b) => a - b)
+  return [...new Set(use.map((s) => s.dayOfWeek))].sort((a, b) => a - b)
+}
+
+function clubScheduleDayLabel(schedules: ClubScheduleSlot[] | undefined): string | null {
+  const days = clubScheduleDays(schedules)
   if (days.length === 0) return null
   return days.map((d) => DAY_LABELS[d] || `Gün ${d}`).join(", ")
 }
@@ -99,6 +104,8 @@ export function ClubsListPage({ basePath = "/clubs", withRehberlikSidebar = fals
   })
   const [selectedGrade, setSelectedGrade] = useState("all")
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all")
+  /** "all" | "none" (programı olmayanlar) | gün numarası */
+  const [dayFilter, setDayFilter] = useState("all")
   const [demandsClub, setDemandsClub] = useState<{ id: string; name: string } | null>(null)
 
   const fetchClubs = useCallback(async () => {
@@ -280,14 +287,34 @@ export function ClubsListPage({ basePath = "/clubs", withRehberlikSidebar = fals
           selectedGrade === "all" ||
           club.selections.some((selection) => selection.student?.grade === selectedGrade)
 
-        return matchesStatus && matchesGrade
+        const days = clubScheduleDays(club.schedules)
+        const matchesDay =
+          dayFilter === "all" ||
+          (dayFilter === "none" ? days.length === 0 : days.includes(Number(dayFilter)))
+
+        return matchesStatus && matchesGrade && matchesDay
       })
       .slice()
       .sort((a, b) => a.name.localeCompare(b.name, "tr", { sensitivity: "base" }))
-  }, [clubs, selectedGrade, statusFilter])
+  }, [clubs, selectedGrade, statusFilter, dayFilter])
+
+  const dayOptions = useMemo(() => {
+    const counts = new Map<number, number>()
+    let withoutSchedule = 0
+    for (const club of clubs) {
+      const days = clubScheduleDays(club.schedules)
+      if (days.length === 0) withoutSchedule++
+      for (const d of days) counts.set(d, (counts.get(d) ?? 0) + 1)
+    }
+    return {
+      days: [...counts.entries()].sort((a, b) => a[0] - b[0]),
+      withoutSchedule,
+    }
+  }, [clubs])
 
   const handleResetFilters = () => {
     setSelectedGrade("all")
+    setDayFilter("all")
     setStatusFilter("all")
   }
 
@@ -416,7 +443,7 @@ export function ClubsListPage({ basePath = "/clubs", withRehberlikSidebar = fals
               <span className="truncate">İleri Seviye Filtreleme</span>
             </CardTitle>
             <CardDescription className="text-xs sm:text-sm mt-1">
-              Sınıf, doluluk durumu ve özel listelerle görünümü özelleştirin
+              Sınıf, gün, doluluk durumu ve özel listelerle görünümü özelleştirin
             </CardDescription>
           </div>
           <Button variant="ghost" size="sm" onClick={handleResetFilters} className="flex-shrink-0 text-xs sm:text-sm">
@@ -439,6 +466,24 @@ export function ClubsListPage({ basePath = "/clubs", withRehberlikSidebar = fals
                       {grade}
                     </option>
                   ))}
+                </select>
+              </div>
+              <Label className="mt-3 block text-xs uppercase tracking-wide text-gray-500">Gün</Label>
+              <div className="mt-2">
+                <select
+                  value={dayFilter}
+                  onChange={(e) => setDayFilter(e.target.value)}
+                  className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-medium text-gray-700 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                >
+                  <option value="all">Tüm günler</option>
+                  {dayOptions.days.map(([day, count]) => (
+                    <option key={day} value={String(day)}>
+                      {DAY_LABELS[day] || `Gün ${day}`} ({count})
+                    </option>
+                  ))}
+                  {dayOptions.withoutSchedule > 0 && (
+                    <option value="none">Programı olmayanlar ({dayOptions.withoutSchedule})</option>
+                  )}
                 </select>
               </div>
             </div>
