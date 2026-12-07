@@ -88,7 +88,19 @@ export async function GET(request: NextRequest) {
     ] = await Promise.all([
         prisma.student.findMany({
           where: studentWhere,
-          select: { id: true, firstName: true, lastName: true, grade: true },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            grade: true,
+            // Şube (ör. 6/A): şube bazlı çıktılar için
+            classAssignments: {
+              orderBy: { createdAt: "desc" },
+              select: {
+                class: { select: { name: true, grade: true, academicYear: { select: { isActive: true } } } },
+              },
+            },
+          },
           orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
         }),
         loadEtutSlots(),
@@ -376,6 +388,8 @@ export async function GET(request: NextRequest) {
       lastName: string
       grade: string
       gradeLevel: number
+      /** Şube adı (ör. "6/A"); atanmamışsa null */
+      className: string | null
       hasConflict: boolean
       hasEmptyDay: boolean
       days: Record<
@@ -456,6 +470,12 @@ export async function GET(request: NextRequest) {
         lastName: s.lastName,
         grade: s.grade,
         gradeLevel,
+        className:
+          (
+            s.classAssignments.find((a) => a.class.academicYear?.isActive && a.class.grade === gradeLevel) ??
+            s.classAssignments.find((a) => a.class.academicYear?.isActive) ??
+            s.classAssignments.find((a) => a.class.grade === gradeLevel)
+          )?.class.name ?? null,
         hasConflict,
         hasEmptyDay,
         days,

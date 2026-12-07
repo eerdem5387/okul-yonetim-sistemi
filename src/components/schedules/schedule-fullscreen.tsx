@@ -22,7 +22,12 @@ import { StudentEtutMatrixBoard } from "@/components/schedules/student-etut-matr
 import { FilterChip, SearchField, Segmented } from "@/components/schedules/schedule-ui"
 import { notify } from "@/lib/notify"
 import { printTables } from "@/lib/schedules/print-tables"
-import { printStudentMatrix } from "@/lib/schedules/print-student-matrix"
+import {
+  buildSectionPdf,
+  downloadBlob,
+  sectionPdfFileName,
+  splitRowsBySection,
+} from "@/lib/schedules/student-matrix-pdf"
 import { DAY_NAMES, DAY_SHORT, WEEKDAY_INDEXES, type GradeBand, type LessonSlot } from "@/lib/schedules/lesson-slots"
 import type { SlotKind } from "@/lib/schedules/day-templates"
 
@@ -268,7 +273,7 @@ export function ScheduleFullscreen({
               type="button"
               className={iconButton}
               aria-label="Yazdır"
-              title={board === "students" ? "Sınıf düzeyi seçip yazdır" : "Görünen tabloyu yazdır"}
+              title={board === "students" ? "Sınıf düzeyi seçip şube PDF'lerini indir" : "Görünen tabloyu yazdır"}
               onClick={() => {
                 if (board === "students") {
                   setPrintPicker(true)
@@ -345,6 +350,7 @@ export function ScheduleFullscreen({
 /** Öğrenci tablosunu yazdırmadan önce tek bir sınıf düzeyi seçtirir. */
 function PrintGradePicker({ grades, onClose }: { grades: number[]; onClose: () => void }) {
   const [loading, setLoading] = useState<number | null>(null)
+  const [progress, setProgress] = useState("")
   const firstRef = useRef<HTMLButtonElement>(null)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
@@ -373,12 +379,22 @@ function PrintGradePicker({ grades, onClose }: { grades: number[]; onClose: () =
         notify(`${grade}. sınıfta öğrenci yok`)
         return
       }
-      printStudentMatrix({ grade, weekdays: data.weekdays ?? [], rows })
+      // Her şube ayrı PDF olarak indirilir (6/A, 6/B, …)
+      const sections = splitRowsBySection(grade, rows)
+      for (const [i, [name, sectionRows]] of sections.entries()) {
+        setProgress(`${name} hazırlanıyor (${i + 1}/${sections.length})`)
+        const blob = await buildSectionPdf(name, data.weekdays ?? [], sectionRows)
+        downloadBlob(blob, sectionPdfFileName(name))
+        // Tarayıcı art arda indirmeleri birleştirmesin
+        await new Promise((r) => setTimeout(r, 400))
+      }
+      notify(`${sections.length} şube PDF'i indirildi: ${sections.map(([n]) => n).join(", ")}`)
       onClose()
     } catch (e) {
-      notify(e instanceof Error ? e.message : "Yazdırılamadı")
+      notify(e instanceof Error ? e.message : "PDF oluşturulamadı")
     } finally {
       setLoading(null)
+      setProgress("")
     }
   }
 
@@ -398,10 +414,10 @@ function PrintGradePicker({ grades, onClose }: { grades: number[]; onClose: () =
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 id="print-grade-title" className="text-base font-semibold text-gray-900">
-              Hangi sınıf düzeyi yazdırılsın?
+              Hangi sınıf düzeyi indirilsin?
             </h2>
             <p className="mt-1 text-xs text-gray-500">
-              Seçtiğiniz düzeyin tablosu tek A4 sayfaya sığacak şekilde yazdırılır.
+              Seçtiğiniz düzeyin her şubesi (ör. 6/A, 6/B) ayrı bir PDF olarak indirilir; yazılar hücrelere sığan en büyük boyuttadır.
             </p>
           </div>
           <button
@@ -427,6 +443,12 @@ function PrintGradePicker({ grades, onClose }: { grades: number[]; onClose: () =
             </button>
           ))}
         </div>
+        {progress && (
+          <p className="mt-3 flex items-center gap-2 text-xs text-gray-600">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            {progress}
+          </p>
+        )}
       </div>
     </div>
   )
