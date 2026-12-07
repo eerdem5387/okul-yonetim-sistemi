@@ -878,6 +878,15 @@ export function ClubGroupsPanel({ refreshKey = 0 }: Props = {}) {
   }
 
   const q = normalizeSearch(search)
+  // Kontenjan kulüp düzeyinde: kulübün tüm gruplarındaki öğrenciler toplanır
+  const clubFill = new Map<string, { students: number; groups: number }>()
+  for (const g of groups) {
+    const cur = clubFill.get(g.clubId) ?? { students: 0, groups: 0 }
+    cur.students += g.students.length
+    cur.groups += 1
+    clubFill.set(g.clubId, cur)
+  }
+
   const visibleGroups = groups
     .filter((g) => {
       if (!matchesStatus(g, statusFilter)) return false
@@ -1043,6 +1052,44 @@ export function ClubGroupsPanel({ refreshKey = 0 }: Props = {}) {
                   </Button>
                 </div>
               </div>
+
+              {(() => {
+                const capacity = g.club.capacity
+                if (!capacity || capacity <= 0) return null
+                const fill = clubFill.get(g.clubId) ?? { students: g.students.length, groups: 1 }
+                const used = fill.students
+                const over = used > capacity
+                const full = used === capacity
+                const tone = over
+                  ? { bar: "bg-rose-500", text: "text-rose-700", label: `${used - capacity} kişi fazla` }
+                  : full
+                    ? { bar: "bg-emerald-500", text: "text-emerald-700", label: "Dolu" }
+                    : { bar: "bg-sky-500", text: "text-sky-700", label: `${capacity - used} boş yer` }
+                return (
+                  <div
+                    className="mt-2"
+                    title={
+                      fill.groups > 1
+                        ? `Kulübün ${fill.groups} grubundaki toplam öğrenci / kulüp kontenjanı`
+                        : "Gruptaki öğrenci / kulüp kontenjanı"
+                    }
+                  >
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-gray-700">
+                        Kontenjan {used}/{capacity}
+                        {fill.groups > 1 ? <span className="font-normal text-gray-400"> · {fill.groups} grup</span> : null}
+                      </span>
+                      <span className={`font-semibold ${tone.text}`}>{tone.label}</span>
+                    </div>
+                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-gray-100">
+                      <div
+                        className={`h-full rounded-full ${tone.bar}`}
+                        style={{ width: `${Math.min(100, Math.round((used / capacity) * 100))}%` }}
+                      />
+                    </div>
+                  </div>
+                )
+              })()}
 
               {g.students.length > 0 ? (
                 <details className="mt-2 text-xs text-gray-600">
