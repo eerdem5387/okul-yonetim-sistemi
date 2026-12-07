@@ -50,7 +50,7 @@ export default function OgretmenKuluplerPage() {
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Kulüplerim</h1>
         <p className="text-sm text-gray-600 mt-1">
-          Size atanmış kulüpler. Öğrenci ekleme/çıkarma talepleri onaya düşer.
+          Size atanmış kulüpler ve öğrencileri. Ekleme/çıkarma işlemlerini okul yönetimi yapar.
         </p>
       </div>
 

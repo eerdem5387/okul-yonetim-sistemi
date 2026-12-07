@@ -1,3 +1,5 @@
+import type { NextRequest } from "next/server"
+import { requireStaffAccess } from "@/lib/auth/api-guard"
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { normalizeClubGradeLevels } from "@/lib/club-grade-levels"
@@ -56,6 +58,8 @@ export async function PUT(
     request: Request,
     context: { params: Promise<{ id: string }> }
 ) {
+    const authGuard = await requireStaffAccess(request as unknown as NextRequest, { module: "clubs", action: "edit" })
+    if (!authGuard.ok) return authGuard.response
     try {
         const params = await context.params
         const body = await request.json()
@@ -93,6 +97,8 @@ export async function DELETE(
     request: Request,
     context: { params: Promise<{ id: string }> }
 ) {
+    const authGuard = await requireStaffAccess(request as unknown as NextRequest, { module: "clubs", action: "delete" })
+    if (!authGuard.ok) return authGuard.response
     try {
         const params = await context.params
 

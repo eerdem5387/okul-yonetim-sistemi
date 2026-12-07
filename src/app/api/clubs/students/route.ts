@@ -1,3 +1,5 @@
+import { requireStaffAccess } from "@/lib/auth/api-guard"
+import { resolveStaffActor } from "@/lib/hr/actor"
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { clubMatchesStudentGrade } from "@/lib/club-grade-levels"
@@ -38,6 +40,12 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+    // Veli/öğrenci seçim akışı personel oturumu taşımaz. Personel oturumuyla gelen istek
+    // (ör. kulüp öğretmeni) yalnızca Kulüp Yönetimi düzenleme yetkisiyle kabul edilir.
+    if (await resolveStaffActor(request)) {
+        const authGuard = await requireStaffAccess(request, { module: "clubs", action: "edit" })
+        if (!authGuard.ok) return authGuard.response
+    }
     try {
         const body = await request.json()
         const { studentId, clubSelections } = body

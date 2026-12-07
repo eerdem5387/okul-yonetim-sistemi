@@ -1,16 +1,14 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
-import { resolveStaffActor } from "@/lib/hr/actor"
+import { requireStaffAccess } from "@/lib/auth/api-guard"
 import { swapClubScheduleSlots } from "@/lib/clubs/swap-club-schedules"
 
 export const dynamic = "force-dynamic"
 
 /** POST /api/clubs/ocg-insights/apply-swap — iki kulübün program yerlerini değiştir */
 export async function POST(request: NextRequest) {
-  const actor = await resolveStaffActor(request)
-  if (!actor) {
-    return NextResponse.json({ error: "Yetkisiz." }, { status: 401 })
-  }
+  const authGuard = await requireStaffAccess(request, { module: "clubs", action: "edit" })
+  if (!authGuard.ok) return authGuard.response
 
   const body = (await request.json().catch(() => ({}))) as {
     clubAId?: string

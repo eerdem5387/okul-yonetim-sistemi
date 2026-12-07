@@ -1,4 +1,4 @@
-import { requireStaff } from "@/lib/auth/api-guard"
+import { requireStaff, requireStaffAccess } from "@/lib/auth/api-guard"
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 
@@ -46,7 +46,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const authGuard = await requireStaff(request)
+  const authGuard = await requireStaffAccess(request, { module: "clubs", action: "create" })
   if (!authGuard.ok) return authGuard.response
   try {
     const body = await request.json().catch(() => ({}))

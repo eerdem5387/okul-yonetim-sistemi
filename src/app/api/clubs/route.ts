@@ -1,3 +1,4 @@
+import { requireStaffAccess } from "@/lib/auth/api-guard"
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { normalizeClubGradeLevels } from "@/lib/club-grade-levels"
@@ -84,6 +85,8 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+    const authGuard = await requireStaffAccess(request, { module: "clubs", action: "create" })
+    if (!authGuard.ok) return authGuard.response
     try {
         const body = await request.json()
         const { name, description, capacity, gradeLevels, instructorId, exemptFromSelectionLimit } = body
@@ -112,6 +115,8 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
+    const authGuard = await requireStaffAccess(request, { module: "clubs", action: "edit" })
+    if (!authGuard.ok) return authGuard.response
     try {
         const body = await request.json()
         const { id, name, description, capacity, gradeLevels, instructorId, exemptFromSelectionLimit } = body
@@ -145,6 +150,8 @@ export async function PUT(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+    const authGuard = await requireStaffAccess(request, { module: "clubs", action: "delete" })
+    if (!authGuard.ok) return authGuard.response
     try {
         const body = await request.json()
         const { clubIds } = body
