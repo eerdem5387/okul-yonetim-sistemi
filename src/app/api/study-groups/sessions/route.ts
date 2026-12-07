@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
+import { resolveScheduleReader } from "@/lib/schedules/read-access"
+import { requireStaffAccess } from "@/lib/auth/api-guard"
 import { prisma } from "@/lib/prisma"
 import { DAY_LABELS } from "@/lib/schedules/time-conflict"
 import {
@@ -27,8 +29,12 @@ const sessionInclude = {
 
 /** GET /api/study-groups/sessions?teacherId= — öğretmen atamaları (takvim) */
 export async function GET(request: NextRequest) {
+  const authGuard = await resolveScheduleReader(request)
+  if (!authGuard.ok) return authGuard.response
   try {
-    const teacherId = request.nextUrl.searchParams.get("teacherId") || undefined
+    const teacherId = authGuard.value.ownOnly
+      ? authGuard.value.actor.staffId
+      : request.nextUrl.searchParams.get("teacherId") || undefined
     const sessions = await prisma.studyGroupSession.findMany({
       where: {
         isActive: true,
@@ -46,6 +52,8 @@ export async function GET(request: NextRequest) {
 
 /** POST /api/study-groups/sessions — { studyGroupId, teacherId, dayOfWeek, startTime, endTime, room?, topic } */
 export async function POST(request: NextRequest) {
+  const authGuard = await requireStaffAccess(request, { module: "schedules", action: "create" })
+  if (!authGuard.ok) return authGuard.response
   try {
     const body = await request.json().catch(() => ({}))
     const studyGroupId = String(body.studyGroupId ?? "").trim()

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { requireSuperAdmin } from "@/lib/permissions"
 import { buildPermissionMatrix } from "@/lib/permissions/matrix"
 import { permissionKey } from "@/lib/permissions/constants"
+import { departmentDefaultKeys } from "@/lib/permissions/defaults"
 import { replaceStaffPermissions } from "@/lib/permissions/persist"
 
 export async function GET(
@@ -42,7 +43,8 @@ export async function GET(
       module: p.module,
       action: p.action,
       granted: p.granted,
-    }))
+    })),
+    departmentDefaultKeys(staff.department)
   )
 
   return NextResponse.json({
@@ -82,7 +84,7 @@ export async function PUT(
   }
 
   await prisma.$transaction(async (tx) => {
-    await replaceStaffPermissions(tx, id, entries)
+    await replaceStaffPermissions(tx, id, entries, staff.department)
   })
 
   return NextResponse.json({ success: true })

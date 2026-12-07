@@ -1,4 +1,5 @@
-import { requireStaff } from "@/lib/auth/api-guard"
+import { requireSchoolScheduleRead } from "@/lib/schedules/read-access"
+import { requireStaffAccess } from "@/lib/auth/api-guard"
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 
@@ -58,7 +59,7 @@ export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const authGuard = await requireStaff(_request)
+  const authGuard = await requireSchoolScheduleRead(_request)
   if (!authGuard.ok) return authGuard.response
   try {
     const { id } = await params
@@ -81,7 +82,7 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const authGuard = await requireStaff(request)
+  const authGuard = await requireStaffAccess(request, { module: "schedules", action: "edit" })
   if (!authGuard.ok) return authGuard.response
   try {
     const { id } = await params
@@ -257,7 +258,7 @@ export async function DELETE(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const authGuard = await requireStaff(_request)
+  const authGuard = await requireStaffAccess(_request, { module: "schedules", action: "delete" })
   if (!authGuard.ok) return authGuard.response
   try {
     const { id } = await params

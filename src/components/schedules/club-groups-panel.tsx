@@ -6,6 +6,8 @@ import {
   CalendarDays,
   CalendarPlus,
   Combine,
+  Download,
+  MonitorPlay,
   Copy,
   LayoutGrid,
   Loader2,
@@ -26,6 +28,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { getAuthHeaders } from "@/components/hr/hr-utils"
+import { staffAuthHeaders } from "@/lib/permissions/client"
 import { DAY_NAMES, WEEKDAY_INDEXES } from "@/lib/schedules/lesson-slots"
 import { hasTimeConflict } from "@/lib/schedules/time-conflict"
 import { ClubSchedulesPanel } from "@/components/schedules/club-schedules-panel"
@@ -249,6 +252,65 @@ export function ClubGroupsPanel({ refreshKey = 0 }: Props = {}) {
   useEffect(() => {
     void load()
   }, [load, refreshKey])
+
+  /** Günlük kulüp panosu (giriş ekranı için): gün seçilir, Excel indirilir */
+  const [boardOpen, setBoardOpen] = useState(false)
+  const [boardDay, setBoardDay] = useState<number | null>(null)
+  const downloadDailyBoard = async (day: number) => {
+    setBoardDay(day)
+    try {
+      const res = await fetch(`/api/schedules/clubs/daily-board?day=${day}`, {
+        headers: staffAuthHeaders(),
+        cache: "no-store",
+      })
+      if (!res.ok) {
+        const json = (await res.json().catch(() => ({}))) as { error?: string }
+        notify(json.error || "Kulüp panosu indirilemedi")
+        return
+      }
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement("a")
+      a.href = url
+      a.download = `${DAY_NAMES[day % 7]} Kulüp Programı.xlsx`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
+      setBoardOpen(false)
+    } finally {
+      setBoardDay(null)
+    }
+  }
+
+  /** Kulüp Yönetimi'ndeki kulüpleri (üyeler, öğretmen, haftalık program) gruplara aktarır */
+  const [importing, setImporting] = useState(false)
+  const importFromClubs = async () => {
+    if (
+      !confirm(
+        "Kulüp Yönetimi'ndeki kulüpler öğrencileri, öğretmenleri ve haftalık programlarıyla buraya aktarılacak.\n\n" +
+          "Zaten burada grubu olan kulüplere dokunulmaz. Devam edilsin mi?"
+      )
+    ) {
+      return
+    }
+    setImporting(true)
+    try {
+      const res = await fetch("/api/club-groups/import-from-clubs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        notify((data as { error?: string }).error || "Kulüpler aktarılamadı")
+        return
+      }
+      notify((data as { message?: string }).message || "Kulüpler aktarıldı")
+      await load()
+    } finally {
+      setImporting(false)
+    }
+  }
 
   const loadTeacherBusy = useCallback(
     async (teacherId: string, excludeScheduleId?: string) => {
@@ -861,10 +923,33 @@ export function ClubGroupsPanel({ refreshKey = 0 }: Props = {}) {
               },
             ]}
           />
-          <Button type="button" size="sm" onClick={openCreate}>
-            <Plus className="h-4 w-4" />
-            Yeni grup
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setBoardOpen(true)}
+              title="Seçilen günün kulüp, öğretmen, derslik ve öğrenci listesini Excel olarak indir"
+            >
+              <MonitorPlay className="h-4 w-4" />
+              Günlük Pano İndir
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void importFromClubs()}
+              disabled={importing}
+              title="Kulüp Yönetimi'ndeki kulüpleri öğrencileri, öğretmenleri ve programlarıyla aktar"
+            >
+              {importing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              Kulüpleri Çek
+            </Button>
+            <Button type="button" size="sm" onClick={openCreate}>
+              <Plus className="h-4 w-4" />
+              Yeni grup
+            </Button>
+          </div>
         </div>
         {view === "groups" && (
           <div className="flex flex-wrap items-center gap-2">
@@ -900,7 +985,7 @@ export function ClubGroupsPanel({ refreshKey = 0 }: Props = {}) {
           <ClubSchedulesPanel refreshKey={weekKey} onRosterChanged={() => void load()} />
         </div>
       ) : groups.length === 0 ? (
-        error ? null : <EmptyState title="Henüz kulüp grubu yok" hint="“Yeni grup” ile ekleyebilirsiniz." />
+        error ? null : <EmptyState title="Henüz kulüp grubu yok" hint="Kulüp Yönetimi’ndeki kulüpleri “Kulüpleri Çek” ile aktarabilir ya da “Yeni grup” ile tek tek ekleyebilirsiniz." />
       ) : visibleGroups.length === 0 ? (
         <EmptyState
           title="Filtrelere uyan grup yok"
@@ -1075,6 +1160,36 @@ export function ClubGroupsPanel({ refreshKey = 0 }: Props = {}) {
           ))}
         </div>
       )}
+
+      <Dialog open={boardOpen} onOpenChange={(open) => boardDay === null && setBoardOpen(open)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Günlük kulüp panosu</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Günü seçin; o günün kulüpleri öğretmen, derslik ve öğrenci listesiyle Excel olarak iner.
+          </p>
+          <div className="grid gap-2">
+            {[...WEEKDAY_INDEXES, 6, 7].map((day) => (
+              <Button
+                key={day}
+                type="button"
+                variant="outline"
+                className="justify-between"
+                disabled={boardDay !== null}
+                onClick={() => void downloadDailyBoard(day)}
+              >
+                {DAY_NAMES[day % 7]}
+                {boardDay === day ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Download className="h-4 w-4" />
+                )}
+              </Button>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
         <DialogContent closeOnEscape className="max-w-2xl">

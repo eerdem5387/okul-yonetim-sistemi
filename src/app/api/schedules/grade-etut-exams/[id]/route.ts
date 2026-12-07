@@ -1,4 +1,4 @@
-import { requireStaff } from "@/lib/auth/api-guard"
+import { requireStaffAccess } from "@/lib/auth/api-guard"
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 
@@ -9,7 +9,7 @@ export async function DELETE(
   _request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const authGuard = await requireStaff(_request)
+  const authGuard = await requireStaffAccess(_request, { module: "schedules", action: "delete" })
   if (!authGuard.ok) return authGuard.response
   try {
     const { id } = await context.params

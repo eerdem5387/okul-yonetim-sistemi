@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { checkActivityAccess } from "@/lib/access-control"
+import { canActOnActivity, checkActivityAccess } from "@/lib/access-control"
 import { ActivityVerificationStatus, LanguageLevel } from "@prisma/client"
 
 const VALID_TRANSITIONS: Record<ActivityVerificationStatus, ActivityVerificationStatus[]> = {
@@ -13,7 +13,7 @@ export async function PUT(
   request: NextRequest,
   context: { params: Promise<{ id: string; pid: string }> }
 ) {
-  const { hasAccess } = await checkActivityAccess(request)
+  const { hasAccess, staffId } = await checkActivityAccess(request, "edit")
   if (!hasAccess) {
     return NextResponse.json({ error: "Yetkisiz erişim" }, { status: 403 })
   }
@@ -41,6 +41,25 @@ export async function PUT(
 
     if (!participant) {
       return NextResponse.json({ error: "Katılımcı bulunamadı" }, { status: 404 })
+    }
+
+    const activity = await prisma.activityEvent.findUnique({
+      where: { id: activityId },
+      select: { teacherId: true, createdBy: true },
+    })
+    if (!activity || !(await canActOnActivity(staffId, activity))) {
+      return NextResponse.json(
+        { error: "Yalnızca kendi faaliyetlerinizi düzenleyebilirsiniz" },
+        { status: 403 }
+      )
+    }
+
+    // Onaylama ve onayı geri alma ayrıca faaliyet onay yetkisi ister
+    const touchesApproval =
+      newStatus === "ONAYLANDI" ||
+      (newStatus !== undefined && participant.verificationStatus === "ONAYLANDI")
+    if (touchesApproval && !(await checkActivityAccess(request, "approve")).hasAccess) {
+      return NextResponse.json({ error: "Onaylama yetkiniz yok" }, { status: 403 })
     }
 
     const updateData: Record<string, unknown> = {}

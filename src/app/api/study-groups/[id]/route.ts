@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
+import { requireSchoolScheduleRead } from "@/lib/schedules/read-access"
+import { requireStaffAccess } from "@/lib/auth/api-guard"
 import { prisma } from "@/lib/prisma"
 import { normalizeClubGradeLevels } from "@/lib/club-grade-levels"
 
@@ -51,6 +53,8 @@ export async function GET(
   _request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const authGuard = await requireSchoolScheduleRead(_request)
+  if (!authGuard.ok) return authGuard.response
   try {
     const { id } = await context.params
     const group = await prisma.studyGroup.findUnique({
@@ -72,6 +76,8 @@ export async function PUT(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const authGuard = await requireStaffAccess(request, { module: "schedules", action: "edit" })
+  if (!authGuard.ok) return authGuard.response
   try {
     const { id } = await context.params
     const existing = await prisma.studyGroup.findUnique({ where: { id } })
@@ -136,6 +142,8 @@ export async function DELETE(
   _request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const authGuard = await requireStaffAccess(_request, { module: "schedules", action: "delete" })
+  if (!authGuard.ok) return authGuard.response
   try {
     const { id } = await context.params
     const existing = await prisma.studyGroup.findUnique({ where: { id } })

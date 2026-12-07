@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import { requireStaffAccess } from "@/lib/auth/api-guard"
 import { prisma } from "@/lib/prisma"
 import {
   assertStudentsFreeForStudySession,
@@ -26,6 +27,8 @@ export async function PUT(
   request: NextRequest,
   context: { params: Promise<{ sessionId: string }> }
 ) {
+  const authGuard = await requireStaffAccess(request, { module: "schedules", action: "edit" })
+  if (!authGuard.ok) return authGuard.response
   try {
     const { sessionId } = await context.params
     const existing = await prisma.studyGroupSession.findUnique({
@@ -123,6 +126,8 @@ export async function DELETE(
   _request: NextRequest,
   context: { params: Promise<{ sessionId: string }> }
 ) {
+  const authGuard = await requireStaffAccess(_request, { module: "schedules", action: "delete" })
+  if (!authGuard.ok) return authGuard.response
   try {
     const { sessionId } = await context.params
     const existing = await prisma.studyGroupSession.findUnique({ where: { id: sessionId } })

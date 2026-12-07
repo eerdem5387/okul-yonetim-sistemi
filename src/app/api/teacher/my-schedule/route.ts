@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { requireStaff } from "@/lib/auth/api-guard"
+import { resolveScheduleReader } from "@/lib/schedules/read-access"
 import { prisma } from "@/lib/prisma"
 import { isSuperAdmin } from "@/lib/permissions"
 import { isStaffEligibleAsScheduleInstructor } from "@/lib/staff-counseling"
@@ -54,13 +54,14 @@ const fullName = (p: { firstName: string; lastName: string } | null | undefined)
  * Öğretmen rolündekiler yalnızca kendi programını görür.
  */
 export async function GET(request: NextRequest) {
-  const guard = await requireStaff(request)
+  const guard = await resolveScheduleReader(request)
   if (!guard.ok) return guard.response
-  const actor = guard.value
+  const { actor, ownOnly: readerOwnOnly } = guard.value
   try {
     let teacherId = request.nextUrl.searchParams.get("teacherId") || actor.staffId
     const ownOnly =
-      !isSuperAdmin(actor.department, actor.staffId) && isStaffEligibleAsScheduleInstructor(actor.department)
+      readerOwnOnly ||
+      (!isSuperAdmin(actor.department, actor.staffId) && isStaffEligibleAsScheduleInstructor(actor.department))
     if (ownOnly) teacherId = actor.staffId
 
     const [schedules, studySessions, clubSchedules, exams] = await Promise.all([

@@ -22,7 +22,10 @@ const MAX_DOC_SIZE = 4 * 1024 * 1024
 const MAX_SPORT_LICENSE_DOC_SIZE = 1 * 1024 * 1024
 
 export async function POST(request: NextRequest) {
-  const { hasAccess } = await checkActivityAccess(request)
+  // Dosya yükleme hem yeni faaliyette hem düzenlemede kullanılır
+  const hasAccess =
+    (await checkActivityAccess(request, "create")).hasAccess ||
+    (await checkActivityAccess(request, "edit")).hasAccess
   if (!hasAccess) {
     return NextResponse.json({ error: "Yetkisiz erişim" }, { status: 403 })
   }

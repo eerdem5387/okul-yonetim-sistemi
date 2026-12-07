@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import { requireSchoolScheduleRead } from "@/lib/schedules/read-access"
 import { prisma } from "@/lib/prisma"
 import { loadEtutSlots } from "@/lib/schedules/club-schedule"
 import { listGradeEtutExams } from "@/lib/schedules/grade-etut-exams"
@@ -46,6 +47,8 @@ type FreeSlot = {
  * Sınıf düzeyi × öğrenci × hafta günü etüt matrisi (çakışma + boş slot).
  */
 export async function GET(request: NextRequest) {
+  const authGuard = await requireSchoolScheduleRead(request)
+  if (!authGuard.ok) return authGuard.response
   try {
     const gradeParam = request.nextUrl.searchParams.get("grade")
     const band = String(request.nextUrl.searchParams.get("band") ?? "all").trim()

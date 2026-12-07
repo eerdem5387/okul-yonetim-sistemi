@@ -4,6 +4,8 @@ export type PermissionMatrixAction = {
   action: string
   key: string
   granted: boolean | null
+  /** Departman varsayılanı (kayıt olmadan açık); işareti kaldırılırsa kapatılır */
+  isDefault?: boolean
 }
 
 export type PermissionMatrixModule = {
@@ -13,8 +15,13 @@ export type PermissionMatrixModule = {
   actions: PermissionMatrixAction[]
 }
 
+/**
+ * Yetki matrisi: açık kayıt varsa o değer; yoksa departman varsayılanıysa işaretli (true).
+ * Böylece varsayılan yetkiler ekranda görünür ve işareti kaldırılarak kapatılabilir.
+ */
 export function buildPermissionMatrix(
-  explicitRows: Array<{ module: string; action: string; granted: boolean }>
+  explicitRows: Array<{ module: string; action: string; granted: boolean }>,
+  defaultKeys: ReadonlySet<string> = new Set()
 ): PermissionMatrixModule[] {
   const explicit = new Map<string, boolean>()
   for (const p of explicitRows) {
@@ -27,17 +34,19 @@ export function buildPermissionMatrix(
     group: mod.group,
     actions: mod.actions.map((action) => {
       const key = permissionKey(mod.id, action)
+      const isDefault = defaultKeys.has(key)
       return {
         action,
         key,
-        granted: explicit.has(key) ? explicit.get(key) === true : null,
+        granted: explicit.has(key) ? explicit.get(key) === true : isDefault ? true : null,
+        isDefault,
       }
     }),
   }))
 }
 
-export function emptyPermissionMatrix(): PermissionMatrixModule[] {
-  return buildPermissionMatrix([])
+export function emptyPermissionMatrix(defaultKeys?: ReadonlySet<string>): PermissionMatrixModule[] {
+  return buildPermissionMatrix([], defaultKeys)
 }
 
 export function matrixToEntries(

@@ -9,7 +9,8 @@ import {
 } from "@/lib/student-registration-meta"
 import { graduatesWhereClause, gradeLevelWhereClause, k12GradeWhereClause } from "@/lib/student-grade-level"
 import { buildStudentSearchWhere } from "@/lib/turkish-search"
-import { isSystemAdmin, requireStaff, requireStaffAccess } from "@/lib/auth/api-guard"
+import { requireStaff, requireStaffAccess } from "@/lib/auth/api-guard"
+import { canEditTuitionFees } from "@/lib/students/tuition-access"
 import { gradeBandWhereClause } from "@/lib/student-grade-level"
 import { ensureParentAccountForStudent, normalizeTcInput, parseBirthDateInput } from "@/lib/students/student-input"
 import { syncPreEnrollmentFlagsSafe } from "@/lib/pre-enrollment"
@@ -231,7 +232,7 @@ export async function POST(request: NextRequest) {
         }
 
         // Öğrenim ücreti alanları yalnızca sistem yöneticisi tarafından girilebilir (sunucuda doğrulanır).
-        const canSetTuition = isSystemAdmin(actor)
+        const canSetTuition = canEditTuitionFees(actor.department, actor.staffId)
 
         let statusOverride: string | null = null
         let statusPeriodLabel: string | null = null

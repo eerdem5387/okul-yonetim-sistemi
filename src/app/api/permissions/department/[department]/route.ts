@@ -8,6 +8,7 @@ import {
 } from "@/lib/permissions/bulk"
 import { buildPermissionMatrix, emptyPermissionMatrix } from "@/lib/permissions/matrix"
 import { replaceStaffPermissions } from "@/lib/permissions/persist"
+import { departmentDefaultKeys } from "@/lib/permissions/defaults"
 
 type RouteContext = { params: Promise<{ department: string }> }
 
@@ -35,7 +36,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
     },
   })
 
-  let matrix = emptyPermissionMatrix()
+  const defaults = departmentDefaultKeys(department)
+  let matrix = emptyPermissionMatrix(defaults)
   if (template === "first" && staffList.length > 0) {
     const first = await prisma.staff.findUnique({
       where: { id: staffList[0].id },
@@ -44,7 +46,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       },
     })
     if (first) {
-      matrix = buildPermissionMatrix(first.permissions)
+      matrix = buildPermissionMatrix(first.permissions, defaults)
     }
   }
 
@@ -95,7 +97,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 
   await prisma.$transaction(async (tx) => {
     for (const s of staffList) {
-      await replaceStaffPermissions(tx, s.id, entries)
+      await replaceStaffPermissions(tx, s.id, entries, department)
     }
   })
 

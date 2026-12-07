@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server"
+import { NextRequest, NextResponse } from "next/server"
+import { requireSchoolScheduleRead } from "@/lib/schedules/read-access"
 import { prisma } from "@/lib/prisma"
 import { isStaffEligibleAsScheduleInstructor } from "@/lib/staff-counseling"
 import { normalizeTime } from "@/lib/schedules/lesson-slots"
@@ -22,7 +23,9 @@ export type TeacherWideItem = {
  * GET /api/schedules/teachers-wide
  * Tüm öğretmenlerin ders + ÖÇG + kulüp etüt programı (tam ekran matris).
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const authGuard = await requireSchoolScheduleRead(request)
+  if (!authGuard.ok) return authGuard.response
   try {
     const [staff, schedules, studySessions, clubSchedules, examProctors] = await Promise.all([
       prisma.staff.findMany({

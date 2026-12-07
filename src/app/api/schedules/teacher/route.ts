@@ -1,5 +1,5 @@
-import { requireStaff } from "@/lib/auth/api-guard"
 import { NextRequest, NextResponse } from "next/server"
+import { resolveScheduleReader } from "@/lib/schedules/read-access"
 import { prisma } from "@/lib/prisma"
 
 /**
@@ -10,11 +10,13 @@ import { prisma } from "@/lib/prisma"
  * - teacherId: string (zorunlu)
  */
 export async function GET(request: NextRequest) {
-  const authGuard = await requireStaff(request)
+  const authGuard = await resolveScheduleReader(request)
   if (!authGuard.ok) return authGuard.response
   try {
     const { searchParams } = new URL(request.url)
-    const teacherId = searchParams.get("teacherId")
+    const teacherId = authGuard.value.ownOnly
+      ? authGuard.value.actor.staffId
+      : searchParams.get("teacherId")
 
     if (!teacherId) {
       return NextResponse.json(

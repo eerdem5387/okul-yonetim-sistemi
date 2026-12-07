@@ -1,5 +1,6 @@
 "use client"
 import { notify } from "@/lib/notify"
+import { canEditTuitionFeesInBrowser } from "@/lib/students/tuition-access"
 import { isoDateTR } from "@/lib/dates"
 
 import { useCallback, useEffect, useState } from "react"
@@ -289,6 +290,11 @@ export default function StudentDetailDashboardPage() {
   const [editMode, setEditMode] = useState(false)
   const [saving, setSaving] = useState(false)
   const [editForm, setEditForm] = useState<Record<string, string>>({})
+  // İlan edilen / öğrenci ücreti: yalnızca kurucu ve sistem yöneticisi düzenler (sunucu da doğrular)
+  const [canEditFees, setCanEditFees] = useState(false)
+  useEffect(() => {
+    setCanEditFees(canEditTuitionFeesInBrowser())
+  }, [])
 
   const loadData = useCallback(async () => {
     setLoading(true)
@@ -654,17 +660,24 @@ export default function StudentDetailDashboardPage() {
                     ["fatherPhone", "Baba telefon"],
                     ["announcedTuitionFee", "İlan edilen ücret"],
                     ["studentTuitionFee", "Öğrenci ücreti"],
-                  ].map(([key, label]) => (
-                    <div key={key} className="space-y-1">
-                      <Label htmlFor={key}>{label}</Label>
-                      <Input
-                        id={key}
-                        type={key === "birthDate" ? "date" : "text"}
-                        value={editForm[key] || ""}
-                        onChange={(e) => setEditForm((f) => ({ ...f, [key]: e.target.value }))}
-                      />
-                    </div>
-                  ))}
+                  ].map(([key, label]) => {
+                    const lockedFee =
+                      (key === "announcedTuitionFee" || key === "studentTuitionFee") && !canEditFees
+                    return (
+                      <div key={key} className="space-y-1">
+                        <Label htmlFor={key}>{label}</Label>
+                        <Input
+                          id={key}
+                          type={key === "birthDate" ? "date" : "text"}
+                          value={editForm[key] || ""}
+                          onChange={(e) => setEditForm((f) => ({ ...f, [key]: e.target.value }))}
+                          readOnly={lockedFee}
+                          title={lockedFee ? "Yalnızca kurucu ve sistem yöneticisi düzenleyebilir" : undefined}
+                          className={lockedFee ? "bg-gray-100 cursor-not-allowed" : undefined}
+                        />
+                      </div>
+                    )
+                  })}
                   <div className="space-y-1">
                     <Label htmlFor="bookPaymentPaid">Kitap durumu</Label>
                     <select

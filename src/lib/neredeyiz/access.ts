@@ -72,13 +72,13 @@ export async function requireNeredeyizManager(request: NextRequest, action: Perm
   return base
 }
 
-/** Akademik yıl / okul takvimi değişiklikleri: settings.edit */
+/** Akademik yıl / okul takvimi değişiklikleri: academic_calendar.edit (settings.edit de kapsar) */
 export async function requireSettingsEdit(request: NextRequest): Promise<GuardResult> {
   const base = await requireStaff(request)
   if (!base.ok) return base
   const a = base.actor
-  if (a.superAdmin || (await hasPermission(a.staffId, a.department, "settings", "edit"))) return base
-  return { ok: false, response: forbidden("Akademik takvimi değiştirmek için Ayarlar düzenleme yetkisi gerekir.") }
+  if (a.superAdmin || (await hasPermission(a.staffId, a.department, "academic_calendar", "edit"))) return base
+  return { ok: false, response: forbidden("Akademik takvimi değiştirmek için Akademik Takvim düzenleme yetkisi gerekir.") }
 }
 
 /** Öğretmen yalnızca kendi verisini sorgulayabilir; diğerleri neredeyiz.view ile herkesi. */

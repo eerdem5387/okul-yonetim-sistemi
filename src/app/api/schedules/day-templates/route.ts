@@ -1,4 +1,4 @@
-import { requireStaff } from "@/lib/auth/api-guard"
+import { requireStaff, requireStaffAccess } from "@/lib/auth/api-guard"
 import { NextRequest, NextResponse } from "next/server"
 import type { DayTemplateScope } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
@@ -150,7 +150,7 @@ export async function GET(request: NextRequest) {
 
 /** PUT /api/schedules/day-templates — body: { band, scope?, slots } */
 export async function PUT(request: NextRequest) {
-  const authGuard = await requireStaff(request)
+  const authGuard = await requireStaffAccess(request, { module: "schedules", action: "edit" }, { module: "settings", action: "edit" })
   if (!authGuard.ok) return authGuard.response
   try {
     const body = await request.json().catch(() => ({}))

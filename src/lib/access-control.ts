@@ -1,7 +1,8 @@
 import { NextRequest } from "next/server"
 import { resolveStaffActor } from "@/lib/hr/actor"
 import { readBearerToken, verifySessionToken } from "@/lib/auth/session-token"
-import { hasPermission } from "@/lib/permissions"
+import { hasPermission, type PermissionAction } from "@/lib/permissions"
+import { prisma } from "@/lib/prisma"
 
 async function resolveStaffIdFromRequest(request: NextRequest): Promise<string | null> {
   const actor = await resolveStaffActor(request)
@@ -15,15 +16,18 @@ async function resolveStaffIdFromRequest(request: NextRequest): Promise<string |
 }
 
 /**
- * Faaliyet Yönetimi erişim kontrolü
+ * Faaliyet Yönetimi erişim kontrolü — `action` modül işlemi (varsayılan görüntüleme).
+ * Değiştiren uçlar kendi işlemini ister: oluştur → create, düzenle → edit, sil → delete,
+ * katılımcı onayı → approve.
  */
 export async function checkActivityAccess(
-  request: NextRequest
+  request: NextRequest,
+  action: PermissionAction = "view"
 ): Promise<{ hasAccess: boolean; staffId: string | null }> {
   try {
     const actor = await resolveStaffActor(request)
     if (actor) {
-      const ok = await hasPermission(actor.staffId, actor.department, "activity_events", "view")
+      const ok = await hasPermission(actor.staffId, actor.department, "activity_events", action)
       return { hasAccess: ok, staffId: actor.staffId }
     }
 
@@ -34,6 +38,25 @@ export async function checkActivityAccess(
   } catch {
     return { hasAccess: false, staffId: null }
   }
+}
+
+/**
+ * Belirli bir faaliyette değişiklik yapabilir mi? Sorumlu öğretmen ya da oluşturan kişi
+ * her zaman; diğerleri yalnızca faaliyet onaylama yetkisiyle (koordinatör / yönetim).
+ * Öğretmenlere varsayılan açılan düzenleme yetkisi böylece kendi faaliyetleriyle sınırlı kalır.
+ */
+export async function canActOnActivity(
+  staffId: string | null,
+  activity: { teacherId: string; createdBy: string }
+): Promise<boolean> {
+  if (!staffId) return false
+  if (activity.teacherId === staffId || activity.createdBy === staffId) return true
+  const staff = await prisma.staff.findUnique({
+    where: { id: staffId },
+    select: { department: true, isActive: true },
+  })
+  if (!staff?.isActive) return false
+  return hasPermission(staffId, staff.department, "activity_events", "approve")
 }
 
 /**

@@ -1,4 +1,5 @@
-import { requireStaff } from "@/lib/auth/api-guard"
+import { requireStaffAccess } from "@/lib/auth/api-guard"
+import { resolveScheduleReader } from "@/lib/schedules/read-access"
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { assignStudentToClubGroup } from "@/lib/schedules/student-activity-conflicts"
@@ -18,10 +19,25 @@ export async function GET(
   _request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const authGuard = await requireStaff(_request)
+  const authGuard = await resolveScheduleReader(_request)
   if (!authGuard.ok) return authGuard.response
   try {
     const { id } = await context.params
+    if (authGuard.value.ownOnly) {
+      const own = await prisma.clubSchedule.findFirst({
+        where: {
+          id,
+          OR: [
+            { instructorId: authGuard.value.actor.staffId },
+            { instructorId: null, club: { instructorId: authGuard.value.actor.staffId } },
+          ],
+        },
+        select: { id: true },
+      })
+      if (!own) {
+        return NextResponse.json({ error: "Yalnızca kendi ders programınızı görüntüleyebilirsiniz." }, { status: 403 })
+      }
+    }
     const { roster, error } = await loadClubScheduleRoster(id)
     if (error || !roster) {
       return NextResponse.json({ error: error || "Bulunamadı" }, { status: 404 })
@@ -42,7 +58,7 @@ export async function POST(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const authGuard = await requireStaff(request)
+  const authGuard = await requireStaffAccess(request, { module: "schedules", action: "edit" }, { module: "clubs", action: "edit" })
   if (!authGuard.ok) return authGuard.response
   try {
     const { id: clubScheduleId } = await context.params

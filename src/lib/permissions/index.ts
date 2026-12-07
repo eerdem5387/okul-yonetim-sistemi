@@ -10,6 +10,7 @@ import {
 } from "./constants"
 import { implyViewKeys } from "./access"
 import { isPrimarySystemAdminStaffId } from "./system-admin"
+import { DEFAULT_DEPARTMENT_PERMISSIONS } from "./defaults"
 
 export { PERMISSION_MODULES, PERMISSION_ACTIONS, PERMISSION_ACTION_LABELS } from "./constants"
 export type { PermissionModuleDef, PermissionAction } from "./constants"
@@ -22,18 +23,15 @@ export {
   editablePermissionModules,
   fullPermissionKeysForModule,
 } from "./constants"
+export { departmentDefaultKeys } from "./defaults"
 
 const SUPER_ADMIN_DEPT: StaffDepartment = "SUPER_ADMIN"
 
-/** Kurucu: finans paneli varsayılan açık (StaffPermission şart değil) */
-const DEFAULT_DEPARTMENT_PERMISSIONS: Partial<
-  Record<StaffDepartment, Array<{ module: string; action: PermissionAction }>>
-> = {
-  KURUCU: [
-    { module: "finance", action: "view" },
-    { module: "finance", action: "approve" },
-  ],
-}
+/** Üst modül yetkisi alt modülü de kapsar: Ayarlar → Akademik Takvim */
+const IMPLIED_BY: Record<string, string> = { academic_calendar: "settings" }
+
+const LEGACY_GEZI_ACTIONS: PermissionAction[] = ["view", "create", "edit", "delete", "export"]
+const LEGACY_IB_ACTIONS: PermissionAction[] = ["view", "create", "edit", "delete", "export", "approve"]
 
 export function isSuperAdmin(department: StaffDepartment, staffId?: string): boolean {
   if (staffId && isPrimarySystemAdminStaffId(staffId)) return true
@@ -79,6 +77,9 @@ export async function hasPermission(
   // Yetkilendirme: yalnızca süper yönetici (StaffPermission ile devredilemez)
   if (module === ADMIN_ONLY_PERMISSION_MODULE_ID) return false
 
+  const parent = IMPLIED_BY[module]
+  if (parent && (await hasPermission(staffId, department, parent, action))) return true
+
   const key = permissionKey(module, action)
   const map = await getStaffPermissionMap(staffId)
   if (map.has(key)) return map.get(key) === true
@@ -88,40 +89,21 @@ export async function hasPermission(
     }
   }
 
-  if (department === "OGRETMEN") {
+  if (departmentFallbackAllows(department, module, action)) return true
+
+  // Eski boolean bayraklar (Gezi / IB) — yalnızca öğretmenlerde
+  if (department === "OGRETMEN" && (module === "gezi" || module === "activity_events")) {
     const staff = await prisma.staff.findUnique({
       where: { id: staffId },
       select: { hasGeziAccess: true, hasIbAccess: true },
     })
-    if (!staff) return false
-    if (module === "gezi" && staff.hasGeziAccess) return true
-    if (module === "activity_events" && staff.hasIbAccess) return true
-    if (module === "homework" || module === "attendance") {
-      return action === "view" || action === "create" || action === "edit"
-    }
-    // İç haberleşme: herkese yalnızca görüntüleme; resmi gönderim ayrıca grant ister
-    if (module === "messaging") {
-      return action === "view"
-    }
-    return false
-  }
-
-  // Rehberlik / baş rehberlik: atandıkları ders ve etütlerde yoklama alabilir
-  if (department === "REHBERLIK" || department === "BAS_REHBERLIK") {
-    if (module === "attendance") {
-      return action === "view" || action === "create" || action === "edit"
-    }
-    if (module === "messaging") {
-      return action === "view"
-    }
+    if (module === "gezi" && staff?.hasGeziAccess) return true
+    if (module === "activity_events" && staff?.hasIbAccess) return true
   }
 
   // Tüm aktif personel: iç haberleşme menüsü / görüntüleme
-  if (module === "messaging" && action === "view") {
-    return true
-  }
-
-  return departmentFallbackAllows(department, module, action)
+  // (resmi gönderim — messaging.create — ayrıca grant ister)
+  return module === "messaging" && action === "view"
 }
 
 export async function getEffectivePermissionKeys(
@@ -138,43 +120,32 @@ export async function getEffectivePermissionKeys(
     if (granted && !k.startsWith(`${ADMIN_ONLY_PERMISSION_MODULE_ID}.`)) keys.add(k)
   }
 
+  for (const p of DEFAULT_DEPARTMENT_PERMISSIONS[department] ?? []) {
+    const k = permissionKey(p.module, p.action)
+    if (map.get(k) !== false) keys.add(k)
+  }
+
   if (department === "OGRETMEN") {
-    keys.add(permissionKey("dashboard", "view"))
     const staff = await prisma.staff.findUnique({
       where: { id: staffId },
       select: { hasGeziAccess: true, hasIbAccess: true },
     })
-    if (staff?.hasGeziAccess) {
-      ;["view", "create", "edit", "delete", "export"].forEach((a) => keys.add(permissionKey("gezi", a)))
+    // Eski bayraklar da açıkça kapatılmış (granted=false) yetkiyi geri açmaz
+    const addUnlessRevoked = (k: string) => {
+      if (map.get(k) !== false) keys.add(k)
     }
-    if (staff?.hasIbAccess) {
-      ;["view", "create", "edit", "delete", "export", "approve"].forEach((a) =>
-        keys.add(permissionKey("activity_events", a))
-      )
-    }
-    ;["homework", "attendance", "neredeyiz", "student_comments", "students"].forEach((mod) => {
-      ;["view", "create", "edit"].forEach((a) => keys.add(permissionKey(mod, a)))
-    })
-    keys.add(permissionKey("messaging", "view"))
-    // Ders Programım öğretmen paneline özel; okul ders programı yönetimi
-    // yalnızca yetkilendirmeden verilen schedules.* ile açılır.
-    implyViewKeys(keys)
-    stripNonSuperAdminKeys(keys)
-    return Array.from(keys)
-  }
-
-  if (department === "REHBERLIK" || department === "BAS_REHBERLIK") {
-    ;["view", "create", "edit"].forEach((a) => keys.add(permissionKey("attendance", a)))
-  }
-
-  const fallback = DEFAULT_DEPARTMENT_PERMISSIONS[department] ?? []
-  for (const p of fallback) {
-    const k = permissionKey(p.module, p.action)
-    if (!map.has(k)) keys.add(k)
+    if (staff?.hasGeziAccess) LEGACY_GEZI_ACTIONS.forEach((a) => addUnlessRevoked(permissionKey("gezi", a)))
+    if (staff?.hasIbAccess) LEGACY_IB_ACTIONS.forEach((a) => addUnlessRevoked(permissionKey("activity_events", a)))
   }
 
   // İç haberleşme her personelde görünür; gönderim (messaging.create) yalnızca native/grant
   keys.add(permissionKey("messaging", "view"))
+
+  for (const [child, parent] of Object.entries(IMPLIED_BY)) {
+    for (const k of [...keys]) {
+      if (k.startsWith(`${parent}.`)) keys.add(`${child}.${k.slice(parent.length + 1)}`)
+    }
+  }
 
   implyViewKeys(keys)
   stripNonSuperAdminKeys(keys)

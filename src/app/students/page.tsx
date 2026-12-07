@@ -1,5 +1,6 @@
 "use client"
 import { notify } from "@/lib/notify"
+import { canEditTuitionFeesInBrowser } from "@/lib/students/tuition-access"
 import { CopyAddressButton } from "@/components/registration/CopyAddressButton"
 import { isoDateTR } from "@/lib/dates"
 
@@ -134,6 +135,8 @@ export default function StudentsPage() {
   const [leaveDate, setLeaveDate] = useState(() => isoDateTR())
   const [leaveSaving, setLeaveSaving] = useState(false)
   const [userRole, setUserRole] = useState<string | null>(null)
+  // İlan edilen / öğrenci ücreti: yalnızca kurucu ve sistem yöneticisi düzenler
+  const [canEditFees, setCanEditFees] = useState(false)
   const [overview, setOverview] = useState<StudentsOverview | null>(null)
   const [overviewLoading, setOverviewLoading] = useState(true)
   const [gradeSectionsOpen, setGradeSectionsOpen] = useState<Record<number, boolean>>({})
@@ -222,6 +225,7 @@ export default function StudentsPage() {
     if (typeof window !== "undefined") {
       const role = localStorage.getItem("auth_role")
       setUserRole(role)
+      setCanEditFees(canEditTuitionFeesInBrowser())
     }
   }, [])
 
@@ -1589,8 +1593,8 @@ export default function StudentsPage() {
                 </div>
               </div>
 
-              {/* Öğrenim Ücreti - Admin düzenleyebilir, Müdür ve Öğrenci İşleri salt okunur görebilir */}
-              {(userRole === "admin" || userRole === "principal" || userRole === "student_affairs") && (
+              {/* Öğrenim Ücreti - Kurucu ve sistem yöneticisi düzenler; müdür, öğrenci işleri ve baş rehberlik salt okunur görür */}
+              {(userRole === "admin" || userRole === "principal" || userRole === "student_affairs" || userRole === "head_counselor") && (
                 <div className="border-t pt-3 sm:pt-4">
                   <h3 className="text-base sm:text-lg font-semibold mb-3 sm:mb-4">Öğrenim Ücreti</h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
@@ -1602,8 +1606,8 @@ export default function StudentsPage() {
                         value={formData.announcedTuitionFee}
                         onChange={(e) => setFormData({ ...formData, announcedTuitionFee: e.target.value })}
                         placeholder="Örn: 50.000 TL"
-                        readOnly={userRole !== "admin"}
-                        className={`h-9 sm:h-10 text-xs sm:text-sm ${userRole !== "admin" ? "bg-gray-100 cursor-not-allowed" : ""}`}
+                        readOnly={!canEditFees}
+                        className={`h-9 sm:h-10 text-xs sm:text-sm ${!canEditFees ? "bg-gray-100 cursor-not-allowed" : ""}`}
                       />
                     </div>
                     <div>
@@ -1614,8 +1618,8 @@ export default function StudentsPage() {
                         value={formData.studentTuitionFee}
                         onChange={(e) => setFormData({ ...formData, studentTuitionFee: e.target.value })}
                         placeholder="Örn: 45.000 TL"
-                        readOnly={userRole !== "admin"}
-                        className={`h-9 sm:h-10 text-xs sm:text-sm ${userRole !== "admin" ? "bg-gray-100 cursor-not-allowed" : ""}`}
+                        readOnly={!canEditFees}
+                        className={`h-9 sm:h-10 text-xs sm:text-sm ${!canEditFees ? "bg-gray-100 cursor-not-allowed" : ""}`}
                       />
                     </div>
                   </div>

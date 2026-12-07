@@ -6,7 +6,7 @@ export async function PUT(
   request: NextRequest,
   context: { params: Promise<{ id: string; pid: string }> }
 ) {
-  const { hasAccess, staffId } = await checkActivityAccess(request)
+  const { hasAccess, staffId } = await checkActivityAccess(request, "approve")
   if (!hasAccess) {
     return NextResponse.json({ error: "Yetkisiz erişim" }, { status: 403 })
   }

@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client"
 import { implyViewKeys } from "./access"
-import { ADMIN_ONLY_PERMISSION_MODULE_ID } from "./constants"
+import { ADMIN_ONLY_PERMISSION_MODULE_ID, permissionKey } from "./constants"
+import { departmentDefaultKeys } from "./defaults"
 
 export type PermissionEntryInput = {
   module: string
@@ -38,18 +39,32 @@ export function normalizeGrantedEntries(
   })
 }
 
+/**
+ * Kişinin yetkilerini ekrandaki işaretlere göre baştan yazar.
+ * `entries` yalnızca işaretli kutuları taşır. Departman varsayılanı olup işareti
+ * kaldırılan yetkiler granted=false olarak yazılır; yoksa varsayılan geri açılırdı.
+ */
 export async function replaceStaffPermissions(
   tx: Prisma.TransactionClient,
   staffId: string,
-  entries: PermissionEntryInput[]
+  entries: PermissionEntryInput[],
+  department: string
 ): Promise<void> {
   await tx.staffPermission.deleteMany({ where: { staffId } })
-  const toCreate = normalizeGrantedEntries(entries).map((e) => ({
-    staffId,
-    module: e.module,
-    action: e.action,
-    granted: true,
-  }))
+  const granted = normalizeGrantedEntries(entries)
+  const grantedKeys = new Set(granted.map((e) => permissionKey(e.module, e.action)))
+  const toCreate: Array<{ staffId: string; module: string; action: string; granted: boolean }> =
+    granted.map((e) => ({
+      staffId,
+      module: e.module,
+      action: e.action,
+      granted: true,
+    }))
+  for (const key of departmentDefaultKeys(department)) {
+    if (grantedKeys.has(key)) continue
+    const dot = key.indexOf(".")
+    toCreate.push({ staffId, module: key.slice(0, dot), action: key.slice(dot + 1), granted: false })
+  }
   if (toCreate.length > 0) {
     await tx.staffPermission.createMany({ data: toCreate })
   }

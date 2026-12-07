@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server"
+import { resolveScheduleReader } from "@/lib/schedules/read-access"
 import { prisma } from "@/lib/prisma"
 import { Prisma } from "@prisma/client"
 import { isStaffEligibleAsScheduleInstructor } from "@/lib/staff-counseling"
 import { syncScheduleToNeredeyiz } from "@/lib/neredeyiz/sync"
 import { recordScheduleChange, toSlot } from "@/lib/neredeyiz/schedule-changes"
 import { resolveStaffActor } from "@/lib/hr/actor"
+import { requireStaffAccess } from "@/lib/auth/api-guard"
 
 /**
  * İki zaman aralığının çakışıp çakışmadığını kontrol eder
@@ -41,6 +43,8 @@ function hasTimeConflict(start1: string, end1: string, start2: string, end2: str
  * - dayOfWeek?: number - Belirli bir günün dersleri
  */
 export async function GET(request: NextRequest) {
+  const authGuard = await resolveScheduleReader(request)
+  if (!authGuard.ok) return authGuard.response
   try {
     const { searchParams } = new URL(request.url)
     const classId = searchParams.get("classId")
@@ -55,6 +59,11 @@ export async function GET(request: NextRequest) {
 
     if (teacherId) {
       whereConditions.teacherId = teacherId
+    }
+
+    // Öğretmen: yalnızca kendi dersleri (okul programı yetkisi yoksa)
+    if (authGuard.value.ownOnly) {
+      whereConditions.teacherId = authGuard.value.actor.staffId
     }
 
     if (dayOfWeek) {
@@ -121,6 +130,8 @@ export async function GET(request: NextRequest) {
  * Yönetici/Müdür için direkt aktif ders eklenir.
  */
 export async function POST(request: NextRequest) {
+  const authGuard = await requireStaffAccess(request, { module: "schedules", action: "create" }, { module: "staff", action: "edit" })
+  if (!authGuard.ok) return authGuard.response
   try {
     const body = await request.json()
     const {

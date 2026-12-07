@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
+import { requireSchoolScheduleRead } from "@/lib/schedules/read-access"
+import { requireStaffAccess } from "@/lib/auth/api-guard"
 import { prisma } from "@/lib/prisma"
 import { normalizeClubGradeLevels } from "@/lib/club-grade-levels"
 
@@ -46,7 +48,9 @@ function parseGradeLevels(body: Record<string, unknown>): number[] {
 }
 
 /** GET /api/study-groups — grup listesi (öğrenci + atamalar) */
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const authGuard = await requireSchoolScheduleRead(request)
+  if (!authGuard.ok) return authGuard.response
   try {
     const groups = await prisma.studyGroup.findMany({
       where: { isActive: true },
@@ -62,6 +66,8 @@ export async function GET() {
 
 /** POST /api/study-groups — isim + sınıf düzeyleri + öğrenciler */
 export async function POST(request: NextRequest) {
+  const authGuard = await requireStaffAccess(request, { module: "schedules", action: "create" })
+  if (!authGuard.ok) return authGuard.response
   try {
     const body = await request.json().catch(() => ({}))
     const name = String(body.name ?? "").trim()

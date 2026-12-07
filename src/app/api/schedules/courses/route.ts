@@ -1,4 +1,4 @@
-import { requireStaff } from "@/lib/auth/api-guard"
+import { requireStaff, requireStaffAccess } from "@/lib/auth/api-guard"
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { ensureCourseLinkedToBranch, upsertBranchByName } from "@/lib/branches"
@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
 
 /** POST /api/schedules/courses — { name } */
 export async function POST(request: NextRequest) {
-  const authGuard = await requireStaff(request)
+  const authGuard = await requireStaffAccess(request, { module: "schedules", action: "create" })
   if (!authGuard.ok) return authGuard.response
   try {
     const body = await request.json().catch(() => ({}))
@@ -99,7 +99,7 @@ export async function POST(request: NextRequest) {
 
 /** PUT /api/schedules/courses — { id, name?, isActive?, sortOrder? } */
 export async function PUT(request: NextRequest) {
-  const authGuard = await requireStaff(request)
+  const authGuard = await requireStaffAccess(request, { module: "schedules", action: "edit" })
   if (!authGuard.ok) return authGuard.response
   try {
     const body = await request.json().catch(() => ({}))
@@ -133,7 +133,7 @@ export async function PUT(request: NextRequest) {
 
 /** DELETE /api/schedules/courses?id= */
 export async function DELETE(request: NextRequest) {
-  const authGuard = await requireStaff(request)
+  const authGuard = await requireStaffAccess(request, { module: "schedules", action: "delete" })
   if (!authGuard.ok) return authGuard.response
   try {
     const id = request.nextUrl.searchParams.get("id")?.trim()

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { checkActivityAccess } from "@/lib/access-control"
+import { canActOnActivity, checkActivityAccess } from "@/lib/access-control"
 import { Prisma } from "@prisma/client"
 import { resolveAcademicYearIdForDate } from "@/lib/activity-academic-year"
 import {
@@ -60,7 +60,7 @@ export async function PUT(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const { hasAccess } = await checkActivityAccess(request)
+  const { hasAccess, staffId } = await checkActivityAccess(request, "edit")
   if (!hasAccess) {
     return NextResponse.json({ error: "Yetkisiz erişim" }, { status: 403 })
   }
@@ -75,6 +75,12 @@ export async function PUT(
     })
     if (!existing) {
       return NextResponse.json({ error: "Faaliyet bulunamadı" }, { status: 404 })
+    }
+    if (!(await canActOnActivity(staffId, existing))) {
+      return NextResponse.json(
+        { error: "Yalnızca kendi faaliyetlerinizi düzenleyebilirsiniz" },
+        { status: 403 }
+      )
     }
 
     const {
@@ -244,7 +250,7 @@ export async function DELETE(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const { hasAccess } = await checkActivityAccess(request)
+  const { hasAccess, staffId } = await checkActivityAccess(request, "delete")
   if (!hasAccess) {
     return NextResponse.json({ error: "Yetkisiz erişim" }, { status: 403 })
   }
@@ -259,6 +265,12 @@ export async function DELETE(
 
     if (!existing) {
       return NextResponse.json({ error: "Faaliyet bulunamadı" }, { status: 404 })
+    }
+    if (!(await canActOnActivity(staffId, existing))) {
+      return NextResponse.json(
+        { error: "Yalnızca kendi faaliyetlerinizi silebilirsiniz" },
+        { status: 403 }
+      )
     }
 
     const hasApproved = existing.participants.some(

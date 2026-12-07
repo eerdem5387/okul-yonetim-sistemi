@@ -86,6 +86,8 @@ export const PERMISSION_MODULES: PermissionModuleDef[] = [
   { id: "student_comments", label: "Öğrenci Görüşleri", group: "Akademik", actions: ["view", "create", "edit", "delete"] },
   { id: "neredeyiz", label: "Neredeyiz?", group: "Akademik", actions: ["view", "create", "edit", "delete", "approve", "export"] },
   { id: "settings", label: "Ayarlar", group: "Sistem", actions: ["view", "edit"] },
+  // Ayarlar yetkisi akademik takvimi de kapsar (bkz. permissions/index.ts IMPLIED_BY)
+  { id: "academic_calendar", label: "Akademik Takvim", group: "Sistem", actions: ["view", "edit"] },
 ]
 
 /** Personel matrisinde devredilemez; yalnızca SUPER_ADMIN bu modüle erişir */

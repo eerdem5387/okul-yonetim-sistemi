@@ -1,4 +1,5 @@
-import { requireStaff } from "@/lib/auth/api-guard"
+import { requireStaffAccess } from "@/lib/auth/api-guard"
+import { resolveScheduleReader } from "@/lib/schedules/read-access"
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import {
@@ -12,13 +13,17 @@ export const dynamic = "force-dynamic"
 
 /** GET /api/schedules/grade-etut-exams */
 export async function GET(request: NextRequest) {
-  const authGuard = await requireStaff(request)
+  const authGuard = await resolveScheduleReader(request)
   if (!authGuard.ok) return authGuard.response
   try {
     const [exams, etutSlots] = await Promise.all([
       listGradeEtutExams(),
       loadEtutSlots(),
     ])
+    if (authGuard.value.ownOnly) {
+      const me = authGuard.value.actor.staffId
+      return NextResponse.json({ exams: exams.filter((e) => e.proctors.some((p) => p.teacherId === me)), etutSlots })
+    }
     return NextResponse.json({ exams, etutSlots })
   } catch (error) {
     console.error("[grade-etut-exams GET]", error)
@@ -156,7 +161,7 @@ async function writeBlock(input: BlockInput, removeIds: string[] = []) {
  * allEtutSlots=true → o günün tüm etüt saatlerine deneme yazar.
  */
 export async function POST(request: NextRequest) {
-  const authGuard = await requireStaff(request)
+  const authGuard = await requireStaffAccess(request, { module: "schedules", action: "create" })
   if (!authGuard.ok) return authGuard.response
   try {
     const input = await parseBlock(await request.json())
@@ -177,7 +182,7 @@ export async function POST(request: NextRequest) {
  * Yeni seçimde olmayan eski saatler silinir; düzey/gün değiştirilebilir.
  */
 export async function PUT(request: NextRequest) {
-  const authGuard = await requireStaff(request)
+  const authGuard = await requireStaffAccess(request, { module: "schedules", action: "edit" })
   if (!authGuard.ok) return authGuard.response
   try {
     const body = await request.json()

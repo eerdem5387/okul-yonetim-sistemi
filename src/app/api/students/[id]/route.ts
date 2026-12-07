@@ -3,7 +3,8 @@ import { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { getRenewalTargetYear } from "@/lib/academic-year-contract-server"
 import { normalizeRegistrationStatusOverride } from "@/lib/student-registration-meta"
-import { isSystemAdmin, requireStaff, requireStaffAccess } from "@/lib/auth/api-guard"
+import { requireStaff, requireStaffAccess } from "@/lib/auth/api-guard"
+import { canEditTuitionFees } from "@/lib/students/tuition-access"
 import { normalizeTcInput, parseBirthDateInput } from "@/lib/students/student-input"
 import { syncPreEnrollmentFlagsSafe } from "@/lib/pre-enrollment"
 
@@ -113,9 +114,9 @@ export async function PUT(
             }
         }
 
-        // Öğrenim ücreti alanları yalnızca sistem yöneticisi tarafından güncellenebilir (sunucuda doğrulanır).
+        // Öğrenim ücreti alanları yalnızca kurucu ve sistem yöneticisi tarafından güncellenebilir.
         // Yetkisi olmayan kullanıcıdan gelen değerler yok sayılır; mevcut değerler korunur.
-        if (isSystemAdmin(actor)) {
+        if (canEditTuitionFees(actor.department, actor.staffId)) {
             if (announcedTuitionFee !== undefined) {
                 updateData.announcedTuitionFee = announcedTuitionFee || null
             }

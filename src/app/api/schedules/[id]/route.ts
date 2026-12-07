@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server"
+import { resolveScheduleReader } from "@/lib/schedules/read-access"
 import { prisma } from "@/lib/prisma"
 import { Prisma } from "@prisma/client"
 import { isStaffEligibleAsScheduleInstructor } from "@/lib/staff-counseling"
 import { syncScheduleToNeredeyiz } from "@/lib/neredeyiz/sync"
 import { recordScheduleChange, toSlot } from "@/lib/neredeyiz/schedule-changes"
 import { resolveStaffActor } from "@/lib/hr/actor"
+import { requireStaffAccess } from "@/lib/auth/api-guard"
 
 /**
  * İki zaman aralığının çakışıp çakışmadığını kontrol eder
@@ -39,6 +41,8 @@ export async function GET(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const authGuard = await resolveScheduleReader(request)
+  if (!authGuard.ok) return authGuard.response
   try {
     const params = await context.params
     const { id } = params
@@ -79,6 +83,9 @@ export async function GET(
         { status: 404 }
       )
     }
+    if (authGuard.value.ownOnly && schedule.teacherId !== authGuard.value.actor.staffId) {
+      return NextResponse.json({ error: "Yalnızca kendi ders programınızı görüntüleyebilirsiniz." }, { status: 403 })
+    }
 
     return NextResponse.json({ schedule })
   } catch (error) {
@@ -108,6 +115,8 @@ export async function PUT(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const authGuard = await requireStaffAccess(request, { module: "schedules", action: "edit" }, { module: "staff", action: "edit" })
+  if (!authGuard.ok) return authGuard.response
   try {
     const params = await context.params
     const { id: scheduleId } = params
@@ -342,6 +351,8 @@ export async function DELETE(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const authGuard = await requireStaffAccess(request, { module: "schedules", action: "delete" }, { module: "staff", action: "edit" })
+  if (!authGuard.ok) return authGuard.response
   try {
     const params = await context.params
     const { id: scheduleId } = params

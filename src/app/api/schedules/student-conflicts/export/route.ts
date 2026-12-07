@@ -1,5 +1,5 @@
 import { isoDateTR } from "@/lib/dates"
-import { requireStaff } from "@/lib/auth/api-guard"
+import { requireSchoolScheduleRead } from "@/lib/schedules/read-access"
 import type { NextRequest } from "next/server"
 import { NextResponse } from "next/server"
 import { findStudentConflictDetails } from "@/lib/schedules/student-activity-conflicts"
@@ -15,7 +15,7 @@ function sheetNameForGrade(level: number): string {
 }
 
 export async function GET(request: NextRequest) {
-  const authGuard = await requireStaff(request)
+  const authGuard = await requireSchoolScheduleRead(request)
   if (!authGuard.ok) return authGuard.response
   try {
     const students = await findStudentConflictDetails()

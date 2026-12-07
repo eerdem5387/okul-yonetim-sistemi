@@ -1,4 +1,5 @@
-import { requireStaff } from "@/lib/auth/api-guard"
+import { requireSchoolScheduleRead } from "@/lib/schedules/read-access"
+import { requireStaffAccess } from "@/lib/auth/api-guard"
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 
@@ -55,7 +56,7 @@ function parseStudentIds(raw: unknown): string[] {
 
 /** GET /api/club-groups — kulüp grupları + kulüp listesi (başvuranlar için) */
 export async function GET(request: NextRequest) {
-  const authGuard = await requireStaff(request)
+  const authGuard = await requireSchoolScheduleRead(request)
   if (!authGuard.ok) return authGuard.response
   try {
     const [groups, clubs] = await Promise.all([
@@ -102,7 +103,7 @@ export async function GET(request: NextRequest) {
 
 /** POST /api/club-groups — { clubId, name, notes?, studentIds? } */
 export async function POST(request: NextRequest) {
-  const authGuard = await requireStaff(request)
+  const authGuard = await requireStaffAccess(request, { module: "schedules", action: "create" })
   if (!authGuard.ok) return authGuard.response
   try {
     const body = await request.json().catch(() => ({}))

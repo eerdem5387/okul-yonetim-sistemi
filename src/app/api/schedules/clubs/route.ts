@@ -1,4 +1,5 @@
-import { requireStaff } from "@/lib/auth/api-guard"
+import { requireStaffAccess } from "@/lib/auth/api-guard"
+import { resolveScheduleReader } from "@/lib/schedules/read-access"
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import {
@@ -74,7 +75,7 @@ const scheduleInclude = {
 
 /** GET /api/schedules/clubs — kulüp programları + etüt slotları + kulüp/grup listesi */
 export async function GET(request: NextRequest) {
-  const authGuard = await requireStaff(request)
+  const authGuard = await resolveScheduleReader(request)
   if (!authGuard.ok) return authGuard.response
   try {
     const [schedules, clubs, groups, etutSlots, gradeEtutExams] = await Promise.all([
@@ -130,6 +131,18 @@ export async function GET(request: NextRequest) {
       listGradeEtutExams(),
     ])
 
+    if (authGuard.value.ownOnly) {
+      // Öğretmen: yalnızca kendi kulüp etütleri ve deneme gözetmenlikleri
+      const me = authGuard.value.actor.staffId
+      return NextResponse.json({
+        schedules: schedules.filter((s) => (s.instructorId ?? s.club.instructorId) === me),
+        clubs: clubs.filter((c) => c.instructorId === me),
+        groups: groups.filter((g) => g.club.instructorId === me),
+        etutSlots,
+        gradeEtutExams: gradeEtutExams.filter((e) => e.proctors.some((p) => p.teacherId === me)),
+      })
+    }
+
     return NextResponse.json({ schedules, clubs, groups, etutSlots, gradeEtutExams })
   } catch (error) {
     console.error("Error fetching club schedules:", error)
@@ -139,7 +152,7 @@ export async function GET(request: NextRequest) {
 
 /** POST /api/schedules/clubs — { clubGroupId? | clubId, dayOfWeek, startTime, endTime, room?, notes?, instructorId? } */
 export async function POST(request: NextRequest) {
-  const authGuard = await requireStaff(request)
+  const authGuard = await requireStaffAccess(request, { module: "schedules", action: "create" }, { module: "clubs", action: "create" }, { module: "clubs", action: "edit" })
   if (!authGuard.ok) return authGuard.response
   try {
     const body = await request.json().catch(() => ({}))

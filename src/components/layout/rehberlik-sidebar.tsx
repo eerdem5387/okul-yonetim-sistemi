@@ -19,6 +19,7 @@ import {
   Contact,
   Calendar,
   Archive,
+  UserPlus,
 } from "lucide-react"
 import { useState, useEffect, useMemo } from "react"
 import { UnreadBadge } from "@/components/comms/UnreadBadge"
@@ -40,9 +41,14 @@ const baseNavigation: NavDef[] = [
   { name: "Kulüp Yönetimi", href: "/rehberlik/clubs", icon: Users, module: "clubs", action: "view" },
   { name: "Faaliyet Yönetimi", href: "/faaliyet-yonetimi", icon: Award, module: "activity_events", action: "view" },
   { name: "Veli Görüşmeleri", href: "/rehberlik/veli-gorusmeleri", icon: MessageSquare, module: "parent_meetings", action: "view" },
+  { name: "Yoklama Al", href: "/rehberlik/yoklama", icon: ClipboardList, module: "attendance", action: "view" },
+  { name: "Devamsızlık", href: "/devamsizlik", icon: ClipboardList, module: "attendance", action: "view" },
+  { name: "Öğrenci Görüşleri", href: "/rehberlik/gorusler", icon: MessageSquare, module: "student_comments", action: "view" },
 ]
 
 const headCounselorNavigation: NavDef[] = [
+  { name: "Öğrenci Yönetimi", href: "/students", icon: UserPlus, module: "students", action: "view" },
+  { name: "Akademik Takvim", href: "/yonetim/akademik-takvim", icon: Calendar, module: "academic_calendar", action: "view" },
   { name: "Bursluluk Başvuruları", href: "/basvurular", icon: ClipboardList, module: "applications", action: "view" },
   { name: "Bursluluk Arşivi", href: "/basvurular/arsiv", icon: Archive, module: "applications", action: "view" },
   { name: "Yaz Okulu Başvuruları", href: "/yaz-okulu-basvurular", icon: ClipboardList, module: "applications", action: "view" },

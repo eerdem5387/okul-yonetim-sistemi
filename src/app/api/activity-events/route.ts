@@ -128,7 +128,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const { hasAccess, staffId } = await checkActivityAccess(request)
+  const { hasAccess, staffId } = await checkActivityAccess(request, "create")
   if (!hasAccess) {
     return NextResponse.json({ error: "Yetkisiz erişim" }, { status: 403 })
   }
