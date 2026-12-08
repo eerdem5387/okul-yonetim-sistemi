@@ -16,6 +16,7 @@ import {
   XCircle,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { getAuthHeaders } from "@/components/hr/hr-utils"
 import { useStaffPermissions, checkNavPermission } from "@/hooks/use-staff-permissions"
 
@@ -214,6 +215,10 @@ export default function YoklamalarPage() {
   const [report, setReport] = useState<Report | null>(null)
   const [loading, setLoading] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
+  const [exportType, setExportType] = useState<"ETUT" | "CLASS">("ETUT")
+  const [exportDate, setExportDate] = useState(today)
+  const [exportError, setExportError] = useState("")
   const [error, setError] = useState("")
   const [expanded, setExpanded] = useState<string | null>(null)
 
@@ -375,9 +380,9 @@ export default function YoklamalarPage() {
 
   const handleExport = async () => {
     setExporting(true)
+    setExportError("")
     try {
-      const params = new URLSearchParams({ dateFrom, dateTo, kind })
-      if (teacherId) params.set("teacherId", teacherId)
+      const params = new URLSearchParams({ date: exportDate, type: exportType })
       const res = await fetch(`/api/attendance/reports/export?${params}`, {
         headers: getAuthHeaders(),
       })
@@ -389,13 +394,14 @@ export default function YoklamalarPage() {
       const url = URL.createObjectURL(blob)
       const a = document.createElement("a")
       a.href = url
-      a.download = `yoklamalar_${dateFrom}_${dateTo}.xlsx`
+      a.download = `${exportType === "CLASS" ? "ders" : "etut"}-yoklamasi-${exportDate}.xlsx`
       document.body.appendChild(a)
       a.click()
       a.remove()
       URL.revokeObjectURL(url)
+      setExportOpen(false)
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Excel indirilemedi")
+      setExportError(e instanceof Error ? e.message : "Excel indirilemedi")
     } finally {
       setExporting(false)
     }
@@ -433,12 +439,15 @@ export default function YoklamalarPage() {
             Yenile
           </Button>
           {canExport ? (
-            <Button onClick={() => void handleExport()} disabled={exporting || !report}>
-              {exporting ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              ) : (
-                <Download className="mr-2 h-4 w-4" />
-              )}
+            <Button
+              onClick={() => {
+                setExportError("")
+                setExportDate(dateTo)
+                setExportType(kind === "CLASS" ? "CLASS" : "ETUT")
+                setExportOpen(true)
+              }}
+            >
+              <Download className="mr-2 h-4 w-4" />
               Excel indir
             </Button>
           ) : null}
@@ -989,6 +998,76 @@ export default function YoklamalarPage() {
         Planlanan oturumlar bugünkü ders/ÖÇG/kulüp programından hesaplanır. Program sonradan
         değiştirildiyse geçmiş günlerde küçük farklar görülebilir.
       </p>
+      <Dialog open={exportOpen} onOpenChange={(o) => !exporting && setExportOpen(o)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Yoklama listesi indir</DialogTitle>
+            <DialogDescription>
+              Seçtiğiniz günün her {exportType === "CLASS" ? "dersi" : "ÖÇG ve kulübü"} ayrı sütunda; altında öğrenciler ve
+              yoklama durumları.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <div className="text-sm font-medium text-gray-700">Program</div>
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    ["ETUT", "Etüt (ÖÇG + kulüp)"],
+                    ["CLASS", "Ders programı"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setExportType(id)}
+                    className={`rounded-lg border px-3 py-2 text-sm font-medium ${
+                      exportType === id
+                        ? "border-blue-600 bg-blue-50 text-blue-700"
+                        : "border-gray-200 text-gray-700 hover:bg-gray-50"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="export-date" className="text-sm font-medium text-gray-700">
+                Gün
+              </label>
+              <input
+                id="export-date"
+                type="date"
+                value={exportDate}
+                max={today}
+                onChange={(e) => setExportDate(e.target.value)}
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              />
+              {exportDate ? (
+                <div className="text-xs text-gray-500">
+                  {new Date(`${exportDate}T12:00:00`).toLocaleDateString("tr-TR", {
+                    weekday: "long",
+                    day: "numeric",
+                    month: "long",
+                    year: "numeric",
+                  })}
+                </div>
+              ) : null}
+            </div>
+            {exportError ? <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{exportError}</div> : null}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setExportOpen(false)} disabled={exporting}>
+              Vazgeç
+            </Button>
+            <Button onClick={() => void handleExport()} disabled={exporting || !exportDate || exportDate > today}>
+              {exporting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+              Excel indir
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
