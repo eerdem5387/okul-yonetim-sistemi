@@ -21,6 +21,7 @@ import {
   Pencil,
 } from "lucide-react"
 import { BasvuruDuzenle } from "./BasvuruDuzenle"
+import { BasvuruRaporu, RaporButonu } from "./BasvuruRaporu"
 
 interface Basvuru {
   id: string
@@ -119,6 +120,7 @@ export default function BasvurularView({ arsiv = false }: { arsiv?: boolean }) {
   const [searchTerm, setSearchTerm] = useState("")
   const [selectedBasvuru, setSelectedBasvuru] = useState<Basvuru | null>(null)
   const [duzenlenen, setDuzenlenen] = useState<Basvuru | null>(null)
+  const [raporAcik, setRaporAcik] = useState(false)
   const [loading, setLoading] = useState(true)
   const [isExporting, setIsExporting] = useState(false)
   const [isSyncing, setIsSyncing] = useState(false)
@@ -544,6 +546,7 @@ export default function BasvurularView({ arsiv = false }: { arsiv?: boolean }) {
                   Arşiv
                 </Link>
             )}
+            <RaporButonu onClick={() => setRaporAcik(true)} />
             {!arsiv && (
             <Button
               onClick={handleSync}
@@ -1598,6 +1601,10 @@ export default function BasvurularView({ arsiv = false }: { arsiv?: boolean }) {
             </div>
           )}
         </>
+      )}
+
+      {raporAcik && (
+        <BasvuruRaporu basvurular={allBasvurular} donem={donem} onClose={() => setRaporAcik(false)} />
       )}
 
       {duzenlenen && (
