@@ -26,7 +26,8 @@ function fullName(p: { firstName: string; lastName: string } | null | undefined)
 }
 
 function upperTr(value: string): string {
-  return value.toLocaleUpperCase("tr-TR")
+  // "i̇" (i + birleşik nokta) gibi girişlerde büyük harfte fazladan nokta kalmasın
+  return value.normalize("NFC").toLocaleUpperCase("tr-TR").replace(/\u0307/g, "")
 }
 
 async function loadBoardColumns(dayOfWeek: number): Promise<BoardColumn[]> {
@@ -145,8 +146,81 @@ function headerCell(cell: ExcelJS.Cell, value: string, size: number) {
 export async function generateDailyClubBoardExcel(
   dayOfWeek: number
 ): Promise<{ buffer: Buffer; dayName: string; columnCount: number }> {
+  return renderBoard(dayOfWeek, await loadBoardColumns(dayOfWeek), { label: "KULÜP", sheet: "Kulüpleri", empty: "kulüp" })
+}
+
+/** Seçilen günün ÖÇG panosu (xlsx): her grup bir sütun — grup / öğretmen / derslik (/ saat) ve öğrenciler */
+export async function generateDailyStudyGroupBoardExcel(
+  dayOfWeek: number
+): Promise<{ buffer: Buffer; dayName: string; columnCount: number }> {
+  return renderBoard(dayOfWeek, await loadStudyGroupColumns(dayOfWeek), { label: "ÖÇG", sheet: "ÖÇG", empty: "ÖÇG" })
+}
+
+async function loadStudyGroupColumns(dayOfWeek: number): Promise<BoardColumn[]> {
+  const rows = await prisma.studyGroupSession.findMany({
+    where: { dayOfWeek, isActive: true, studyGroup: { isActive: true } },
+    select: {
+      studyGroupId: true,
+      startTime: true,
+      endTime: true,
+      room: true,
+      teacher: { select: { firstName: true, lastName: true } },
+      studyGroup: { select: { name: true, students: { select: { student: { select: studentSelect } } } } },
+    },
+    orderBy: [{ startTime: "asc" }],
+  })
+
+  // Aynı grup gün içinde birden fazla saatte olabilir: tek sütunda birleşir
+  type Acc = { title: string; teachers: string[]; rooms: string[]; slots: string[]; firstStart: string; students: Map<string, { firstName: string; lastName: string }> }
+  const byGroup = new Map<string, Acc>()
+  const addUnique = (list: string[], value: string) => {
+    if (value && !list.includes(value)) list.push(value)
+  }
+  for (const row of rows) {
+    let acc = byGroup.get(row.studyGroupId)
+    if (!acc) {
+      acc = { title: row.studyGroup.name.trim(), teachers: [], rooms: [], slots: [], firstStart: row.startTime, students: new Map() }
+      byGroup.set(row.studyGroupId, acc)
+    }
+    addUnique(acc.teachers, upperTr(fullName(row.teacher)))
+    addUnique(acc.rooms, upperTr(row.room?.trim() || ""))
+    addUnique(acc.slots, `${row.startTime}–${row.endTime}`)
+    for (const m of row.studyGroup.students) acc.students.set(m.student.id, m.student)
+  }
+  return finalizeColumns([...byGroup.values()])
+}
+
+function finalizeColumns(
+  accs: { title: string; teachers: string[]; rooms: string[]; slots: string[]; firstStart: string; students: Map<string, { firstName: string; lastName: string }> }[]
+): BoardColumn[] {
+  const columns = accs.map((acc) => ({
+    startTime: acc.firstStart,
+    title: acc.title,
+    teacher: acc.teachers.join(" / ") || "-",
+    room: acc.rooms.join(" / ") || "-",
+    time: acc.slots.join(" / "),
+    students: [...acc.students.values()]
+      .sort(
+        (a, b) =>
+          a.lastName.localeCompare(b.lastName, "tr", { sensitivity: "base" }) ||
+          a.firstName.localeCompare(b.firstName, "tr", { sensitivity: "base" })
+      )
+      .map((st) => fullName(st)),
+  }))
+  columns.sort(
+    (a, b) =>
+      a.startTime.localeCompare(b.startTime) ||
+      a.title.localeCompare(b.title, "tr", { sensitivity: "base", numeric: true })
+  )
+  return columns
+}
+
+async function renderBoard(
+  dayOfWeek: number,
+  columns: BoardColumn[],
+  text: { label: string; sheet: string; empty: string }
+): Promise<{ buffer: Buffer; dayName: string; columnCount: number }> {
   const dayName = DAY_NAMES[dayOfWeek % 7] ?? `Gün ${dayOfWeek}`
-  const columns = await loadBoardColumns(dayOfWeek)
 
   // Saatler aynıysa başlıkta, farklıysa her sütunda ayrı satırda gösterilir
   const times = [...new Set(columns.map((c) => c.time))]
@@ -157,7 +231,7 @@ export async function generateDailyClubBoardExcel(
   workbook.creator = "Levent Yönetim"
   workbook.created = new Date()
 
-  const sheet = workbook.addWorksheet(`${dayName} Kulüpleri`, {
+  const sheet = workbook.addWorksheet(`${dayName} ${text.sheet}`, {
     // Başlık + kulüp/öğretmen/derslik (+ saat) satırları kaydırırken sabit kalır
     views: [{ state: "frozen", ySplit: showTimeRow ? 5 : 4, showGridLines: false }],
     pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 },
@@ -169,13 +243,13 @@ export async function generateDailyClubBoardExcel(
   sheet.mergeCells(1, 1, 1, colCount)
   headerCell(
     sheet.getCell(1, 1),
-    `${upperTr(dayName)} KULÜP PROGRAMI${sharedTime ? ` (${sharedTime})` : ""}`,
+    `${upperTr(dayName)} ${text.label} PROGRAMI${sharedTime ? ` (${sharedTime})` : ""}`,
     22
   )
   sheet.getRow(1).height = 40
 
   if (columns.length === 0) {
-    headerCell(sheet.getCell(2, 1), "Bu gün için kulüp programı yok", 12)
+    headerCell(sheet.getCell(2, 1), `Bu gün için ${text.empty} programı yok`, 12)
     sheet.getRow(2).height = 30
   } else {
     const headerRows: Array<{ pick: (c: BoardColumn) => string; size: number; height: number }> = [

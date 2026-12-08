@@ -911,6 +911,35 @@ export function StudyGroupsPanel({
   const selectedTeacher = teachers.find((t) => t.id === sessionForm.teacherId)
 
   const [exporting, setExporting] = useState(false)
+  /** Excel: gün seçilirse o günün ÖÇG panosu, "Tüm gruplar" ise grup listesi */
+  const [exportOpen, setExportOpen] = useState(false)
+  const [boardDay, setBoardDay] = useState<number | null>(null)
+  const downloadDailyBoard = async (day: number) => {
+    setBoardDay(day)
+    try {
+      const res = await fetch(`/api/study-groups/daily-board?day=${day}`, {
+        headers: getAuthHeaders(),
+        cache: "no-store",
+      })
+      if (!res.ok) {
+        const json = (await res.json().catch(() => ({}))) as { error?: string }
+        notify(json.error || "ÖÇG panosu indirilemedi")
+        return
+      }
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement("a")
+      a.href = url
+      a.download = `${DAY_NAMES[day % 7]} ÖÇG Programı.xlsx`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
+      setExportOpen(false)
+    } finally {
+      setBoardDay(null)
+    }
+  }
   const filtered = !!search.trim() || levelFilter !== "all" || statusFilter !== "all"
   const exportExcel = async () => {
     const list = view === "groups" && filtered ? visibleGroups : groups
@@ -931,6 +960,7 @@ export function StudyGroupsPanel({
               .join(", ") + " filtresi"
           : undefined
       await downloadStudyGroupsExcel(list, note)
+      setExportOpen(false)
     } catch {
       notify("Excel oluşturulamadı")
     } finally {
@@ -965,17 +995,12 @@ export function StudyGroupsPanel({
             <Button
               size="sm"
               variant="outline"
-              disabled={exporting || groups.length === 0}
-              onClick={() => void exportExcel()}
-              title={
-                view === "groups" && filtered
-                  ? `Filtrelenmiş ${visibleGroups.length} grubu Excel olarak indir`
-                  : "Tüm ÖÇG'leri Excel olarak indir"
-              }
+              disabled={groups.length === 0}
+              onClick={() => setExportOpen(true)}
+              title="Gün seçerek ÖÇG programını Excel olarak indir"
             >
-              {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              <Download className="h-4 w-4" />
               Excel
-              {view === "groups" && filtered ? ` (${visibleGroups.length})` : ""}
             </Button>
             <Button size="sm" onClick={openCreateGroup}>
               <Plus className="h-4 w-4" />
@@ -1763,6 +1788,42 @@ export function StudyGroupsPanel({
               ) : (
                 "Ata"
               )}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={exportOpen} onOpenChange={(open) => boardDay === null && !exporting && setExportOpen(open)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>ÖÇG Excel</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Günü seçin; o günün ÖÇG&apos;leri öğretmen, derslik ve öğrenci listesiyle Excel olarak iner.
+          </p>
+          <div className="grid gap-2">
+            {[...WEEKDAY_INDEXES, 6, 7].map((day) => (
+              <Button
+                key={day}
+                type="button"
+                variant="outline"
+                className="justify-between"
+                disabled={boardDay !== null || exporting}
+                onClick={() => void downloadDailyBoard(day)}
+              >
+                {DAY_NAMES[day % 7]}
+                {boardDay === day ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              </Button>
+            ))}
+            <Button
+              type="button"
+              variant="ghost"
+              className="justify-between text-muted-foreground"
+              disabled={boardDay !== null || exporting}
+              onClick={() => void exportExcel()}
+            >
+              {view === "groups" && filtered ? `Filtrelenmiş ${visibleGroups.length} grup (liste)` : "Tüm gruplar (liste)"}
+              {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
             </Button>
           </div>
         </DialogContent>
