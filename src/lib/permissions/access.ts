@@ -47,6 +47,7 @@ const PATH_MODULE_PREFIXES: Array<{ prefix: string; module: string }> = [
   { prefix: "/sinif-yonetimi", module: "classes" },
   { prefix: "/ders-programi", module: "schedules" },
   { prefix: "/devamsizlik", module: "attendance" },
+  { prefix: "/yoklamalar", module: "attendance_reports" },
   { prefix: "/ogrenci-dashboard", module: "students" },
   { prefix: "/veli-gorusmeleri", module: "parent_meetings" },
   { prefix: "/onay-paneli", module: "approval_panel" },

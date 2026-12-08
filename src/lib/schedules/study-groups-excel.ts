@@ -27,12 +27,12 @@ const ZEBRA_FILL = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FA
 const BORDER = { style: "thin", color: { argb: "FFCBD5E1" } } as const
 
 /**
- * ÖÇG'leri Excel'e aktarır ve indirir:
+ * ÖÇG'leri Excel çalışma kitabına aktarır:
  * 1) "ÖÇG'ler": her grup tek satır — düzey, program ve öğrenci listesi bir arada
  * 2) "Program": her etüt bir satır (filtrelenebilir)
  * 3) "Öğrenciler": her öğrenci bir satır (filtrelenebilir)
  */
-export async function downloadStudyGroupsExcel(groups: ExportStudyGroup[], scopeNote?: string) {
+export async function buildStudyGroupsWorkbook(groups: ExportStudyGroup[], scopeNote?: string) {
   const ExcelJS = (await import("exceljs")).default
   const wb = new ExcelJS.Workbook()
   wb.creator = "Okul Yönetim Sistemi"
@@ -145,6 +145,16 @@ export async function downloadStudyGroupsExcel(groups: ExportStudyGroup[], scope
     })
   }
 
+  return wb
+}
+
+export function studyGroupsExcelFilename() {
+  return `ogc-gruplari-${isoDateTR()}.xlsx`
+}
+
+/** Tarayıcıda oluşturur ve indirir (web ÖÇG paneli). Mobil `/api/study-groups/export` kullanır. */
+export async function downloadStudyGroupsExcel(groups: ExportStudyGroup[], scopeNote?: string) {
+  const wb = await buildStudyGroupsWorkbook(groups, scopeNote)
   const buffer = await wb.xlsx.writeBuffer()
   const blob = new Blob([buffer], {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -152,7 +162,7 @@ export async function downloadStudyGroupsExcel(groups: ExportStudyGroup[], scope
   const url = URL.createObjectURL(blob)
   const a = document.createElement("a")
   a.href = url
-  a.download = `ogc-gruplari-${isoDateTR()}.xlsx`
+  a.download = studyGroupsExcelFilename()
   document.body.appendChild(a)
   a.click()
   a.remove()

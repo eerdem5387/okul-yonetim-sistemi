@@ -81,6 +81,13 @@ export const PERMISSION_MODULES: PermissionModuleDef[] = [
   { id: "ib_viewer_accounts", label: "IB Viewer Hesapları", group: "Faaliyet", actions: ["view", "create", "edit", "delete"] },
   { id: "homework", label: "Ödevler", group: "Akademik", actions: ["view", "create", "edit", "delete"] },
   { id: "attendance", label: "Yoklama", group: "Akademik", actions: ["view", "create", "edit"] },
+  {
+    // Yalnızca süper yöneticinin açıkça verdiği personel — departman varsayılanı yok
+    id: "attendance_reports",
+    label: "Yoklamalar (geçmiş takip ve Excel)",
+    group: "Akademik",
+    actions: ["view", "export"],
+  },
   { id: "schedules", label: "Ders Programı", group: "Akademik", actions: ["view", "create", "edit", "delete", "approve"] },
   { id: "exams", label: "Sınavlar", group: "Akademik", actions: ["view", "create", "edit", "delete", "export"] },
   { id: "student_comments", label: "Öğrenci Görüşleri", group: "Akademik", actions: ["view", "create", "edit", "delete"] },
