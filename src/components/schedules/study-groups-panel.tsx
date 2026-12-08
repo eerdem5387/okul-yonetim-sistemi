@@ -7,6 +7,7 @@ import {
   CalendarPlus,
   ChevronDown,
   Clock,
+  Download,
   LayoutGrid,
   Loader2,
   MapPin,
@@ -38,6 +39,7 @@ import {
   normalizeSearch,
 } from "@/components/schedules/schedule-ui"
 import { getAuthHeaders } from "@/components/hr/hr-utils"
+import { downloadStudyGroupsExcel } from "@/lib/schedules/study-groups-excel"
 import { StudyGroupLevelField } from "@/components/schedules/study-group-level-field"
 import {
   CLUB_GRADE_LEVELS,
@@ -908,6 +910,34 @@ export function StudyGroupsPanel({
 
   const selectedTeacher = teachers.find((t) => t.id === sessionForm.teacherId)
 
+  const [exporting, setExporting] = useState(false)
+  const filtered = !!search.trim() || levelFilter !== "all" || statusFilter !== "all"
+  const exportExcel = async () => {
+    const list = view === "groups" && filtered ? visibleGroups : groups
+    if (list.length === 0) {
+      notify("İndirilecek ÖÇG yok")
+      return
+    }
+    setExporting(true)
+    try {
+      const note =
+        view === "groups" && filtered
+          ? [
+              levelFilter !== "all" ? `${levelFilter}. sınıf` : "",
+              statusFilter === "noSessions" ? "programsız" : statusFilter === "noStudents" ? "öğrencisiz" : "",
+              search.trim() ? `“${search.trim()}” araması` : "",
+            ]
+              .filter(Boolean)
+              .join(", ") + " filtresi"
+          : undefined
+      await downloadStudyGroupsExcel(list, note)
+    } catch {
+      notify("Excel oluşturulamadı")
+    } finally {
+      setExporting(false)
+    }
+  }
+
   return (
     <div className="space-y-4">
       <div className="space-y-3 rounded-2xl bg-white p-3 shadow-sm sm:p-4">
@@ -931,10 +961,27 @@ export function StudyGroupsPanel({
               },
             ]}
           />
-          <Button size="sm" onClick={openCreateGroup}>
-            <Plus className="h-4 w-4" />
-            Yeni grup
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={exporting || groups.length === 0}
+              onClick={() => void exportExcel()}
+              title={
+                view === "groups" && filtered
+                  ? `Filtrelenmiş ${visibleGroups.length} grubu Excel olarak indir`
+                  : "Tüm ÖÇG'leri Excel olarak indir"
+              }
+            >
+              {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              Excel
+              {view === "groups" && filtered ? ` (${visibleGroups.length})` : ""}
+            </Button>
+            <Button size="sm" onClick={openCreateGroup}>
+              <Plus className="h-4 w-4" />
+              Yeni grup
+            </Button>
+          </div>
         </div>
         {view === "groups" && (
           <div className="flex flex-wrap items-center gap-2">
