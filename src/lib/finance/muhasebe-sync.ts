@@ -198,6 +198,44 @@ export async function callMuhasebeExpenseDecision(input: {
   return json
 }
 
+/** Kurucu / müdür onaydan önce talebin başlık ve açıklamasını muhasebede düzeltir. */
+export async function callMuhasebeExpenseEdit(input: {
+  requestId: string
+  title: string
+  notes: string
+  version?: string | null
+  tenantId?: string
+}) {
+  const base = muhasebeBaseUrl()
+  const secret = muhasebeIntegrationSecret()
+  if (!base || !secret) {
+    throw new Error("MUHASEBE_URL / INTEGRATION_SECRET yapılandırılmamış.")
+  }
+
+  const res = await fetch(`${base}/api/integrations/okul/expense-requests/${input.requestId}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${secret}`,
+      "X-Service-Secret": secret,
+    },
+    body: JSON.stringify({
+      action: "edit",
+      title: input.title,
+      notes: input.notes,
+      version: input.version ?? null,
+      tenantId: input.tenantId,
+    }),
+    cache: "no-store",
+  })
+
+  const json = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error((json as { error?: string }).error || `Muhasebe yanıtı: ${res.status}`)
+  }
+  return json as { request?: Record<string, unknown>; resetApprovals?: boolean }
+}
+
 export async function pullMuhasebeFinanceSnapshot(tenantId?: string) {
   const base = muhasebeBaseUrl()
   const secret = muhasebeIntegrationSecret()

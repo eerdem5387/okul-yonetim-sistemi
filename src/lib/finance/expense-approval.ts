@@ -65,6 +65,10 @@ export type ApprovalView = {
   canApprove: boolean
   /** Görüntüleyen kişi reddedebilir mi */
   canReject: boolean
+  /** Görüntüleyen kişi onaydan önce başlık / açıklamayı düzeltebilir mi */
+  canEdit: boolean
+  /** Düzenleme diğer rolün verdiği onayı sıfırlar mı */
+  editResetsApproval: boolean
 }
 
 function slotState(at: Date | string | null, name: string | null): SlotState {
@@ -116,5 +120,7 @@ export function describeApproval(row: ApprovalRow, viewerSlot: ApprovalSlot | nu
     approverNames,
     canApprove: pending && viewerSlot != null && !slotFilled,
     canReject: pending && viewerSlot != null,
+    canEdit: pending && viewerSlot != null,
+    editResetsApproval: pending && (founder != null || principal != null),
   }
 }

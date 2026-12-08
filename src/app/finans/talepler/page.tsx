@@ -6,7 +6,18 @@ import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { FinanceTabs } from "../finance-tabs"
 import { staffAuthHeaders } from "@/lib/permissions/client"
-import { Loader2 } from "lucide-react"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Loader2, Pencil } from "lucide-react"
 
 const CHANNEL_TR: Record<string, string> = {
   BANK: "Banka",
@@ -41,6 +52,8 @@ type RequestRow = {
     partialLabel: string | null
     canApprove: boolean
     canReject: boolean
+    canEdit?: boolean
+    editResetsApproval?: boolean
   }
 }
 
@@ -59,6 +72,12 @@ export default function FinansTaleplerPage() {
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [editing, setEditing] = useState<RequestRow | null>(null)
+  const [editTitle, setEditTitle] = useState("")
+  const [editNotes, setEditNotes] = useState("")
+  const [editError, setEditError] = useState<string | null>(null)
+  const [savingEdit, setSavingEdit] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -84,6 +103,7 @@ export default function FinansTaleplerPage() {
       action === "reject" ? window.prompt("Red gerekçesi (opsiyonel):") ?? "" : undefined
     setBusyId(id)
     setError(null)
+    setNotice(null)
     try {
       const res = await fetch("/api/finans/talepler", {
         method: "POST",
@@ -100,6 +120,43 @@ export default function FinansTaleplerPage() {
     }
   }
 
+  function openEdit(row: RequestRow) {
+    setEditing(row)
+    setEditTitle(row.title)
+    setEditNotes(row.notes ?? "")
+    setEditError(null)
+  }
+
+  async function saveEdit() {
+    if (!editing) return
+    const title = editTitle.trim()
+    const notes = editNotes.trim()
+    if (title.length < 3) return setEditError("Başlık en az 3 karakter olmalı.")
+    if (notes.length < 2) return setEditError("Açıklama en az 2 karakter olmalı.")
+    setSavingEdit(true)
+    setEditError(null)
+    try {
+      const res = await fetch("/api/finans/talepler", {
+        method: "POST",
+        headers: { ...staffAuthHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "edit", id: editing.id, title, notes }),
+      })
+      const json = (await res.json().catch(() => ({}))) as { error?: string; resetApprovals?: boolean }
+      if (!res.ok) throw new Error(json.error || "Kaydedilemedi")
+      setEditing(null)
+      setNotice(
+        json.resetApprovals
+          ? "Talep güncellendi. İçerik değiştiği için önceki onay sıfırlandı; yeniden onay gerekiyor."
+          : "Talep güncellendi.",
+      )
+      await load()
+    } catch (e) {
+      setEditError(e instanceof Error ? e.message : "Hata")
+    } finally {
+      setSavingEdit(false)
+    }
+  }
+
   return (
     <div className="space-y-4 p-4 md:p-6">
       <div>
@@ -111,6 +168,7 @@ export default function FinansTaleplerPage() {
       </div>
       <FinanceTabs />
       {error ? <p className="text-sm text-red-600">{error}</p> : null}
+      {notice ? <p className="text-sm text-emerald-700">{notice}</p> : null}
       {loading ? (
         <div className="flex items-center gap-2 text-slate-500">
           <Loader2 className="h-4 w-4 animate-spin" /> Yükleniyor…
@@ -157,8 +215,18 @@ export default function FinansTaleplerPage() {
                     </span>
                   ) : null}
                 </div>
-                {r.approval?.canApprove || r.approval?.canReject ? (
+                {r.approval?.canApprove || r.approval?.canReject || r.approval?.canEdit ? (
                   <div className="flex flex-wrap gap-2">
+                    {r.approval.canEdit ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busyId === r.id}
+                        onClick={() => openEdit(r)}
+                      >
+                        <Pencil className="mr-1 h-3.5 w-3.5" /> Düzenle
+                      </Button>
+                    ) : null}
                     {r.approval.canApprove ? (
                       <Button
                         size="sm"
@@ -168,14 +236,16 @@ export default function FinansTaleplerPage() {
                         Onayla
                       </Button>
                     ) : null}
-                    <Button
-                      size="sm"
-                      variant="destructive"
-                      disabled={busyId === r.id}
-                      onClick={() => void decide(r.id, "reject")}
-                    >
-                      Reddet
-                    </Button>
+                    {r.approval.canReject ? (
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        disabled={busyId === r.id}
+                        onClick={() => void decide(r.id, "reject")}
+                      >
+                        Reddet
+                      </Button>
+                    ) : null}
                   </div>
                 ) : null}
               </CardContent>
@@ -184,6 +254,53 @@ export default function FinansTaleplerPage() {
           {rows.length === 0 ? <p className="text-sm text-slate-500">Kayıt yok.</p> : null}
         </div>
       )}
+      <Dialog open={editing != null} onOpenChange={(open) => (open ? null : setEditing(null))}>
+        <DialogContent closeOnEscape>
+          <DialogHeader>
+            <DialogTitle>Talebi düzenle</DialogTitle>
+            <DialogDescription>
+              Başlık veya açıklamadaki hatayı onaydan önce düzeltin. Değişiklik muhasebeye de yansır.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="talep-baslik">Başlık</Label>
+              <Input
+                id="talep-baslik"
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                maxLength={200}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="talep-aciklama">Açıklama</Label>
+              <Textarea
+                id="talep-aciklama"
+                rows={5}
+                value={editNotes}
+                onChange={(e) => setEditNotes(e.target.value)}
+                maxLength={2000}
+              />
+            </div>
+            {editing?.approval?.editResetsApproval ? (
+              <p className="rounded-md bg-amber-50 p-2 text-sm text-amber-800">
+                Bu talep bir kez onaylanmış. İçeriği değiştirirseniz verilen onay sıfırlanır ve
+                yeniden onaylanması gerekir.
+              </p>
+            ) : null}
+            {editError ? <p className="text-sm text-red-600">{editError}</p> : null}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditing(null)} disabled={savingEdit}>
+              İptal
+            </Button>
+            <Button onClick={() => void saveEdit()} disabled={savingEdit}>
+              {savingEdit ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
+              Kaydet
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

@@ -9,6 +9,7 @@ import {
 } from "@/lib/finance/expense-approval"
 import {
   callMuhasebeExpenseDecision,
+  callMuhasebeExpenseEdit,
   pullMuhasebeFinanceSnapshot,
   upsertFinanceExpenseRequest,
 } from "@/lib/finance/muhasebe-sync"
@@ -47,9 +48,11 @@ export async function POST(request: NextRequest) {
   if (!actor) return NextResponse.json({ error: "Yetkisiz." }, { status: 401 })
 
   const body = (await request.json().catch(() => ({}))) as {
-    action?: "approve" | "reject" | "sync"
+    action?: "approve" | "reject" | "edit" | "sync"
     id?: string
     reason?: string
+    title?: string
+    notes?: string
   }
 
   if (body.action === "sync") {
@@ -80,7 +83,7 @@ export async function POST(request: NextRequest) {
   }
 
   const id = body.id?.trim()
-  if (!id || (body.action !== "approve" && body.action !== "reject")) {
+  if (!id || (body.action !== "approve" && body.action !== "reject" && body.action !== "edit")) {
     return NextResponse.json({ error: "Geçersiz istek." }, { status: 400 })
   }
 
@@ -89,6 +92,44 @@ export async function POST(request: NextRequest) {
   if (local.status !== "PENDING") {
     return NextResponse.json({ error: "Talep zaten sonuçlanmış." }, { status: 409 })
   }
+  if (body.action === "edit") {
+    const title = body.title?.trim() ?? ""
+    const notes = body.notes?.trim() ?? ""
+    if (title.length < 3) {
+      return NextResponse.json({ error: "Başlık en az 3 karakter olmalı." }, { status: 400 })
+    }
+    if (notes.length < 2) {
+      return NextResponse.json({ error: "Açıklama en az 2 karakter olmalı." }, { status: 400 })
+    }
+    let resetApprovals = false
+    try {
+      const result = await callMuhasebeExpenseEdit({
+        requestId: id,
+        title,
+        notes,
+        version: local.sourceUpdatedAt?.toISOString() ?? null,
+        tenantId: local.muhasebeTenantId,
+      })
+      resetApprovals = result.resetApprovals === true
+      if (result.request) {
+        await upsertFinanceExpenseRequest(local.muhasebeTenantId, result.request, { notify: false })
+      } else {
+        await pullMuhasebeFinanceSnapshot(local.muhasebeTenantId)
+      }
+    } catch (err) {
+      return NextResponse.json(
+        { error: err instanceof Error ? err.message : "Muhasebe güncellenemedi." },
+        { status: 502 },
+      )
+    }
+    const updated = await prisma.financeExpenseRequest.findUnique({ where: { id } })
+    return NextResponse.json({
+      ok: true,
+      resetApprovals,
+      request: updated ? { ...updated, approval: describeApproval(updated, slot) } : null,
+    })
+  }
+
   if (body.action === "approve") {
     const alreadyBySlot = slot === "founder" ? local.founderApprovedAt : local.principalApprovedAt
     if (alreadyBySlot) {
