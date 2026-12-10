@@ -52,6 +52,8 @@ export const PERMISSION_MODULES: PermissionModuleDef[] = [
     actions: ["view", "create", "edit", "delete", "export"],
   },
   { id: "students", label: "Öğrenci Yönetimi", group: "Öğrenci", actions: ["view", "create", "edit", "delete", "export"] },
+  // Öğrenci Panosu: tek öğrencinin sınav, yoklama, ödev ve görüş özeti (/ogrenci-dashboard)
+  { id: "student_dashboard", label: "Öğrenci Panosu", group: "Öğrenci", actions: ["view"] },
   { id: "classes", label: "Sınıf Yönetimi", group: "Öğrenci", actions: ["view", "create", "edit", "delete"] },
   { id: "registrations", label: "Kayıt / Yenileme / Sözleşmeler", group: "Kayıt", actions: ["view", "create", "edit", "delete", "export"] },
   { id: "applications", label: "Bursluluk Başvuruları", group: "Kayıt", actions: ["view", "create", "edit", "delete", "export"] },

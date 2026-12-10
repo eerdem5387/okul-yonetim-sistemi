@@ -102,7 +102,6 @@ const allNavigation = [
   { name: "Ödevlerim", href: "/ogretmen/odevler", icon: BookOpen, roles: ["teacher"] },
   { name: "Yoklama", href: "/ogretmen/yoklama", icon: ClipboardList, roles: ["teacher"] },
   { name: "Öğrenci Görüşleri", href: "/ogretmen/gorusler", icon: MessageSquare, roles: ["teacher"] },
-  { name: "Öğrenci Panosu", href: "/ogretmen/ogrenci-dashboard", icon: LayoutDashboard, roles: ["teacher"] },
 ]
 
 /**
@@ -138,7 +137,7 @@ export function useMainNavigation() {
     "/aday-ogrenci-tespiti": "aday_tespit.view",
     "/yonetim/parent-meetings": "parent_meetings.view",
     "/students": "students.view",
-    "/ogrenci-dashboard": "students.view",
+    "/ogrenci-dashboard": "student_dashboard.view",
     "/personel": "staff.view",
     "/ik-basvurular": "hr_recruitment.view",
     "/yonetim/ayarlar": "settings.view",

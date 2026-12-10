@@ -145,3 +145,45 @@ export async function requireStaffOrIbViewer(request: NextRequest): Promise<Guar
   if (viewer) return { ok: true, value: true }
   return { ok: false, response: unauthorizedResponse() }
 }
+
+async function canReadStudentDashboard(actor: StaffActor): Promise<boolean> {
+  if (isSuperAdmin(actor.department, actor.staffId)) return true
+  const keys = new Set(await getEffectivePermissionKeys(actor.staffId, actor.department))
+  return keys.has(permissionKey("student_dashboard", "view")) || keys.has(permissionKey("students", "view"))
+}
+
+/** Öğrenci Panosu'nda öğrenci arama/listeleme: yalnızca pano veya öğrenci yönetimi yetkisi olan personel. */
+export async function requireStudentDashboardStaff(request: NextRequest): Promise<GuardResult<StaffActor>> {
+  const actor = await resolveStaffActor(request)
+  if (!actor) return { ok: false, response: unauthorizedResponse() }
+  if (!(await canReadStudentDashboard(actor))) {
+    return { ok: false, response: forbiddenResponse("Öğrenci Panosu için yetkiniz yok.") }
+  }
+  return { ok: true, value: actor }
+}
+
+/**
+ * Öğrenci Panosu verisi: o öğrenciye bağlı veli, ya da "Öğrenci Panosu" (student_dashboard.view)
+ * veya "Öğrenci Yönetimi" (students.view) yetkisi olan personel. Ana menü rolü tek başına yetmez:
+ * pano yetkilendirme ekranından kişi bazında açılıp kapatılır.
+ */
+export async function requireStudentDashboardReader(
+  request: NextRequest,
+  studentId: string
+): Promise<GuardResult<{ kind: "staff"; actor: StaffActor } | { kind: "parent"; parent: ParentSession }>> {
+  const token = readBearerToken(request)
+  if (!token) return { ok: false, response: unauthorizedResponse() }
+
+  const actor = await resolveStaffActor(request)
+  if (actor) {
+    if (await canReadStudentDashboard(actor)) return { ok: true, value: { kind: "staff", actor } }
+    return { ok: false, response: forbiddenResponse("Öğrenci Panosu için yetkiniz yok.") }
+  }
+
+  const parent = await resolveParentSession(request)
+  if (!parent) return { ok: false, response: unauthorizedResponse() }
+  if (!parent.studentIds.has(studentId)) {
+    return { ok: false, response: forbiddenResponse("Bu öğrencinin bilgilerine erişiminiz yok.") }
+  }
+  return { ok: true, value: { kind: "parent", parent } }
+}

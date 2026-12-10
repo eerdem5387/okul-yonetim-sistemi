@@ -1996,6 +1996,8 @@ model Exam {
 
   scanTemplateId String?
   scanTemplate   ExamScanTemplate? @relation(fields: [scanTemplateId], references: [id], onDelete: SetNull)
+  /// Okutmaya açılırken şablon düzeninin kopyası. Şablon sonradan değişse de bu sınavın TXT'si bununla okunur.
+  scanLayoutSnapshot Json?
 
   // Oluşturan
   createdById String // Rehberlik uzmanı Staff ID

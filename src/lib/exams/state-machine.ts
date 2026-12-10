@@ -3,7 +3,8 @@ import type { ExamStatus } from "@prisma/client"
 const TRANSITIONS: Record<ExamStatus, ExamStatus[]> = {
   DRAFT: ["CONFIGURED", "ARCHIVED"],
   CONFIGURED: ["DRAFT", "READY_FOR_SCAN", "ARCHIVED"],
-  READY_FOR_SCAN: ["CONFIGURED", "SCANNING", "ARCHIVED"],
+  // TXT yüklemesi tek adımda işlenir: READY_FOR_SCAN → IN_REVIEW (SCANNING masaüstü istemcisi içindir)
+  READY_FOR_SCAN: ["CONFIGURED", "SCANNING", "IN_REVIEW", "ARCHIVED"],
   SCANNING: ["IN_REVIEW", "READY_FOR_SCAN"],
   IN_REVIEW: ["READY_FOR_SCAN", "PUBLISHED", "ARCHIVED"],
   PUBLISHED: ["ARCHIVED"],

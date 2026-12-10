@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import type { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { requireExamEdit } from "@/lib/exams/auth"
 import { assertTransition } from "@/lib/exams/state-machine"
@@ -40,6 +41,10 @@ export async function POST(
       status: "READY_FOR_SCAN",
       lockedAt: new Date(),
       templateId: exam.scanTemplate?.templateKey ?? exam.templateId,
+      // Şablon sonradan yeniden yüklenip değişse de bu sınav kendi kopyasıyla okunur
+      ...(exam.scanTemplate?.layoutJson != null && {
+        scanLayoutSnapshot: exam.scanTemplate.layoutJson as Prisma.InputJsonValue,
+      }),
     },
   })
 

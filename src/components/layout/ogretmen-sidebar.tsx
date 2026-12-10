@@ -53,7 +53,8 @@ const ALL_NAV: NavItem[] = [
   { name: "Ödev Yönetimi", href: "/ogretmen/odevler", icon: BookOpen, module: "homework", action: "view" },
   { name: "Yoklama Al", href: "/ogretmen/yoklama", icon: ClipboardList, module: "attendance", action: "view" },
   { name: "Öğrenci Görüşleri", href: "/ogretmen/gorusler", icon: MessageSquare, module: "student_comments", action: "view" },
-  { name: "Öğrenci Dashboard", href: "/ogretmen/ogrenci-dashboard", icon: GraduationCap, module: "students", action: "view" },
+  // Öğretmenin ayrı panosu kaldırıldı; yetki verilen öğretmen ortak Öğrenci Panosu'nu görür
+  { name: "Öğrenci Panosu", href: "/ogrenci-dashboard", icon: GraduationCap, module: "student_dashboard", action: "view" },
   { name: "İzinlerim", href: "/ogretmen/izinlerim", icon: CalendarOff, module: "hr", action: "view" },
   { name: "Gezi Yönetimi", href: "/ogretmen/gezi-yonetimi", icon: MapPin, module: "gezi", action: "view" },
   { name: "Faaliyet Yönetimi", href: "/ogretmen/faaliyet-yonetimi", icon: Award, module: "activity_events", action: "view" },

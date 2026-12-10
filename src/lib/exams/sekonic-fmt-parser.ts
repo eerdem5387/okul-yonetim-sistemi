@@ -137,12 +137,14 @@ function mapIdentityKey(label: string): keyof SekonicIdentityMap | null {
 
 /** TYT benzeri 50’lik pad’li bloklarda aktif soru sayısı tahmini. */
 export function estimateActiveLength(sectionName: string, blockLength: number): number {
-  const n = normalizeLabel(sectionName)
+  // Kelime başına bakılır: "GEOMETRİ" içindeki "TR" Türkçe sayılmasın
+  const words = normalizeLabel(sectionName).split(/[^A-ZÇĞİÖŞÜ0-9]+/).filter(Boolean)
+  const has = (...prefixes: string[]) => words.some((w) => prefixes.some((p) => (p.length <= 2 ? w === p : w.startsWith(p))))
   if (blockLength === 50) {
-    if (n.includes("TR") || n.includes("TÜRK") || n.includes("TURK")) return 40
-    if (n.includes("SOSYAL") || n.includes("SOS")) return 20
-    if (n.includes("MATEMAT") || n.includes("MAT")) return 40
-    if (n.includes("FEN") || n.includes("FİZ") || n.includes("KİMY") || n.includes("BİYO")) return 20
+    if (has("TR", "TÜRK", "TURK")) return 40
+    if (has("SOS", "SOSYAL")) return 20
+    if (has("MAT", "MATEMAT", "GEOMETR")) return 40
+    if (has("FEN", "FİZ", "FIZ", "KİMY", "KIMY", "BİYO", "BIYO")) return 20
   }
   return blockLength
 }
@@ -376,13 +378,15 @@ export function applyAnswerSectionOverrides(
       endQuestion: startQuestion + activeLength - 1,
     }
   })
-  // Zincirleme startQuestion düzelt
+  // Zincirleme startQuestion: elle başlangıç verilen bölüm o numaradan başlar, diğerleri öncekinin ardından gelir
   let q = sections[0]?.startQuestion ?? 1
-  for (const s of sections) {
+  sections.forEach((s, i) => {
+    const explicit = overrides[i]?.startQuestion
+    if (explicit != null && explicit >= 1) q = explicit
     s.startQuestion = q
     s.endQuestion = q + s.activeLength - 1
     q = s.endQuestion + 1
-  }
+  })
   const questionCount = sections.reduce((sum, s) => sum + s.activeLength, 0)
   const deviceFields = {
     ...layout.deviceFields,

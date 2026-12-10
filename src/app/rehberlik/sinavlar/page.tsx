@@ -1,50 +1,33 @@
 "use client"
 import { notify } from "@/lib/notify"
 
-import { useState, useEffect } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import Link from "next/link"
+import { ArrowRight, Calendar, FileText, Loader2, Plus, Search, Trash2, Users } from "lucide-react"
+import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Sidebar } from "@/components/layout/sidebar"
 import { hasAnyModulePermission } from "@/lib/permissions/access"
 import { fetchPermissionsMe } from "@/lib/permissions/client"
-import { FileText, Plus, Calendar, TrendingUp, Loader2, Trash2 } from "lucide-react"
-import Link from "next/link"
+import { cn } from "@/lib/utils"
+import { ExamProgressCompact } from "@/components/exams/exam-progress"
+import { ConfirmDialog } from "@/components/exams/confirm-dialog"
+import { NewExamWizard, type ClassOption } from "@/components/exams/new-exam-wizard"
+import { computeNextAction, computeSteps, type LifecycleInput } from "@/components/exams/lifecycle"
+import {
+  canAccessExamPages,
+  EXAM_TYPE_LABELS,
+  getAuthHeaders,
+  PRIMARY_BTN,
+  readJson,
+  STATUS_COLORS,
+  STATUS_LABELS,
+  type ScanTemplate,
+} from "@/components/exams/shared"
 
-const EXAM_ACCESS_ROLES = ["admin", "counselor", "head_counselor", "student_affairs"] as const
-
-function canAccessExamPages(role: string | null): boolean {
-  return role != null && (EXAM_ACCESS_ROLES as readonly string[]).includes(role)
-}
-
-function getAuthHeaders(): HeadersInit {
-  const token = typeof window !== "undefined" ? localStorage.getItem("auth_token") : null
-  return token ? { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } : { "Content-Type": "application/json" }
-}
-
-const STATUS_LABELS: Record<string, string> = {
-  DRAFT: "Hazırlanıyor",
-  CONFIGURED: "Hazırlanıyor",
-  READY_FOR_SCAN: "Okutmaya açık",
-  SCANNING: "Okutuluyor",
-  IN_REVIEW: "Kontrol ediliyor",
-  PUBLISHED: "Yayında",
-  ARCHIVED: "Arşiv",
-}
-
-const STATUS_COLORS: Record<string, string> = {
-  DRAFT: "bg-gray-100 text-gray-700",
-  CONFIGURED: "bg-blue-100 text-blue-700",
-  READY_FOR_SCAN: "bg-green-100 text-green-700",
-  SCANNING: "bg-yellow-100 text-yellow-700",
-  IN_REVIEW: "bg-orange-100 text-orange-700",
-  PUBLISHED: "bg-purple-100 text-purple-700",
-  ARCHIVED: "bg-gray-200 text-gray-600",
-}
-
-interface Exam {
+interface ExamListItem {
   id: string
   name: string
   examType: string
@@ -52,81 +35,93 @@ interface Exam {
   status: string
   grade: number | null
   classId: string | null
-  class?: { id: string; name: string; grade: number; section: string }
-  scanTemplate?: { label: string } | null
-  _count?: { results: number; questions: number }
+  expectedParticipantCount: number | null
+  class?: { id: string; name: string; grade: number; section: string } | null
+  scanTemplate?: { id: string; label: string; questionCount: number } | null
+  _count?: { results: number; questions: number; scanBatches: number }
+  resultCount?: number
+  unresolvedCount?: number
+  readiness?: LifecycleInput["readiness"]
 }
 
-interface ClassOption {
-  id: string
-  name: string
-  grade: number
-  section: string
+type StatusFilter = "all" | "prep" | "scan" | "review" | "published" | "archived"
+
+const STATUS_GROUPS: Array<{ id: StatusFilter; label: string; match: (s: string) => boolean }> = [
+  { id: "all", label: "Tümü", match: (s) => s !== "ARCHIVED" },
+  { id: "prep", label: "Hazırlanıyor", match: (s) => s === "DRAFT" || s === "CONFIGURED" },
+  { id: "scan", label: "Okutmaya açık", match: (s) => s === "READY_FOR_SCAN" || s === "SCANNING" },
+  { id: "review", label: "Kontrolde", match: (s) => s === "IN_REVIEW" },
+  { id: "published", label: "Yayında", match: (s) => s === "PUBLISHED" },
+  { id: "archived", label: "Arşiv", match: (s) => s === "ARCHIVED" },
+]
+
+const SELECT = "h-11 rounded-xl border border-gray-200 bg-white px-3 text-sm focus:border-purple-400 focus:outline-none focus:ring-2 focus:ring-purple-100"
+
+function lifecycleOf(exam: ExamListItem): LifecycleInput {
+  return {
+    status: exam.status,
+    hasTemplate: !!exam.scanTemplate,
+    readiness: exam.readiness ?? null,
+    batchCount: exam._count?.scanBatches ?? 0,
+    resultCount: exam.resultCount ?? exam._count?.results ?? 0,
+    unresolvedCount: exam.unresolvedCount ?? 0,
+  }
 }
 
-interface Template {
-  id: string
-  label: string
-  questionCount: number
-}
+const normalize = (s: string) => s.toLocaleLowerCase("tr-TR")
 
 export default function RehberlikSinavlarPage() {
   const router = useRouter()
   const [loading, setLoading] = useState(true)
-  const [exams, setExams] = useState<Exam[]>([])
+  const [exams, setExams] = useState<ExamListItem[]>([])
   const [classes, setClasses] = useState<ClassOption[]>([])
-  const [templates, setTemplates] = useState<Template[]>([])
-  const [showForm, setShowForm] = useState(false)
-  const [formData, setFormData] = useState({
-    name: "",
-    examType: "DENEME",
-    examDate: "",
-    scope: "WHOLE_SCHOOL",
-    grade: "",
-    classId: "",
-    description: "",
-    scanTemplateId: "",
-    expectedParticipantCount: "",
-  })
-
-  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [templates, setTemplates] = useState<ScanTemplate[]>([])
+  const [wizardOpen, setWizardOpen] = useState(false)
+  const [wizardKey, setWizardKey] = useState(0)
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all")
+  const [query, setQuery] = useState("")
+  const [typeFilter, setTypeFilter] = useState("")
+  const [scopeFilter, setScopeFilter] = useState("")
+  const [toDelete, setToDelete] = useState<ExamListItem | null>(null)
+  const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const role = localStorage.getItem("auth_role")
-      const token = localStorage.getItem("auth_token")
-      if (!token) {
-        router.push("/login")
-        return
-      }
-      const load = () => {
-        fetchExams()
-        fetchClasses()
-        fetchTemplates()
-      }
-      if (canAccessExamPages(role)) {
+    const role = localStorage.getItem("auth_role")
+    const token = localStorage.getItem("auth_token")
+    if (!token) {
+      router.push("/login")
+      return
+    }
+    const load = () => {
+      void fetchExams()
+      void fetchClasses()
+      void fetchTemplates()
+    }
+    if (canAccessExamPages(role)) {
+      load()
+      return
+    }
+    void fetchPermissionsMe({ redirectOn401: false }).then((me) => {
+      if (me && hasAnyModulePermission(me.permissions, "exams")) {
         load()
         return
       }
-      fetchPermissionsMe({ redirectOn401: false }).then((me) => {
-        if (me && hasAnyModulePermission(me.permissions, "exams")) {
-          load()
-          return
-        }
-        router.push("/")
-      })
-    }
+      router.push("/")
+    })
   }, [router])
 
   const fetchExams = async () => {
     try {
-      const response = await fetch("/api/exams", { headers: getAuthHeaders() })
-      if (response.ok) {
-        const data = await response.json()
-        setExams(data.exams || [])
+      const res = await fetch("/api/exams", { headers: getAuthHeaders() })
+      if (res.ok) {
+        const data = await readJson<{ exams?: ExamListItem[] }>(res)
+        setExams(data.exams ?? [])
+      } else {
+        notify("Sınavlar alınamadı", "error")
       }
     } catch (error) {
       console.error("Error fetching exams:", error)
+      notify("Sınavlar alınamadı", "error")
     } finally {
       setLoading(false)
     }
@@ -134,10 +129,10 @@ export default function RehberlikSinavlarPage() {
 
   const fetchClasses = async () => {
     try {
-      const response = await fetch("/api/classes")
-      if (response.ok) {
-        const data = await response.json()
-        setClasses(data.classes || [])
+      const res = await fetch("/api/classes")
+      if (res.ok) {
+        const data = await readJson<{ classes?: ClassOption[] }>(res)
+        setClasses(data.classes ?? [])
       }
     } catch (error) {
       console.error("Error fetching classes:", error)
@@ -145,269 +140,316 @@ export default function RehberlikSinavlarPage() {
   }
 
   const fetchTemplates = async () => {
-    const res = await fetch("/api/exam-scan-templates", { headers: getAuthHeaders() })
-    if (res.ok) {
-      const data = await res.json()
-      setTemplates(data.templates ?? [])
-    }
-  }
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setLoading(true)
     try {
-      const response = await fetch("/api/exams", {
-        method: "POST",
-        headers: getAuthHeaders(),
-        body: JSON.stringify({
-          ...formData,
-          scanTemplateId: formData.scanTemplateId || undefined,
-          expectedParticipantCount: formData.expectedParticipantCount || undefined,
-        }),
-      })
-      if (response.ok) {
-        const data = await response.json()
-        setShowForm(false)
-        setFormData({
-          name: "",
-          examType: "DENEME",
-          examDate: "",
-          scope: "WHOLE_SCHOOL",
-          grade: "",
-          classId: "",
-          description: "",
-          scanTemplateId: "",
-          expectedParticipantCount: "",
-        })
-        router.push(`/rehberlik/sinavlar/${data.exam.id}`)
-      } else {
-        const error = await response.json()
-        notify(error.error || "Bir hata oluştu")
+      const res = await fetch("/api/exam-scan-templates", { headers: getAuthHeaders() })
+      if (res.ok) {
+        const data = await readJson<{ templates?: ScanTemplate[] }>(res)
+        setTemplates(data.templates ?? [])
       }
     } catch (error) {
-      console.error("Error creating exam:", error)
-      notify("Sınav oluşturulurken bir hata oluştu")
-    } finally {
-      setLoading(false)
+      console.error("Error fetching templates:", error)
     }
   }
 
-  const handleDelete = async (exam: Exam) => {
-    if (exam.status === "PUBLISHED") {
-      notify("Yayınlanmış sınav silinemez.")
-      return
-    }
-    const ok = confirm(
-      `"${exam.name}" sınavını silmek istediğinize emin misiniz?\n\nBölümler, kazanımlar, sorular ve varsa okutma kayıtları da silinir.`
-    )
-    if (!ok) return
+  const counts = useMemo(() => {
+    const c: Record<StatusFilter, number> = { all: 0, prep: 0, scan: 0, review: 0, published: 0, archived: 0 }
+    for (const e of exams) for (const g of STATUS_GROUPS) if (g.match(e.status)) c[g.id]++
+    return c
+  }, [exams])
 
-    setDeletingId(exam.id)
+  const gradeOptions = useMemo(() => {
+    const set = new Set<number>()
+    for (const e of exams) if (e.grade != null) set.add(e.grade)
+    for (const c of classes) set.add(c.grade)
+    return [...set].sort((a, b) => a - b)
+  }, [exams, classes])
+
+  const filtered = useMemo(() => {
+    const group = STATUS_GROUPS.find((g) => g.id === statusFilter)!
+    const q = normalize(query.trim())
+    return exams.filter((e) => {
+      if (!group.match(e.status)) return false
+      if (typeFilter && e.examType !== typeFilter) return false
+      if (scopeFilter.startsWith("g:") && String(e.grade ?? e.class?.grade ?? "") !== scopeFilter.slice(2)) return false
+      if (scopeFilter.startsWith("c:") && e.classId !== scopeFilter.slice(2)) return false
+      if (q && !normalize(`${e.name} ${e.class?.name ?? ""} ${e.scanTemplate?.label ?? ""}`).includes(q)) return false
+      return true
+    })
+  }, [exams, statusFilter, query, typeFilter, scopeFilter])
+
+  const handleDelete = async () => {
+    if (!toDelete) return
+    setDeleting(true)
     try {
-      const res = await fetch(`/api/exams/${exam.id}`, {
-        method: "DELETE",
-        headers: getAuthHeaders(),
-      })
-      const data = await res.json()
+      const res = await fetch(`/api/exams/${toDelete.id}`, { method: "DELETE", headers: getAuthHeaders() })
+      const data = await readJson<{ error?: string }>(res)
       if (!res.ok) {
-        notify(data.error || "Sınav silinemedi")
+        notify(data.error || "Sınav silinemedi", "error")
         return
       }
-      setExams((prev) => prev.filter((e) => e.id !== exam.id))
+      setExams((prev) => prev.filter((e) => e.id !== toDelete.id))
+      notify("Sınav silindi.", "success")
+      setToDelete(null)
     } catch (error) {
       console.error("Error deleting exam:", error)
-      notify("Sınav silinirken bir hata oluştu")
+      notify("Sınav silinirken bir hata oluştu", "error")
     } finally {
-      setDeletingId(null)
+      setDeleting(false)
     }
   }
 
-  if (loading && exams.length === 0) {
-    return (
-      <div className="flex h-screen">
-        <Sidebar />
-        <div className="flex-1 flex items-center justify-center">
-          <Loader2 className="h-8 w-8 animate-spin text-purple-600" />
-        </div>
-      </div>
-    )
-  }
+  const hasFilters = !!(query || typeFilter || scopeFilter)
 
   return (
     <div className="flex h-screen bg-gray-50">
       <Sidebar />
       <div className="flex-1 overflow-y-auto">
-        <div className="container mx-auto p-6 space-y-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-3xl font-bold text-gray-900 flex items-center gap-3">
-                <FileText className="h-8 w-8 text-purple-600" />
+        <div className="container mx-auto space-y-5 px-4 py-6 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="flex items-center gap-2 text-2xl font-bold text-gray-900 sm:text-3xl">
+                <FileText className="h-7 w-7 text-purple-600 sm:h-8 sm:w-8" />
                 Sınav Yönetimi
               </h1>
-              <p className="text-gray-600 mt-1">Optik sınav tanımı, okutma ve analiz</p>
+              <p className="mt-1 text-sm text-gray-600">Optik sınav tanımı, okutma, kontrol ve yayın</p>
             </div>
-            <Button onClick={() => setShowForm(!showForm)} className="bg-purple-600 hover:bg-purple-700">
-              <Plus className="h-4 w-4 mr-2" />
-              Yeni Sınav
+            <Button
+              className={PRIMARY_BTN}
+              onClick={() => {
+                setWizardKey((k) => k + 1)
+                setWizardOpen(true)
+              }}
+            >
+              <Plus className="h-4 w-4" />
+              Yeni sınav
             </Button>
           </div>
 
-          {showForm && (
+          <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+            <div className="flex min-w-max gap-2" role="tablist" aria-label="Durum">
+              {STATUS_GROUPS.map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={statusFilter === g.id}
+                  onClick={() => setStatusFilter(g.id)}
+                  className={cn(
+                    "flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium transition",
+                    statusFilter === g.id
+                      ? "border-purple-600 bg-purple-600 text-white"
+                      : "border-gray-200 bg-white text-gray-700 hover:border-purple-300"
+                  )}
+                >
+                  {g.label}
+                  <span
+                    className={cn(
+                      "rounded-full px-1.5 text-xs",
+                      statusFilter === g.id ? "bg-white/20 text-white" : "bg-gray-100 text-gray-600"
+                    )}
+                  >
+                    {counts[g.id]}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-[1fr_160px_200px]">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+              <Input
+                className="pl-9"
+                placeholder="Sınav ara…"
+                aria-label="Sınav ara"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:contents">
+              <select className={SELECT} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} aria-label="Tür">
+                <option value="">Tüm türler</option>
+                {Object.entries(EXAM_TYPE_LABELS).map(([v, l]) => (
+                  <option key={v} value={v}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+              <select className={SELECT} value={scopeFilter} onChange={(e) => setScopeFilter(e.target.value)} aria-label="Sınıf">
+                <option value="">Tüm sınıflar</option>
+                {gradeOptions.length > 0 && (
+                  <optgroup label="Düzey">
+                    {gradeOptions.map((g) => (
+                      <option key={g} value={`g:${g}`}>
+                        {g}. sınıflar
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {classes.length > 0 && (
+                  <optgroup label="Sınıf">
+                    {classes.map((c) => (
+                      <option key={c.id} value={`c:${c.id}`}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
+            </div>
+          </div>
+
+          {loading ? (
+            <div className="flex justify-center py-16">
+              <Loader2 className="h-8 w-8 animate-spin text-purple-600" />
+            </div>
+          ) : filtered.length === 0 ? (
             <Card>
-              <CardHeader><CardTitle>Yeni Sınav Oluştur</CardTitle></CardHeader>
-              <CardContent>
-                <form onSubmit={handleSubmit} className="space-y-4">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="name">Sınav Adı *</Label>
-                      <Input id="name" value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} required />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="examType">Sınav Tipi *</Label>
-                      <select id="examType" value={formData.examType} onChange={(e) => setFormData({ ...formData, examType: e.target.value })} className="w-full p-2 border rounded-md" required>
-                        <option value="DENEME">Deneme Sınavı</option>
-                        <option value="YKS">YKS</option>
-                        <option value="LGS">LGS</option>
-                        <option value="KPSS">KPSS</option>
-                        <option value="DIGER">Diğer</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="examDate">Sınav Tarihi *</Label>
-                      <Input id="examDate" type="date" value={formData.examDate} onChange={(e) => setFormData({ ...formData, examDate: e.target.value })} required />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="scope">Sınav Kapsamı *</Label>
-                      <select id="scope" value={formData.scope} onChange={(e) => setFormData({ ...formData, scope: e.target.value, grade: "", classId: "" })} className="w-full p-2 border rounded-md" required>
-                        <option value="WHOLE_SCHOOL">Tüm Okul</option>
-                        <option value="GRADE">Sınıf Seviyesi</option>
-                        <option value="CLASS">Belirli Sınıf</option>
-                      </select>
-                    </div>
-                  </div>
-                  {formData.scope === "GRADE" && (
-                    <div className="space-y-2">
-                      <Label htmlFor="grade">Sınıf Seviyesi *</Label>
-                      <select id="grade" value={formData.grade} onChange={(e) => setFormData({ ...formData, grade: e.target.value })} className="w-full p-2 border rounded-md" required>
-                        <option value="">Seçiniz</option>
-                        {[5, 6, 7, 8, 9, 10, 11, 12].map((g) => (
-                          <option key={g} value={g}>{g}. Sınıf</option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-                  {formData.scope === "CLASS" && (
-                    <div className="space-y-2">
-                      <Label htmlFor="classId">Sınıf Seçin *</Label>
-                      <select id="classId" value={formData.classId} onChange={(e) => {
-                        const selectedClass = classes.find((c) => c.id === e.target.value)
-                        setFormData({ ...formData, classId: e.target.value, grade: selectedClass ? selectedClass.grade.toString() : "" })
-                      }} className="w-full p-2 border rounded-md" required>
-                        <option value="">Seçiniz</option>
-                        {classes.map((cls) => (
-                          <option key={cls.id} value={cls.id}>{cls.name} ({cls.grade}/{cls.section})</option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="scanTemplateId">Optik Şablon</Label>
-                      <select id="scanTemplateId" value={formData.scanTemplateId} onChange={(e) => setFormData({ ...formData, scanTemplateId: e.target.value })} className="w-full p-2 border rounded-md">
-                        <option value="">Sonra seç</option>
-                        {templates.map((t) => (
-                          <option key={t.id} value={t.id}>{t.label} ({t.questionCount} soru)</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="expectedParticipantCount">Beklenen Katılım</Label>
-                      <Input id="expectedParticipantCount" type="number" value={formData.expectedParticipantCount} onChange={(e) => setFormData({ ...formData, expectedParticipantCount: e.target.value })} />
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="description">Açıklama</Label>
-                    <textarea id="description" value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} className="w-full min-h-[80px] p-3 border rounded-md" />
-                  </div>
-                  <div className="flex gap-2">
-                    <Button type="submit" disabled={loading}>Oluştur</Button>
-                    <Button type="button" variant="outline" onClick={() => setShowForm(false)}>İptal</Button>
-                  </div>
-                </form>
+              <CardContent className="p-10 text-center">
+                <FileText className="mx-auto mb-3 h-12 w-12 text-gray-300" />
+                {exams.length === 0 ? (
+                  <>
+                    <h3 className="text-lg font-semibold text-gray-900">Henüz sınav yok</h3>
+                    <p className="mt-1 text-sm text-gray-600">İlk sınavı oluşturup optik formunu tanımlayın.</p>
+                  </>
+                ) : (
+                  <>
+                    <h3 className="text-lg font-semibold text-gray-900">Bu filtreye uyan sınav yok</h3>
+                    {hasFilters && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="mt-3"
+                        onClick={() => {
+                          setQuery("")
+                          setTypeFilter("")
+                          setScopeFilter("")
+                        }}
+                      >
+                        Filtreleri temizle
+                      </Button>
+                    )}
+                  </>
+                )}
               </CardContent>
             </Card>
+          ) : (
+            <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+              {filtered.map((exam) => (
+                <li key={exam.id} className="min-w-0">
+                  <ExamCard exam={exam} onDelete={() => setToDelete(exam)} />
+                </li>
+              ))}
+            </ul>
           )}
-
-          <div className="grid grid-cols-1 gap-4">
-            {exams.length === 0 ? (
-              <Card>
-                <CardContent className="p-12 text-center">
-                  <FileText className="h-16 w-16 text-gray-400 mx-auto mb-4" />
-                  <h3 className="text-xl font-semibold text-gray-900 mb-2">Henüz sınav oluşturulmadı</h3>
-                </CardContent>
-              </Card>
-            ) : (
-              exams.map((exam) => (
-                <Card key={exam.id} className="hover:shadow-lg transition-shadow">
-                  <CardContent className="p-6">
-                    <div className="flex items-start justify-between">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2 mb-2">
-                          <h3 className="text-lg font-semibold text-gray-900">{exam.name}</h3>
-                          <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATUS_COLORS[exam.status] ?? ""}`}>
-                            {STATUS_LABELS[exam.status] ?? exam.status}
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap gap-4 text-sm">
-                          <span className="text-gray-600">{exam.examType}</span>
-                          <span className="text-gray-600 flex items-center gap-1">
-                            <Calendar className="h-4 w-4" />
-                            {new Date(exam.examDate).toLocaleDateString("tr-TR")}
-                          </span>
-                          {exam.class ? (
-                            <span className="text-gray-600">{exam.class.name}</span>
-                          ) : exam.grade ? (
-                            <span className="text-gray-600">{exam.grade}. Sınıf</span>
-                          ) : (
-                            <span className="text-gray-600">Tüm Okul</span>
-                          )}
-                          {exam.scanTemplate && <span className="text-gray-600">{exam.scanTemplate.label}</span>}
-                          <span className="text-purple-600 flex items-center gap-1">
-                            <TrendingUp className="h-4 w-4" />
-                            {exam._count?.results ?? 0} Sonuç
-                          </span>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <Link href={`/rehberlik/sinavlar/${exam.id}`}>
-                          <Button className="bg-purple-600 hover:bg-purple-700">Yönet</Button>
-                        </Link>
-                        {exam.status !== "PUBLISHED" && (
-                          <Button
-                            variant="outline"
-                            className="text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700"
-                            disabled={deletingId === exam.id}
-                            onClick={() => void handleDelete(exam)}
-                            title="Sınavı sil"
-                          >
-                            {deletingId === exam.id ? (
-                              <Loader2 className="h-4 w-4 animate-spin" />
-                            ) : (
-                              <Trash2 className="h-4 w-4" />
-                            )}
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))
-            )}
-          </div>
         </div>
       </div>
+
+      <NewExamWizard
+        key={wizardKey}
+        open={wizardOpen}
+        onOpenChange={setWizardOpen}
+        classes={classes}
+        templates={templates}
+        onCreated={(id, step) => {
+          setWizardOpen(false)
+          router.push(`/rehberlik/sinavlar/${id}?adim=${step}`)
+        }}
+      />
+
+      <ConfirmDialog
+        open={!!toDelete}
+        onOpenChange={(o) => !o && setToDelete(null)}
+        title="Sınav silinsin mi?"
+        description={
+          <>
+            <strong>{toDelete?.name}</strong> sınavının dersleri, kazanımları, soruları ve okutma kayıtları da silinir. Bu işlem geri
+            alınamaz.
+          </>
+        }
+        confirmLabel="Sınavı sil"
+        tone="danger"
+        busy={deleting}
+        onConfirm={() => void handleDelete()}
+      />
     </div>
+  )
+}
+
+function ExamCard({ exam, onDelete }: { exam: ExamListItem; onDelete: () => void }) {
+  const input = lifecycleOf(exam)
+  const steps = computeSteps(input)
+  const next = computeNextAction(input)
+  const results = input.resultCount
+  const expected = exam.expectedParticipantCount
+  const pct = expected ? Math.min(100, Math.round((results / expected) * 100)) : null
+  const scope = exam.class ? exam.class.name : exam.grade ? `${exam.grade}. sınıflar` : "Tüm okul"
+  const href = `/rehberlik/sinavlar/${exam.id}`
+
+  return (
+    <Card className="h-full shadow-sm hover:shadow-md">
+      <CardContent className="flex h-full flex-col gap-4 p-4 sm:p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <Link href={href} className="block truncate text-base font-semibold text-gray-900 hover:text-purple-700 sm:text-lg">
+              {exam.name}
+            </Link>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-600 sm:text-sm">
+              <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", STATUS_COLORS[exam.status])}>
+                {STATUS_LABELS[exam.status] ?? exam.status}
+              </span>
+              <span>{EXAM_TYPE_LABELS[exam.examType] ?? exam.examType}</span>
+              <span className="flex items-center gap-1">
+                <Calendar className="h-3.5 w-3.5" />
+                {new Date(exam.examDate).toLocaleDateString("tr-TR")}
+              </span>
+              <span>{scope}</span>
+            </div>
+          </div>
+          {exam.status !== "PUBLISHED" && exam.status !== "ARCHIVED" && (
+            <button
+              type="button"
+              onClick={onDelete}
+              className="shrink-0 rounded-lg p-2 text-gray-400 hover:bg-red-50 hover:text-red-600"
+              aria-label={`${exam.name} sınavını sil`}
+              title="Sınavı sil"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+
+        <ExamProgressCompact steps={steps} />
+
+        <div className="mt-auto flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0 flex-1 text-sm">
+            <div className="flex items-center gap-1.5 text-gray-700">
+              <Users className="h-4 w-4 text-purple-500" />
+              <span>
+                <strong>{results}</strong>
+                {expected ? ` / ${expected}` : ""} sonuç
+              </span>
+              {input.unresolvedCount > 0 && (
+                <span className="ml-1 rounded bg-red-50 px-1.5 text-xs text-red-700">{input.unresolvedCount} eşleşmedi</span>
+              )}
+            </div>
+            {pct != null && (
+              <div className="mt-1.5 h-1.5 w-full max-w-[200px] overflow-hidden rounded-full bg-gray-100">
+                <div className="h-full rounded-full bg-purple-500" style={{ width: `${pct}%` }} />
+              </div>
+            )}
+            <p className="mt-1 truncate text-xs text-gray-500" title={next.text}>
+              {next.text}
+            </p>
+          </div>
+          <Link href={`${href}?adim=${next.step}`} className="w-full sm:w-auto">
+            <Button size="sm" className={cn("w-full sm:w-auto", next.tone === "done" ? "" : PRIMARY_BTN)} variant={next.tone === "done" ? "outline" : "default"}>
+              {next.cta}
+              <ArrowRight className="h-4 w-4" />
+            </Button>
+          </Link>
+        </div>
+      </CardContent>
+    </Card>
   )
 }

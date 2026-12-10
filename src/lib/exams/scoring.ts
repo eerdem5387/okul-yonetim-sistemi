@@ -62,6 +62,13 @@ export function computeNet(correct: number, wrong: number, wrongsPerCorrect = 4)
   return round2(correct - wrong / wrongsPerCorrect)
 }
 
+/** Cevap anahtarında iptal edilen soru işareti. */
+export const CANCELLED_KEY = "X"
+
+export function isCancelledKey(key: string | null | undefined): boolean {
+  return key != null && key.toUpperCase() === CANCELLED_KEY
+}
+
 /** Kitapçık harfini normalize eder ("2B" → "B"); boşsa null. */
 export function normalizeBookletVariant(raw: string | null | undefined): string | null {
   if (!raw) return null
@@ -120,6 +127,11 @@ export function scoreAnswers(
   let ambiguousCount = 0
 
   const scored: ScoredAnswer[] = answers.map((a) => {
+    // İptal edilen soru (anahtar "X") herkese doğru sayılır — boş ya da çift işaretli olsa da
+    if (isCancelledKey(keyMap.get(a.questionNo))) {
+      correctCount++
+      return { ...a, isCorrect: true }
+    }
     if (a.isAmbiguous) {
       ambiguousCount++
       if (rule.ambiguousCountsAsWrong) {

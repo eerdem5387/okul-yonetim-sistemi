@@ -48,3 +48,4 @@ next-env.d.ts
 /test-report*.json
 /ib-faaliyet-analiz.html
 /exports/
+scripts/output/

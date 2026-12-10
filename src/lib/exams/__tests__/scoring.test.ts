@@ -55,3 +55,19 @@ const e = scoreAnswers(ans("EEEEA"), keys, null, { wrongsPerCorrect: 4, ambiguou
 ])
 assert(e.sections[0].net === -1 && e.sections[1].net === 1 && e.netScore === 0, JSON.stringify(e.sections) + e.netScore)
 console.log("net tutarlılık OK")
+
+// İptal edilen soru (anahtar X) herkese doğru: işaretli, boş ya da çift işaretli olsa da
+const cancelledKeys = [..."ABXDA"].map((c, i) => ({ questionNo: i + 1, correctAnswer: c, bookletVariant: null }))
+for (const sheet of ["ABEDA", "AB.DA", "AB*DA"]) {
+  const r = scoreAnswers(ans(sheet), cancelledKeys, null, rule)
+  assert(r.correctCount === 5 && r.wrongCount === 0, `iptal soru ${sheet}: ${JSON.stringify(r)}`)
+}
+console.log("iptal soru OK")
+
+// İsim benzerliği Türkçe harfsiz optik formlarda da tutar
+import("../validation").then(({ nameSimilarity }) => {
+  assert(nameSimilarity("[123] OZTURK SEYMA", "Şeyma Öztürk") === 1, "ASCII isim eşleşmesi")
+  assert(nameSimilarity("ISIK CAGRI", "Çağrı Işık") === 1, "ı/ç/ğ eşleşmesi")
+  assert(nameSimilarity("AHMET YILMAZ", "Mehmet Kaya") < 0.6, "farklı isim")
+  console.log("isim benzerliği OK")
+})

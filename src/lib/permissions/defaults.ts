@@ -49,6 +49,7 @@ function allActions(moduleId: string): DefaultPermission[] {
  */
 const GUIDANCE_FULL_MODULES = [
   "students", // Öğrenci Yönetimi
+  "student_dashboard", // Öğrenci Panosu
   "registrations", // Yeni Kayıt, Kayıt Yenileme
   "academic_calendar",
   "clubs",

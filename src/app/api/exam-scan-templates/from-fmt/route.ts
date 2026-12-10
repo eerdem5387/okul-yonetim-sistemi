@@ -6,6 +6,7 @@ import {
   parseSekonicFmt,
 } from "@/lib/exams/sekonic-fmt-parser"
 import type { Prisma } from "@prisma/client"
+import { createHash } from "crypto"
 
 /**
  * Sekonic .fmt yükle → ExamScanTemplate oluştur/güncelle.
@@ -64,6 +65,12 @@ export async function POST(request: NextRequest) {
 
   if (body.sectionOverrides?.length) {
     layout = applyAnswerSectionOverrides(layout, body.sectionOverrides)
+    // Aynı FMT farklı soru sayılarıyla yüklenirse ayrı şablon olsun: mevcut şablonu (ve onu kullanan sınavları) ezmesin
+    const sectionSig = createHash("sha256")
+      .update(JSON.stringify(layout.answerSections.map((s) => [s.name, s.startQuestion, s.activeLength])))
+      .digest("hex")
+      .slice(0, 8)
+    layout = { ...layout, id: `${layout.id}-${sectionSig}` }
   }
   if (body.label?.trim()) {
     layout = { ...layout, label: body.label.trim() }
@@ -136,44 +143,46 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Mevcut bölüm/soruları temizle ve FMT’den yeniden kur
-    await prisma.examQuestion.deleteMany({ where: { examId } })
-    await prisma.examSection.deleteMany({ where: { examId } })
+    // Mevcut bölüm/soruları temizle ve FMT’den yeniden kur (tek işlemde: yarıda kalırsa sınav boş kalmasın)
+    const answerSections = layout.answerSections
+    const templateRef = { id: template.id, key: template.templateKey }
+    sectionsCreated = await prisma.$transaction(
+      async (tx) => {
+        await tx.examQuestion.deleteMany({ where: { examId } })
+        await tx.examSection.deleteMany({ where: { examId } })
 
-    const created = []
-    for (let i = 0; i < layout.answerSections.length; i++) {
-      const sec = layout.answerSections[i]!
-      const section = await prisma.examSection.create({
-        data: {
-          examId,
-          name: sec.name,
-          questionStart: sec.startQuestion,
-          questionEnd: sec.endQuestion,
-          sortOrder: i,
-        },
-      })
-      const questions = []
-      for (let q = sec.startQuestion; q <= sec.endQuestion; q++) {
-        questions.push({
-          examId,
-          sectionId: section.id,
-          questionNo: q,
-          sortOrder: q,
+        const created = []
+        for (let i = 0; i < answerSections.length; i++) {
+          const sec = answerSections[i]!
+          const section = await tx.examSection.create({
+            data: {
+              examId,
+              name: sec.name,
+              questionStart: sec.startQuestion,
+              questionEnd: sec.endQuestion,
+              sortOrder: i,
+            },
+          })
+          const questions = []
+          for (let q = sec.startQuestion; q <= sec.endQuestion; q++) {
+            questions.push({ examId, sectionId: section.id, questionNo: q, sortOrder: q })
+          }
+          await tx.examQuestion.createMany({ data: questions })
+          created.push(section)
+        }
+
+        await tx.exam.update({
+          where: { id: examId },
+          data: {
+            scanTemplateId: templateRef.id,
+            templateId: templateRef.key,
+            status: exam.status === "DRAFT" ? "CONFIGURED" : exam.status,
+          },
         })
-      }
-      await prisma.examQuestion.createMany({ data: questions })
-      created.push(section)
-    }
-
-    await prisma.exam.update({
-      where: { id: examId },
-      data: {
-        scanTemplateId: template.id,
-        templateId: template.templateKey,
-        status: exam.status === "DRAFT" ? "CONFIGURED" : exam.status,
+        return created
       },
-    })
-    sectionsCreated = created
+      { maxWait: 10_000, timeout: 60_000 }
+    )
   }
 
   return NextResponse.json({

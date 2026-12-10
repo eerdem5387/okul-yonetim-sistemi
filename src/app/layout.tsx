@@ -582,9 +582,12 @@ export default function RootLayout({
   }
 
   // Öğretmen — faaliyet ekleme + yönetim/sihirbaz (/faaliyet-ekle, /faaliyet-yonetimi/*)
+  // ve yetki verilmişse ortak Öğrenci Panosu (/ogrenci-dashboard)
   if (
     authRole === "teacher" &&
-    (pathname === "/faaliyet-ekle" || pathname?.startsWith("/faaliyet-yonetimi"))
+    (pathname === "/faaliyet-ekle" ||
+      pathname?.startsWith("/faaliyet-yonetimi") ||
+      pathname?.startsWith("/ogrenci-dashboard"))
   ) {
     return (
       <html lang="tr">

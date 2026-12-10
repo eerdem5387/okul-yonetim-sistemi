@@ -6,7 +6,8 @@ import { rescoreExam } from "@/lib/exams/results"
 
 export const maxDuration = 60
 
-const VALID = new Set(["A", "B", "C", "D", "E"])
+/** A–E; X = iptal edilen soru (herkese doğru sayılır) */
+const VALID = new Set(["A", "B", "C", "D", "E", "X"])
 /** Okutmaya açıldıktan sonra anahtar değişirse tanım sürümü artar ve sonuçlar yeniden hesaplanır. */
 const SCAN_STAGE = new Set(["READY_FOR_SCAN", "SCANNING", "IN_REVIEW"])
 
@@ -31,6 +32,7 @@ function cleanAnswer(raw: unknown): string | null {
   if (raw == null) return null
   const t = String(raw).trim().toUpperCase()
   if (!t) return null
+  if (t === "İPTAL" || t === "IPTAL") return "X"
   return VALID.has(t) ? t : null
 }
 
@@ -66,7 +68,7 @@ export async function PUT(
       ? await prisma.examSection.findFirst({ where: { id: sectionId, examId } })
       : null
     if (!section) return NextResponse.json({ error: "Ders/bölüm bulunamadı" }, { status: 400 })
-    const letters = String(answers ?? "").toUpperCase().replace(/[^A-E]/g, "")
+    const letters = String(answers ?? "").toUpperCase().replace(/[^A-EX]/g, "")
     const count = section.questionEnd - section.questionStart + 1
     if (letters.length !== count) {
       return NextResponse.json(

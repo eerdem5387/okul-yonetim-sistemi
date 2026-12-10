@@ -62,7 +62,8 @@ export async function POST(
     return NextResponse.json({ error: "Dosya içeriği gönderilmedi" }, { status: 400 })
   }
 
-  const layout = resolveTxtLayout(exam.scanTemplate?.layoutJson)
+  // Okutmaya açılırken alınan kopya öncelikli; eski sınavlarda (kopya yoksa) şablonun güncel hali
+  const layout = resolveTxtLayout(exam.scanLayoutSnapshot ?? exam.scanTemplate?.layoutJson)
   if (!layout) {
     return NextResponse.json(
       { error: "Sınava optik form şablonu seçilmemiş ya da şablon okunamıyor. Genel sekmesinden şablon seçin." },

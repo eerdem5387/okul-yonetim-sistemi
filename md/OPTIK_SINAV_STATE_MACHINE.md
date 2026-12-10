@@ -18,6 +18,7 @@
 DRAFT → CONFIGURED          (bölüm + soru + kazanım tamam)
 CONFIGURED → READY_FOR_SCAN  (anahtar tamam + checklist)
 READY_FOR_SCAN → SCANNING    (masaüstü batch başlatır)
+READY_FOR_SCAN → IN_REVIEW   (web'den TXT yüklendi; tek adımda işlenir)
 SCANNING → IN_REVIEW         (batch API'ye gönderildi)
 IN_REVIEW → READY_FOR_SCAN   (batch reddedildi / düzeltme)
 IN_REVIEW → PUBLISHED        (rehberlik onaylar)
@@ -39,7 +40,9 @@ DRAFT → ARCHIVED             (iptal)
 4. Her soruda cevap anahtarı girilmiş
 5. Seçili optik şablon soru sayısı ile eşleşiyor
 
-Sekonic: yayınevi `.fmt` → `POST /api/exam-scan-templates/from-fmt` (bölüm üretimi dahil). MarkView tarar; TXT → `POST /api/exams/{id}/scan-batches/from-txt` (`READY_FOR_SCAN` → `SCANNING` → `IN_REVIEW`).
+Sekonic: yayınevi `.fmt` → `POST /api/exam-scan-templates/from-fmt` (bölüm üretimi dahil). MarkView tarar; TXT → `POST /api/exams/{id}/scan-batches/from-txt` (`READY_FOR_SCAN` → `IN_REVIEW`). Okutmaya açılırken şablon düzeninin kopyası sınava kaydedilir (`scanLayoutSnapshot`); şablon sonradan değişse de TXT bu kopyayla okunur.
+
+Cevap anahtarında `X` (ya da Excel'de `İPTAL`) iptal edilen sorudur: tüm öğrencilere doğru sayılır.
 
 ## Batch hata kodları
 
@@ -56,3 +59,6 @@ Sekonic: yayınevi `.fmt` → `POST /api/exam-scan-templates/from-fmt` (bölüm 
 | `NAME_AMBIGUOUS` | Birden fazla ad-soyad adayı |
 | `NAME_MISMATCH` | TC eşleşti ama isim uyuşmuyor |
 | `DUPLICATE_STUDENT` | Aynı öğrenci batch içinde tekrar |
+| `FORMAT_MISMATCH` | Satırın alan sayısı şablona uymuyor; puanlanmaz, elle eşleştirilince puanlanır |
+| `REASSIGNED` | Öğrenci elle başka bir kağıda bağlandı; bu kağıt eşleşmesiz kaldı |
+| `RESCANNED` | Öğrenci daha önceki bir okutmada da var; son okutma geçerli |

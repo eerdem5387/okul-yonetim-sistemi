@@ -72,7 +72,7 @@ export function parseAnswerKeysFromRows(rows: Record<string, unknown>[]): Answer
     const qRaw = pick(row, ["questionNo", "questionno", "soruno", "no", "soru"])
     const questionNo = Number(qRaw)
     if (!Number.isFinite(questionNo) || questionNo < 1) continue
-    const correctAnswer = pick(row, [
+    const rawAnswer = pick(row, [
       "correctAnswer",
       "correctanswer",
       "cevap",
@@ -80,9 +80,11 @@ export function parseAnswerKeysFromRows(rows: Record<string, unknown>[]): Answer
       "dogrucevap",
       "anahtar",
     ])
-      .toUpperCase()
-      .slice(0, 1)
-    if (!correctAnswer || !/^[A-E]$/.test(correctAnswer)) continue
+      .trim()
+      .toLocaleUpperCase("tr-TR")
+    // "İPTAL" / "X" → iptal edilen soru (herkese doğru sayılır)
+    const correctAnswer = /^[İI]PTAL/.test(rawAnswer) ? "X" : rawAnswer.slice(0, 1)
+    if (!correctAnswer || !/^[A-EX]$/.test(correctAnswer)) continue
     const outcomeCode =
       pick(row, ["outcomeCode", "outcomecode", "kazanımkodu", "kazanimkodu", "kod"]) || null
     const bookletVariant =

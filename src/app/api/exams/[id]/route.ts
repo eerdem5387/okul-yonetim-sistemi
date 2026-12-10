@@ -80,7 +80,8 @@ export async function PUT(
       status,
     } = body
 
-    const locked = existing.status === "READY_FOR_SCAN" || existing.status === "PUBLISHED"
+    // Okutmaya açıldıktan sonra (inceleme ve arşiv dahil) şablon ve sınıf düzeyi değişmez
+    const locked = existing.status !== "DRAFT" && existing.status !== "CONFIGURED"
 
     const exam = await prisma.exam.update({
       where: { id },

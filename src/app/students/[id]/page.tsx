@@ -9,7 +9,6 @@ import { useParams, useRouter, useSearchParams } from "next/navigation"
 import {
   ArrowLeft,
   Award,
-  BarChart3,
   BookOpen,
   CheckCircle,
   Clock,
@@ -35,6 +34,8 @@ import { Label } from "@/components/ui/label"
 import { StudentAttendancePanel } from "@/components/students/student-attendance-panel"
 import { StudentWeeklySchedulePanel } from "@/components/students/student-weekly-schedule-panel"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { ExamInsightsPanel, ExamOverview } from "@/components/student-dashboard/exam-insights-panel"
+import { StatTile } from "@/components/student-dashboard/primitives"
 import { cn } from "@/lib/utils"
 
 interface DashboardData {
@@ -524,51 +525,30 @@ export default function StudentDetailDashboardPage() {
           <TabsContent value="overview" className="space-y-6">
             {dashboard && (
               <>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-                  <Card className="border-l-4 border-l-blue-500">
-                    <CardContent className="p-5">
-                      <p className="text-sm text-gray-600">Ödev tamamlama</p>
-                      <p className="text-3xl font-bold">%{dashboard.statistics.homeworkCompletionRate}</p>
-                      <p className="text-xs text-gray-500">
-                        {dashboard.statistics.completedHomeworks}/{dashboard.statistics.totalHomeworks}
-                      </p>
-                    </CardContent>
-                  </Card>
-                  <Card className="border-l-4 border-l-green-500">
-                    <CardContent className="p-5">
-                      <p className="text-sm text-gray-600">Devam oranı</p>
-                      <p className="text-3xl font-bold">%{dashboard.statistics.attendanceRate}</p>
-                      <p className="text-xs text-gray-500">
-                        {dashboard.statistics.presentCount}/{dashboard.statistics.totalAttendances} geldi
-                      </p>
-                    </CardContent>
-                  </Card>
-                  <Card className="border-l-4 border-l-purple-500">
-                    <CardContent className="p-5">
-                      <p className="text-sm text-gray-600">Sınav ortalaması</p>
-                      <p className="text-3xl font-bold">{dashboard.statistics.averageScore}</p>
-                      <p className="text-xs text-gray-500">{dashboard.statistics.totalExams} sınav</p>
-                    </CardContent>
-                  </Card>
-                  <Card className="border-l-4 border-l-orange-500">
-                    <CardContent className="p-5">
-                      <p className="text-sm text-gray-600">Görüşler</p>
-                      <p className="text-3xl font-bold">{dashboard.statistics.totalComments}</p>
-                      <p className="text-xs text-gray-500">
-                        {dashboard.statistics.positiveComments} olumlu · {dashboard.statistics.negativeComments} gelişmeli
-                      </p>
-                    </CardContent>
-                  </Card>
-                  <Card className="border-l-4 border-l-violet-500">
-                    <CardContent className="p-5">
-                      <p className="text-sm text-gray-600">IB faaliyetleri</p>
-                      <p className="text-3xl font-bold">{dashboard.statistics.totalActivities}</p>
-                      <p className="text-xs text-gray-500">
-                        {dashboard.statistics.verifiedActivities} doğrulanmış
-                      </p>
-                    </CardContent>
-                  </Card>
+                <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+                  <StatTile
+                    label="Devam"
+                    value={dashboard.statistics.totalAttendances ? `%${dashboard.statistics.attendanceRate}` : "—"}
+                    hint={`${dashboard.statistics.presentCount}/${dashboard.statistics.totalAttendances} derste var`}
+                  />
+                  <StatTile
+                    label="Ödev tamamlama"
+                    value={dashboard.statistics.totalHomeworks ? `%${dashboard.statistics.homeworkCompletionRate}` : "—"}
+                    hint={`${dashboard.statistics.completedHomeworks}/${dashboard.statistics.totalHomeworks} ödev`}
+                  />
+                  <StatTile
+                    label="Görüşler"
+                    value={dashboard.statistics.totalComments}
+                    hint={`${dashboard.statistics.positiveComments} olumlu · ${dashboard.statistics.negativeComments} gelişim alanı`}
+                  />
+                  <StatTile
+                    label="IB faaliyetleri"
+                    value={dashboard.statistics.totalActivities}
+                    hint={`${dashboard.statistics.verifiedActivities} onaylı`}
+                  />
                 </div>
+
+                <ExamOverview studentId={studentId} onOpenDetails={() => handleTabChange("exams")} />
 
                 <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
                   <Card>
@@ -958,37 +938,7 @@ export default function StudentDetailDashboardPage() {
               </TabsContent>
 
               <TabsContent value="exams">
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <BarChart3 className="h-5 w-5" />
-                      Sınav sonuçları
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-2">
-                    {dashboard.recentData.examResults.length === 0 ? (
-                      <p className="text-sm text-gray-500">Yayınlanmış sınav sonucu yok</p>
-                    ) : (
-                      dashboard.recentData.examResults.map((er) => (
-                        <div key={er.id} className="flex items-center justify-between rounded-lg border p-4">
-                          <div>
-                            <p className="font-medium">{er.exam.name}</p>
-                            <p className="text-xs text-gray-500">
-                              {er.exam.examType} · {formatDate(er.exam.examDate)}
-                              {er.exam.class?.name && ` · ${er.exam.class.name}`}
-                            </p>
-                          </div>
-                          <div className="text-right">
-                            <p className="text-xl font-bold text-purple-700">{er.totalScore ?? "—"}</p>
-                            {er.ranking != null && (
-                              <p className="text-xs text-gray-500">{er.ranking}. sıra</p>
-                            )}
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </CardContent>
-                </Card>
+                <ExamInsightsPanel studentId={studentId} />
               </TabsContent>
 
               <TabsContent value="comments">

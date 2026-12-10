@@ -2,6 +2,17 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { Prisma } from "@prisma/client"
 import { requireExamCreate, requireExamView } from "@/lib/exams/auth"
+import { evaluateExamReadiness } from "@/lib/exams/validation"
+
+/** Liste kartları için hafif hazırlık özeti (yalnızca okutmaya açılmamış sınavlarda hesaplanır) */
+type ReadinessSummary = {
+  ready: boolean
+  issues: string[]
+  sectionCount: number
+  questionCount: number
+  questionsWithKey: number
+  questionsWithOutcome: number
+}
 
 const STATUS_MAP: Record<string, string> = {
   ready_for_scan: "READY_FOR_SCAN",
@@ -54,7 +65,59 @@ export async function GET(request: NextRequest) {
       orderBy: { examDate: "desc" },
     })
 
-    return NextResponse.json({ exams })
+    const ids = exams.map((e) => e.id)
+    const prepIds = exams.filter((e) => e.status === "DRAFT" || e.status === "CONFIGURED").map((e) => e.id)
+
+    const [prepSections, prepQuestions, unresolvedItems] = await Promise.all([
+      prepIds.length
+        ? prisma.examSection.findMany({ where: { examId: { in: prepIds } } })
+        : Promise.resolve([]),
+      prepIds.length
+        ? prisma.examQuestion.findMany({ where: { examId: { in: prepIds } } })
+        : Promise.resolve([]),
+      // Sonuca dönüşmemiş (eşleşmeyen ya da puanlanmayan) kağıtlar
+      ids.length
+        ? prisma.examScanBatchItem.findMany({
+            where: { examResultId: null, batch: { examId: { in: ids } } },
+            select: { batch: { select: { examId: true } } },
+          })
+        : Promise.resolve([]),
+    ])
+
+    const unresolvedByExam = new Map<string, number>()
+    for (const item of unresolvedItems) {
+      const key = item.batch.examId
+      unresolvedByExam.set(key, (unresolvedByExam.get(key) ?? 0) + 1)
+    }
+
+    const withSummary = exams.map((exam) => {
+      let readiness: ReadinessSummary | null = null
+      if (prepIds.includes(exam.id)) {
+        // evaluateExamReadiness yalnızca şablonun soru sayısını kullanır; liste sorgusu layoutJson'u taşımaz
+        const check = evaluateExamReadiness({
+          ...exam,
+          sections: prepSections.filter((s) => s.examId === exam.id),
+          questions: prepQuestions.filter((q) => q.examId === exam.id),
+          scanTemplate: exam.scanTemplate,
+        } as unknown as Parameters<typeof evaluateExamReadiness>[0])
+        readiness = {
+          ready: check.ready,
+          issues: check.issues,
+          sectionCount: check.sectionCount,
+          questionCount: check.questionCount,
+          questionsWithKey: check.questionsWithKey,
+          questionsWithOutcome: check.questionsWithOutcome,
+        }
+      }
+      return {
+        ...exam,
+        resultCount: exam._count.results,
+        unresolvedCount: unresolvedByExam.get(exam.id) ?? 0,
+        readiness,
+      }
+    })
+
+    return NextResponse.json({ exams: withSummary })
   } catch (error) {
     console.error("Error fetching exams:", error)
     return NextResponse.json({ error: "Sınavlar alınırken bir hata oluştu" }, { status: 500 })

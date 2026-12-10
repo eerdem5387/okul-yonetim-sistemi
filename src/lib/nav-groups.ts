@@ -91,5 +91,4 @@ export const PAGE_DESCRIPTIONS: Record<string, string> = {
   "/ogretmen/odevler": "Sınıflarınıza ödev verin ve teslimleri izleyin.",
   "/ogretmen/yoklama": "Derslerinizin yoklamasını alın.",
   "/ogretmen/gorusler": "Öğrencileriniz hakkında görüş yazın.",
-  "/ogretmen/ogrenci-dashboard": "Öğrencinizin özet bilgilerini tek ekranda görün.",
 }

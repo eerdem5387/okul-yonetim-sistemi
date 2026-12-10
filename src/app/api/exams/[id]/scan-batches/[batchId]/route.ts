@@ -39,7 +39,7 @@ export async function DELETE(
   const actor = await requireExamScan(request)
   if (!actor) return NextResponse.json({ error: "Yetkisiz" }, { status: 403 })
   try {
-    await deleteScanBatch(examId, batchId)
+    await deleteScanBatch(examId, batchId, actor.staffId)
     return NextResponse.json({ success: true })
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Okutma silinemedi" }, { status: 409 })

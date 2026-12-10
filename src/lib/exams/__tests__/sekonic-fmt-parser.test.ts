@@ -68,3 +68,12 @@ function main() {
 }
 
 main()
+
+// Ders adından soru sayısı tahmini: GEOMETRİ içindeki "TR" Türkçe sayılmaz
+import("../sekonic-fmt-parser").then(({ estimateActiveLength }) => {
+  const cases: Array<[string, number]> = [["TÜRKÇE", 40], ["GEOMETRİ", 40], ["SOSYAL", 20], ["FİZİK", 20], ["ELEKTRİK", 50]]
+  for (const [n, want] of cases) {
+    if (estimateActiveLength(n, 50) !== want) throw new Error(`${n}: ${estimateActiveLength(n, 50)} != ${want}`)
+  }
+  console.log("ders soru sayısı tahmini OK")
+})

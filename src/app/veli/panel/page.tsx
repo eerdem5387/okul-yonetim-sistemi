@@ -4,6 +4,7 @@ import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { ExamOverview } from "@/components/student-dashboard/exam-insights-panel"
 import {
   User,
   BookOpen,
@@ -448,52 +449,25 @@ export default function VeliPanelPage() {
           </CardContent>
         </Card>
 
-        {/* Son Sınavlar */}
-        <Card className="border-0 shadow-lg">
-          <Link href="/veli/sinavlar">
-            <CardHeader className="hover:bg-purple-50/50 transition-colors cursor-pointer rounded-t-lg">
-              <CardTitle className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <FileText className="h-5 w-5 text-purple-600" />
-                  Son Sınavlar
-                </div>
-                <ChevronRight className="h-5 w-5 text-gray-400" />
-              </CardTitle>
-            </CardHeader>
-          </Link>
-          <CardContent>
-            {dashboardData.recentData.examResults.length === 0 ? (
-              <p className="text-gray-500 text-center py-4">Henüz sınav kaydı bulunmuyor</p>
-            ) : (
-              <div className="space-y-2">
-                {dashboardData.recentData.examResults.map((exam) => (
-                  <div
-                    key={exam.id}
-                    className="flex items-center justify-between p-4 border-2 border-gray-200 rounded-lg hover:bg-gray-50"
-                  >
-                    <div>
-                      <p className="font-medium">{exam.exam.name}</p>
-                      <p className="text-sm text-gray-600">
-                        {exam.exam.examType} •{" "}
-                        {new Date(exam.exam.examDate).toLocaleDateString("tr-TR")}
-                      </p>
-                    </div>
-                    {exam.totalScore !== null && (
-                      <div className="text-right">
-                        <p className="text-2xl font-bold text-purple-600">
-                          {exam.totalScore}
-                        </p>
-                        {exam.ranking && (
-                          <p className="text-xs text-gray-500">Sıralama: {exam.ranking}</p>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
+        {/* Sınav sonuçları: net gelişimi ve özet (yalnızca yayınlanmış denemeler) */}
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
+              <FileText className="h-5 w-5 text-purple-600" />
+              Deneme sonuçları
+            </h2>
+            <Link href="/veli/sinavlar" className="flex items-center gap-1 text-sm font-medium text-purple-700 hover:underline">
+              Ayrıntılı analiz <ChevronRight className="h-4 w-4" />
+            </Link>
+          </div>
+          {dashboardData.recentData.examResults.length === 0 ? (
+            <Card className="border-0 shadow-lg">
+              <CardContent className="py-8 text-center text-gray-500">Henüz yayınlanmış deneme sonucu yok</CardContent>
+            </Card>
+          ) : (
+            <ExamOverview studentId={dashboardData.student.id} />
+          )}
+        </section>
 
         {/* Son Görüşler */}
         <Card className="border-0 shadow-lg">

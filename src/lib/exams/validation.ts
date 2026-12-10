@@ -64,11 +64,16 @@ export function normalizeTc(raw: string | null | undefined): string | null {
   return digits.length === 11 ? digits : null
 }
 
+const TR_ASCII: Record<string, string> = { ç: "c", ğ: "g", ı: "i", ö: "o", ş: "s", ü: "u", â: "a", î: "i", û: "u" }
+
+/** Optik formlarda Türkçe harf çoğu zaman yoktur ("OZTURK"); karşılaştırma ASCII'ye indirgenmiş adla yapılır. */
 function normalizePersonName(s: string): string {
   return s
     .toLocaleLowerCase("tr-TR")
     .replace(/^\[[^\]]*\]\s*/, "") // TXT'deki [ogrenciNo] öneki
-    .replace(/[^a-zçğıöşü0-9\s]/gi, " ")
+    .normalize("NFC")
+    .replace(/[çğıöşüâîû]/g, (ch) => TR_ASCII[ch] ?? ch)
+    .replace(/[^a-z0-9\s]/g, " ")
     .replace(/\s+/g, " ")
     .trim()
 }

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { nameSimilarity, normalizeTc } from "./validation"
 import type { ScanBatchItemInput, ScanBatchSubmitInput } from "./types"
 import { gradeLevelWhereClause, parseStudentGradeLevel } from "@/lib/student-grade-level"
+import { canTransition } from "./state-machine"
 import { alternateVariants, normalizeBookletVariant } from "./scoring"
 import {
   SCAN_TX_OPTIONS,
@@ -93,9 +94,13 @@ export async function matchScanItems(
     ).map((s) => [s.tcNumber, s])
   )
 
-  // Ad-soyad yedek eşleştirme adayları
+  // Ad-soyad yedek eşleştirme adayları: yalnızca okulda olan öğrenciler (ayrılan / ön kayıt hariç)
   const scopeCandidates = await db.student.findMany({
-    where: exam.grade != null ? gradeLevelWhereClause(exam.grade) : undefined,
+    where: {
+      leftAt: null,
+      preEnrollment: false,
+      ...(exam.grade != null ? gradeLevelWhereClause(exam.grade) : {}),
+    },
     select: {
       id: true,
       firstName: true,
@@ -209,6 +214,8 @@ export async function matchScanItems(
       matchStatus !== "UNMATCHED" &&
       !errorCodes.includes("DUPLICATE_TC") &&
       !errorCodes.includes("DUPLICATE_STUDENT") &&
+      // Alan sayısı şablona uymayan satırda cevaplar kaymış olabilir: puanlama, elle kontrol edilsin
+      !errorCodes.includes("FORMAT_MISMATCH") &&
       (Boolean(tc) || matchedViaName || Boolean(item.studentId))
 
     if (canImport) summary.matched++
@@ -241,7 +248,7 @@ export async function processScanBatch(examId: string, operatorId: string, input
   if (exam.definitionVersion !== input.definitionVersion) {
     throw new Error("Sınav tanım sürümü uyuşmuyor")
   }
-  if (!isScanAccepting(exam.status)) {
+  if (!isScanAccepting(exam.status) || (exam.status !== "IN_REVIEW" && !canTransition(exam.status, "IN_REVIEW"))) {
     throw new Error("Sınav okutmaya açık değil. Önce 'Okutmaya aç' deyin.")
   }
 
@@ -300,8 +307,23 @@ export async function processScanBatch(examId: string, operatorId: string, input
   return { duplicate: false as const, batch, summary }
 }
 
-/** Eşleşmeyen (ya da yanlış eşleşen) bir kağıdı elle bir öğrenciye bağlar ve puanlar. */
-export async function assignScanItem(examId: string, itemId: string, studentId: string, operatorId: string) {
+export class ScanAssignConflictError extends Error {
+  constructor(public readonly otherStudentName: string) {
+    super(`${otherStudentName} için başka bir kağıt zaten puanlanmış. Bu kağıt bağlanırsa o sonuç bu kağıdın cevaplarıyla değişir.`)
+  }
+}
+
+/**
+ * Eşleşmeyen (ya da yanlış eşleşen) bir kağıdı elle bir öğrenciye bağlar ve puanlar.
+ * Öğrencinin başka bir kağıttan gelen sonucu varsa `force` olmadan durur (sessizce ezilmesin).
+ */
+export async function assignScanItem(
+  examId: string,
+  itemId: string,
+  studentId: string,
+  operatorId: string,
+  options: { force?: boolean } = {}
+) {
   const item = await prisma.examScanBatchItem.findFirst({
     where: { id: itemId, batch: { examId } },
     select: { id: true, bookletVariant: true, answersJson: true, errorCodes: true, examResultId: true },
@@ -309,16 +331,42 @@ export async function assignScanItem(examId: string, itemId: string, studentId: 
   if (!item) throw new Error("Kağıt bulunamadı")
   const exam = await prisma.exam.findUnique({ where: { id: examId }, select: { status: true } })
   if (!exam || !isScanAccepting(exam.status)) throw new Error("Bu durumdaki sınavda eşleştirme yapılamaz")
-  const student = await prisma.student.findUnique({ where: { id: studentId }, select: { id: true } })
+  const student = await prisma.student.findUnique({
+    where: { id: studentId },
+    select: { id: true, firstName: true, lastName: true },
+  })
   if (!student) throw new Error("Öğrenci bulunamadı")
+
+  // Öğrencinin sonucu başka bir kağıda bağlı mı?
+  const existing = await prisma.examResult.findUnique({
+    where: { examId_studentId: { examId, studentId } },
+    select: { id: true, batchItem: { select: { id: true } } },
+  })
+  const otherItemId = existing?.batchItem && existing.batchItem.id !== item.id ? existing.batchItem.id : null
+  if (otherItemId && !options.force) {
+    throw new ScanAssignConflictError(`${student.firstName} ${student.lastName}`)
+  }
 
   await prisma.$transaction(async (tx) => {
     const ctx = await loadScoringContext(tx, examId)
     if (!ctx) throw new Error("Sınav bulunamadı")
     // Kağıt önce başka öğrenciye bağlıysa o sonucu kaldır
-    if (item.examResultId) {
+    if (item.examResultId && item.examResultId !== existing?.id) {
       await tx.examScanBatchItem.update({ where: { id: item.id }, data: { examResultId: null } })
       await tx.examResult.delete({ where: { id: item.examResultId } }).catch(() => undefined)
+    }
+    // Öğrencinin önceki kağıdı artık bu öğrenciye ait sayılmaz: eşleşmesiz bırak, gözden kaçmasın
+    if (otherItemId) {
+      const other = await tx.examScanBatchItem.findUnique({ where: { id: otherItemId }, select: { errorCodes: true } })
+      await tx.examScanBatchItem.update({
+        where: { id: otherItemId },
+        data: {
+          studentId: null,
+          examResultId: null,
+          matchStatus: "UNMATCHED",
+          errorCodes: [...new Set([...(other?.errorCodes ?? []), "REASSIGNED"])],
+        },
+      })
     }
     const ids = await writeExamResults(
       tx,
@@ -332,7 +380,9 @@ export async function assignScanItem(examId: string, itemId: string, studentId: 
         studentId,
         matchStatus: "MANUAL",
         examResultId: ids.get(studentId) ?? null,
-        errorCodes: item.errorCodes.filter((c) => !["STUDENT_NOT_FOUND", "NAME_AMBIGUOUS", "DUPLICATE_STUDENT"].includes(c)),
+        errorCodes: item.errorCodes.filter(
+          (c) => !["STUDENT_NOT_FOUND", "NAME_AMBIGUOUS", "DUPLICATE_STUDENT", "FORMAT_MISMATCH", "REASSIGNED"].includes(c)
+        ),
       },
     })
     await recomputeRankings(tx, examId)
@@ -340,10 +390,10 @@ export async function assignScanItem(examId: string, itemId: string, studentId: 
 }
 
 /** Bir okutmayı (batch) ve ondan gelen sonuçları geri alır. Okutma kalmazsa sınav okutmaya hazır durumuna döner. */
-export async function deleteScanBatch(examId: string, externalBatchId: string) {
+export async function deleteScanBatch(examId: string, externalBatchId: string, operatorId: string) {
   const batch = await prisma.examScanBatch.findFirst({
     where: { examId, externalBatchId },
-    select: { id: true, items: { select: { examResultId: true } } },
+    select: { id: true, items: { select: { examResultId: true, studentId: true } } },
   })
   if (!batch) throw new Error("Okutma bulunamadı")
   const exam = await prisma.exam.findUnique({ where: { id: examId }, select: { status: true } })
@@ -353,6 +403,39 @@ export async function deleteScanBatch(examId: string, externalBatchId: string) {
     const resultIds = batch.items.map((i) => i.examResultId).filter((id): id is string => Boolean(id))
     await tx.examScanBatch.delete({ where: { id: batch.id } })
     if (resultIds.length) await tx.examResult.deleteMany({ where: { id: { in: resultIds } } })
+
+    // Bu okutmada yeniden okutulan öğrencilerin önceki okutmalardaki kağıdı varsa, sonucu o kağıttan geri kur
+    const affected = [
+      ...new Set(batch.items.filter((i) => i.examResultId && i.studentId).map((i) => i.studentId as string)),
+    ]
+    if (affected.length) {
+      const earlier = await tx.examScanBatchItem.findMany({
+        where: { batch: { examId }, studentId: { in: affected }, examResultId: null },
+        orderBy: [{ batch: { createdAt: "desc" } }, { itemIndex: "desc" }],
+        select: { id: true, studentId: true, bookletVariant: true, answersJson: true },
+      })
+      const latest = new Map<string, (typeof earlier)[number]>()
+      for (const e of earlier) if (e.studentId && !latest.has(e.studentId)) latest.set(e.studentId, e)
+      if (latest.size) {
+        const ctx = await loadScoringContext(tx, examId)
+        if (!ctx) throw new Error("Sınav bulunamadı")
+        const restored = await writeExamResults(
+          tx,
+          ctx,
+          [...latest.values()].map((e) => ({
+            studentId: e.studentId!,
+            bookletVariant: e.bookletVariant,
+            answers: e.answersJson as unknown as ScanBatchItemInput["answers"],
+          })),
+          operatorId
+        )
+        for (const e of latest.values()) {
+          const resultId = restored.get(e.studentId!)
+          if (resultId) await tx.examScanBatchItem.update({ where: { id: e.id }, data: { examResultId: resultId } })
+        }
+      }
+    }
+
     const left = await tx.examScanBatch.count({ where: { examId } })
     if (left === 0) await tx.exam.update({ where: { id: examId }, data: { status: "READY_FOR_SCAN" } })
     await recomputeRankings(tx, examId)

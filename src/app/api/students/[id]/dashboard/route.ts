@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { requireStudentReader } from "@/lib/auth/api-guard"
+import { requireStudentDashboardReader } from "@/lib/auth/api-guard"
 import { prisma } from "@/lib/prisma"
 import { ActivityVerificationStatus } from "@prisma/client"
 import { getActiveAcademicYear } from "@/lib/activity-academic-year"
@@ -18,7 +18,7 @@ export async function GET(
 ) {
   try {
     const { id } = await params
-    const auth = await requireStudentReader(request, id)
+    const auth = await requireStudentDashboardReader(request, id)
     if (!auth.ok) return auth.response
     const { searchParams } = new URL(request.url)
     const period = searchParams.get("period") || "30days"
@@ -44,6 +44,11 @@ export async function GET(
         tcNumber: true,
         email: true,
         phone: true,
+        classAssignments: {
+          select: { class: { select: { name: true } } },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+        },
       },
     })
 
