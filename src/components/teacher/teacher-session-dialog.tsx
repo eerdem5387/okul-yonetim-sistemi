@@ -254,7 +254,7 @@ export function TeacherSessionDialog({
       <DialogContent closeOnEscape className="flex h-[100dvh] max-h-[100dvh] w-full max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 sm:h-auto sm:max-h-[90vh] sm:max-w-2xl sm:rounded-2xl">
         {item && (
           <>
-            <DialogHeader className="shrink-0 space-y-3 border-b border-gray-100 px-4 pb-3 pt-4 pr-12 text-left sm:px-6">
+            <DialogHeader className="mb-0 shrink-0 space-y-3 border-b border-gray-100 px-4 pb-3 pt-[max(1rem,env(safe-area-inset-top))] pr-14 text-left sm:px-6 sm:pt-4">
               <div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${KIND_BADGE[item.kind]}`}>
@@ -273,64 +273,11 @@ export function TeacherSessionDialog({
                 </DialogDescription>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 rounded-xl bg-gray-50 p-3 sm:grid-cols-2">
-                {item.kind === "CLASS" && (
-                  <InfoRow icon={GraduationCap} label="Sınıf">{item.class.name}</InfoRow>
-                )}
-                {item.kind === "STUDY_GROUP" && (
-                  <>
-                    <InfoRow icon={BookOpen} label="Konu">{item.topic || <span className="text-gray-400">Belirtilmemiş</span>}</InfoRow>
-                    <InfoRow icon={GraduationCap} label="Sınıf düzeyi"><GradeLevels item={item} /></InfoRow>
-                  </>
-                )}
-                {item.kind === "CLUB" && (
-                  <>
-                    <InfoRow icon={Users} label="Grup">{item.groupName || "Tüm kulüp"}</InfoRow>
-                    <InfoRow icon={GraduationCap} label="Sınıf düzeyi"><GradeLevels item={item} /></InfoRow>
-                  </>
-                )}
-                {item.kind === "DENEME" && (
-                  <InfoRow icon={GraduationCap} label="Sınıf düzeyi">
-                    {item.grade}. sınıf · {item.studentCount} öğrenci
-                  </InfoRow>
-                )}
-                <InfoRow icon={DoorOpen} label={item.kind === "DENEME" ? "Sizin dersliğiniz" : "Derslik"}>
-                  {item.room || <span className="text-gray-400">Atanmamış</span>}
-                </InfoRow>
-                <InfoRow icon={CalendarDays} label="Gün ve saat">
-                  {DAY_NAMES[item.dayOfWeek]} {item.startTime}–{item.endTime}
-                </InfoRow>
-                {item.kind !== "DENEME" && (
-                  <InfoRow icon={Users} label="Öğrenci sayısı">{item.students.length}</InfoRow>
-                )}
-                {item.kind === "DENEME" && (
-                  <InfoRow icon={ShieldCheck} label="Diğer gözetmenler">
-                    {item.otherProctors.length === 0 ? (
-                      <span className="text-gray-400">Yok</span>
-                    ) : (
-                      item.otherProctors.map((p) => (
-                        <span key={p.name} className="block">
-                          {p.name}
-                          {p.room ? <span className="text-gray-500"> · {p.room}</span> : null}
-                        </span>
-                      ))
-                    )}
-                  </InfoRow>
-                )}
-                {item.notes && (
-                  <div className="sm:col-span-2">
-                    <InfoRow icon={NotebookText} label="Notlar">
-                      <span className="whitespace-pre-line">{item.notes}</span>
-                    </InfoRow>
-                  </div>
-                )}
-              </div>
-
               {canAttend && (
                 <div role="tablist" className="flex gap-1 rounded-xl bg-gray-100 p-1">
                   {(
                     [
-                      ["students", `Öğrenci listesi (${students.length})`],
+                      ["students", `Öğrenciler (${students.length})`],
                       ["attendance", "Yoklama al"],
                     ] as const
                   ).map(([id, label]) => (
@@ -340,7 +287,7 @@ export function TeacherSessionDialog({
                       role="tab"
                       aria-selected={activeTab === id}
                       onClick={() => setTab(id)}
-                      className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium transition ${
+                      className={`min-h-10 flex-1 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition touch-manipulation ${
                         activeTab === id ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"
                       }`}
                     >
@@ -351,6 +298,64 @@ export function TeacherSessionDialog({
               )}
             </DialogHeader>
 
+            {/* Tek kaydırma alanı: telefonda başlık ve kaydet düğmesi sabit, gerisi birlikte kayar */}
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              {activeTab === "students" && (
+                <div className="px-4 pt-3 sm:px-6">
+                <div className="grid grid-cols-1 gap-3 rounded-xl bg-gray-50 p-3 sm:grid-cols-2">
+                  {item.kind === "CLASS" && (
+                    <InfoRow icon={GraduationCap} label="Sınıf">{item.class.name}</InfoRow>
+                  )}
+                  {item.kind === "STUDY_GROUP" && (
+                    <>
+                      <InfoRow icon={BookOpen} label="Konu">{item.topic || <span className="text-gray-400">Belirtilmemiş</span>}</InfoRow>
+                      <InfoRow icon={GraduationCap} label="Sınıf düzeyi"><GradeLevels item={item} /></InfoRow>
+                    </>
+                  )}
+                  {item.kind === "CLUB" && (
+                    <>
+                      <InfoRow icon={Users} label="Grup">{item.groupName || "Tüm kulüp"}</InfoRow>
+                      <InfoRow icon={GraduationCap} label="Sınıf düzeyi"><GradeLevels item={item} /></InfoRow>
+                    </>
+                  )}
+                  {item.kind === "DENEME" && (
+                    <InfoRow icon={GraduationCap} label="Sınıf düzeyi">
+                      {item.grade}. sınıf · {item.studentCount} öğrenci
+                    </InfoRow>
+                  )}
+                  <InfoRow icon={DoorOpen} label={item.kind === "DENEME" ? "Sizin dersliğiniz" : "Derslik"}>
+                    {item.room || <span className="text-gray-400">Atanmamış</span>}
+                  </InfoRow>
+                  <InfoRow icon={CalendarDays} label="Gün ve saat">
+                    {DAY_NAMES[item.dayOfWeek]} {item.startTime}–{item.endTime}
+                  </InfoRow>
+                  {item.kind !== "DENEME" && (
+                    <InfoRow icon={Users} label="Öğrenci sayısı">{item.students.length}</InfoRow>
+                  )}
+                  {item.kind === "DENEME" && (
+                    <InfoRow icon={ShieldCheck} label="Diğer gözetmenler">
+                      {item.otherProctors.length === 0 ? (
+                        <span className="text-gray-400">Yok</span>
+                      ) : (
+                        item.otherProctors.map((p) => (
+                          <span key={p.name} className="block">
+                            {p.name}
+                            {p.room ? <span className="text-gray-500"> · {p.room}</span> : null}
+                          </span>
+                        ))
+                      )}
+                    </InfoRow>
+                  )}
+                  {item.notes && (
+                    <div className="sm:col-span-2">
+                      <InfoRow icon={NotebookText} label="Notlar">
+                        <span className="whitespace-pre-line">{item.notes}</span>
+                      </InfoRow>
+                    </div>
+                  )}
+                </div>
+                </div>
+              )}
             {item.kind === "DENEME" ? (
               <div className="px-4 py-6 text-sm text-gray-600 sm:px-6">
                 Deneme sınavına {item.grade}. sınıf düzeyindeki tüm öğrenciler girer. Deneme için yoklama bu
@@ -359,7 +364,7 @@ export function TeacherSessionDialog({
             ) : (
               <>
                 {activeTab === "attendance" && (
-                  <div className="shrink-0 space-y-2 border-b border-gray-100 px-4 py-3 sm:px-6">
+                  <div className="space-y-2 border-b border-gray-100 px-4 py-3 sm:px-6">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="mr-1 text-xs font-medium text-gray-500">Tarih:</span>
                       {dates.map((d) => (
@@ -367,7 +372,7 @@ export function TeacherSessionDialog({
                           key={d}
                           type="button"
                           onClick={() => setDate(d)}
-                          className={`rounded-full border px-3 py-1 text-xs font-medium ${
+                          className={`min-h-8 rounded-full border px-3 py-1 text-xs font-medium touch-manipulation ${
                             d === activeDate
                               ? "border-indigo-500 bg-indigo-50 text-indigo-700"
                               : "border-gray-200 text-gray-600 hover:bg-gray-50"
@@ -378,13 +383,13 @@ export function TeacherSessionDialog({
                       ))}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <Button size="sm" variant="outline" onClick={() => markAll("PRESENT")}>
+                      <Button size="sm" variant="outline" className="touch-manipulation" onClick={() => markAll("PRESENT")}>
                         Tümü geldi
                       </Button>
-                      <Button size="sm" variant="outline" onClick={() => markAll("ABSENT")}>
+                      <Button size="sm" variant="outline" className="touch-manipulation" onClick={() => markAll("ABSENT")}>
                         Tümü gelmedi
                       </Button>
-                      <span className="ml-auto text-xs text-gray-600">
+                      <span className="w-full text-xs text-gray-600 sm:ml-auto sm:w-auto">
                         Geldi {counts.PRESENT} · Gelmedi {counts.ABSENT} · Geç {counts.LATE} · İzinli {counts.EXCUSED}
                       </span>
                     </div>
@@ -397,7 +402,7 @@ export function TeacherSessionDialog({
                   </div>
                 )}
 
-                <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-6">
+                <div className="px-3 py-3 sm:px-6">
                   {students.length > 12 && (
                     <div className="relative mb-2">
                       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
@@ -447,11 +452,11 @@ export function TeacherSessionDialog({
                                       type="button"
                                       aria-pressed={on}
                                       onClick={() => setStatuses((prev) => ({ ...prev, [s.id]: o.id }))}
-                                      className={`inline-flex min-h-9 items-center justify-center gap-1 rounded-lg border px-2 text-xs font-medium touch-manipulation ${
+                                      className={`inline-flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-lg border px-1 text-xs font-medium touch-manipulation sm:px-2 ${
                                         on ? o.on : "border-gray-200 text-gray-500 hover:bg-gray-50"
                                       }`}
                                     >
-                                      <Icon className="h-3.5 w-3.5" />
+                                      <Icon className="hidden h-3.5 w-3.5 shrink-0 min-[400px]:block" />
                                       {o.label}
                                     </button>
                                   )
@@ -464,8 +469,11 @@ export function TeacherSessionDialog({
                     </ol>
                   )}
                 </div>
+              </>
+            )}
+            </div>
 
-                {activeTab === "attendance" && (
+            {item.kind !== "DENEME" && activeTab === "attendance" && (
                   <div className="shrink-0 border-t border-gray-100 bg-white px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
                     {message && (
                       <p className={`mb-2 text-sm ${message.tone === "ok" ? "text-emerald-700" : "text-rose-600"}`}>
@@ -480,8 +488,6 @@ export function TeacherSessionDialog({
                       {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : `Yoklamayı kaydet · ${dateChipLabel(activeDate)}`}
                     </Button>
                   </div>
-                )}
-              </>
             )}
           </>
         )}

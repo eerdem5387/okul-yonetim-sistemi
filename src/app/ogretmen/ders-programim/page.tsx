@@ -13,6 +13,8 @@ import {
 } from "@/components/teacher/teacher-session-dialog"
 import { getAuthHeaders } from "@/components/hr/hr-utils"
 import {
+  DAY_NAMES,
+  DAY_SHORT,
   DEFAULT_LESSON_SLOTS,
   DEFAULT_SATURDAY_SLOTS,
   type LessonSlot,
@@ -223,7 +225,7 @@ export default function TeacherSchedulePage() {
           {today.length === 0 ? (
             <p className="mt-2 text-sm text-gray-600">Bugün size atanmış ders veya etüt yok.</p>
           ) : (
-            <ul className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+            <ul className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
               {today.map((item) => {
                 const current = nowMin >= minutes(item.startTime) && nowMin < minutes(item.endTime)
                 const past = nowMin >= minutes(item.endTime)
@@ -231,17 +233,17 @@ export default function TeacherSchedulePage() {
                 return (
                   <li
                     key={keyOf(item)}
-                    className={`flex items-center gap-3 rounded-xl border bg-white px-3 py-2.5 ${
+                    className={`flex min-w-0 items-center gap-3 rounded-xl border bg-white px-3 py-2.5 ${
                       current ? "border-emerald-300 ring-2 ring-emerald-200" : "border-gray-200"
                     } ${past && !current ? "opacity-80" : ""}`}
                   >
                     <button
                       type="button"
-                      className="min-w-0 flex-1 text-left"
+                      className="min-w-0 flex-1 text-left touch-manipulation"
                       onClick={() => setOpen({ item, tab: "students" })}
                     >
-                      <p className="flex items-center gap-1.5 text-xs text-gray-500">
-                        <span className="font-semibold tabular-nums text-gray-800">
+                      <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-gray-500">
+                        <span className="whitespace-nowrap font-semibold tabular-nums text-gray-800">
                           {item.startTime}–{item.endTime}
                         </span>
                         · {KIND_TEXT[item.kind]}
@@ -267,7 +269,7 @@ export default function TeacherSchedulePage() {
                       <button
                         type="button"
                         onClick={() => setOpen({ item, tab: "attendance" })}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-xs font-semibold text-emerald-800"
+                        className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-xs font-semibold text-emerald-800 touch-manipulation"
                         title="Yoklamayı düzenle"
                       >
                         <CheckCircle className="h-3.5 w-3.5" />
@@ -277,13 +279,14 @@ export default function TeacherSchedulePage() {
                       <button
                         type="button"
                         onClick={() => setOpen({ item, tab: "attendance" })}
-                        className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-3 py-2 text-xs font-semibold ${
+                        className={`inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg px-3 py-2 text-xs font-semibold touch-manipulation ${
                           current || past
                             ? "bg-blue-600 text-white hover:bg-blue-700"
                             : "border border-blue-200 bg-white text-blue-700 hover:bg-blue-50"
                         }`}
                       >
-                        Yoklama al
+                        <span className="hidden min-[380px]:inline">Yoklama al</span>
+                        <span className="min-[380px]:hidden">Yoklama</span>
                         <ChevronRight className="h-3.5 w-3.5" />
                       </button>
                     )}
@@ -295,29 +298,40 @@ export default function TeacherSchedulePage() {
         </section>
 
         <section className="rounded-2xl border border-gray-200 bg-white p-3 sm:p-4">
-          <div role="tablist" aria-label="Program türü" className="mb-3 inline-flex rounded-xl bg-gray-100 p-1">
+          <div role="tablist" aria-label="Program türü" className="mb-3 flex w-full rounded-xl bg-gray-100 p-1 sm:inline-flex sm:w-auto">
             {(
               [
-                ["lessons", "Haftalık ders programı", lessons.length],
-                ["etuts", "Etüt programı", etuts.length],
+                ["lessons", "Haftalık ders programı", "Ders programı", lessons.length],
+                ["etuts", "Etüt programı", "Etüt programı", etuts.length],
               ] as const
-            ).map(([id, label, n]) => (
+            ).map(([id, label, short, n]) => (
               <button
                 key={id}
                 type="button"
                 role="tab"
                 aria-selected={tab === id}
                 onClick={() => setTab(id)}
-                className={`rounded-lg px-3 py-2 text-sm font-medium transition sm:px-4 ${
+                className={`flex-1 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition touch-manipulation sm:flex-none sm:px-4 ${
                   tab === id ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"
                 }`}
               >
-                {label}
+                <span className="sm:hidden">{short}</span>
+                <span className="hidden sm:inline">{label}</span>
                 <span className="ml-1.5 rounded-full bg-gray-200/80 px-1.5 text-[11px] text-gray-700">{n}</span>
               </button>
             ))}
           </div>
 
+          {/* Telefonda geniş tablo yerine gün gün liste */}
+          {(tab === "lessons" ? lessons : etuts).length > 0 && (
+            <DayList
+              items={tab === "lessons" ? lessons : etuts}
+              takenToday={takenToday}
+              onOpen={(item, t) => setOpen({ item, tab: t })}
+            />
+          )}
+
+          <div className={(tab === "lessons" ? lessons : etuts).length > 0 ? "hidden md:block" : undefined}>
           {tab === "lessons" ? (
             lessons.length === 0 ? (
               <p className="py-10 text-center text-sm text-gray-500">Size atanmış ders yok.</p>
@@ -347,6 +361,7 @@ export default function TeacherSchedulePage() {
               }}
             />
           )}
+          </div>
         </section>
       </div>
 
@@ -359,6 +374,113 @@ export default function TeacherSchedulePage() {
           onClose={() => setOpen(null)}
           onSaved={() => void loadTodayStatus(teacherId)}
         />
+      )}
+    </div>
+  )
+}
+
+/** Telefonda haftalık tablo yerine: gün seçilir, o günün dersleri kart olarak listelenir. */
+function DayList({
+  items,
+  takenToday,
+  onOpen,
+}: {
+  items: MyScheduleItem[]
+  takenToday: Set<string>
+  onOpen: (item: MyScheduleItem, tab: "students" | "attendance") => void
+}) {
+  const days = useMemo(() => {
+    const base = [1, 2, 3, 4, 5]
+    return items.some((i) => i.dayOfWeek === 6) ? [...base, 6] : base
+  }, [items])
+  const [day, setDay] = useState(() => {
+    const t = todayIndex()
+    return t <= 6 ? t : 1
+  })
+  const activeDay = days.includes(day) ? day : 1
+  const list = items
+    .filter((i) => i.dayOfWeek === activeDay)
+    .sort((a, b) => a.startTime.localeCompare(b.startTime))
+  const isToday = activeDay === todayIndex()
+
+  return (
+    <div className="md:hidden">
+      <div role="tablist" aria-label="Gün" className="mb-3 grid gap-1" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
+        {days.map((d) => {
+          const n = items.filter((i) => i.dayOfWeek === d).length
+          const on = d === activeDay
+          return (
+            <button
+              key={d}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              onClick={() => setDay(d)}
+              className={`flex min-h-12 flex-col items-center justify-center rounded-xl border text-xs font-semibold touch-manipulation ${
+                on ? "border-blue-600 bg-blue-600 text-white" : "border-gray-200 bg-white text-gray-700"
+              }`}
+            >
+              {DAY_SHORT[d]}
+              <span className={`text-[10px] font-normal ${on ? "text-blue-100" : "text-gray-400"}`}>{n}</span>
+            </button>
+          )
+        })}
+      </div>
+      {list.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-gray-200 py-8 text-center text-sm text-gray-500">
+          {DAY_NAMES[activeDay]} günü boş.
+        </p>
+      ) : (
+        <ul className="space-y-2">
+          {list.map((item) => {
+            const taken = isToday && takenToday.has(keyOf(item))
+            const count = item.kind === "DENEME" ? item.studentCount : item.students.length
+            return (
+              <li key={keyOf(item)} className="flex min-w-0 items-stretch gap-2 rounded-xl border border-gray-200 bg-white">
+                <button
+                  type="button"
+                  onClick={() => onOpen(item, "students")}
+                  className="flex min-w-0 flex-1 gap-3 px-3 py-2.5 text-left touch-manipulation"
+                >
+                  <div className="w-12 shrink-0 text-xs font-semibold tabular-nums text-gray-800">
+                    {item.startTime}
+                    <span className="block font-normal text-gray-400">{item.endTime}</span>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1.5 text-sm font-semibold text-gray-900">
+                      <span className="truncate">{item.title}</span>
+                      {itemGradeBadge(item) && (
+                        <span className="shrink-0 rounded bg-gray-100 px-1.5 py-px text-[10px] font-semibold text-gray-700">
+                          {itemGradeBadge(item)}
+                        </span>
+                      )}
+                    </p>
+                    <p className="truncate text-xs text-gray-600">
+                      {[itemSubtitle(item), item.room].filter(Boolean).join(" · ")}
+                    </p>
+                    <p className="text-[11px] text-gray-400">
+                      {KIND_TEXT[item.kind]} · {count} öğrenci
+                    </p>
+                  </div>
+                </button>
+                {item.kind !== "DENEME" && (
+                  <button
+                    type="button"
+                    onClick={() => onOpen(item, "attendance")}
+                    className={`my-2 mr-2 inline-flex shrink-0 items-center gap-1 self-center rounded-lg px-2.5 py-2 text-xs font-semibold touch-manipulation ${
+                      taken
+                        ? "border border-emerald-200 bg-emerald-50 text-emerald-800"
+                        : "border border-blue-200 bg-white text-blue-700"
+                    }`}
+                  >
+                    {taken ? <CheckCircle className="h-3.5 w-3.5" /> : null}
+                    {taken ? "Alındı" : "Yoklama"}
+                  </button>
+                )}
+              </li>
+            )
+          })}
+        </ul>
       )}
     </div>
   )
