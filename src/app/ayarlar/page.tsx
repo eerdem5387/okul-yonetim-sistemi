@@ -9,7 +9,8 @@ import { checkNavPermission, useStaffPermissions } from "@/hooks/use-staff-permi
 
 /** Personel ayarları: herkes menü düzenini görür; okul ayarları yalnızca yetkiliye. */
 export default function AyarlarPage() {
-  const { navigation } = useMainNavigation()
+  // Menü düzeni, menüde görünen öğeler üzerinden (birleşik gruplar tek öğe)
+  const { menu } = useMainNavigation()
   const permState = useStaffPermissions()
   const canSchoolSettings = checkNavPermission(permState, "settings", "view", false)
 
@@ -20,7 +21,7 @@ export default function AyarlarPage() {
         <p className="mt-1 text-sm text-slate-500">Kişisel tercihleriniz ve okul ayarları.</p>
       </div>
 
-      <NavOrderSettings items={navigation} />
+      <NavOrderSettings items={menu} />
 
       {canSchoolSettings ? (
         <div className="space-y-2">

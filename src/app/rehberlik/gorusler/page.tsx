@@ -7,7 +7,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Sidebar } from "@/components/layout/sidebar"
 import { hasAnyModulePermission } from "@/lib/permissions/access"
 import { fetchPermissionsMe } from "@/lib/permissions/client"
 import { MessageSquare, Plus, Calendar, ThumbsUp, ThumbsDown, Loader2, Edit, Trash2 } from "lucide-react"
@@ -198,8 +197,7 @@ export default function RehberlikGoruslerPage() {
 
   if (loading) {
     return (
-      <div className="flex h-screen">
-        <Sidebar />
+      <div className="flex min-h-[60vh]">
         <div className="flex-1 flex items-center justify-center">
           <Loader2 className="h-8 w-8 animate-spin text-purple-600" />
         </div>
@@ -208,9 +206,8 @@ export default function RehberlikGoruslerPage() {
   }
 
   return (
-    <div className="flex h-screen bg-gray-50">
-      <Sidebar />
-      <div className="flex-1 overflow-y-auto">
+    <div className="min-h-full bg-gray-50">
+      <div>
         <div className="container mx-auto p-6 space-y-6">
           <div className="flex items-center justify-between">
             <div>

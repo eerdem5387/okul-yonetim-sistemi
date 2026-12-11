@@ -13,6 +13,8 @@ export type StaffPermissionState = {
   permissionsLoaded: boolean
   isSuperAdmin: boolean
   me: PermissionsMeResponse | null
+  /** /api/permissions/me isteği bitti (başarılı ya da değil) */
+  done?: boolean
 }
 
 function resolveLocalSuperAdmin(): boolean {
@@ -80,6 +82,7 @@ export function useStaffPermissions(options?: { redirectOn401?: boolean }) {
         permissionsLoaded: data !== null,
         isSuperAdmin: resolveSuperAdminFromMe(data, localSuperAdmin),
         me: data,
+        done: true,
       })
     })
   }, [options?.redirectOn401])

@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import Link from "next/link"
-import { RehberlikSidebar } from "@/components/layout/rehberlik-sidebar"
 import { ClubGradeLevelField } from "@/components/clubs/club-grade-level-field"
 import { ClubDemandsDialog } from "@/components/clubs/club-demands-dialog"
 import { CLUB_GRADE_LEVELS, formatClubGradeLevelsCompact } from "@/lib/club-grade-levels"
@@ -86,11 +85,8 @@ interface Student {
   grade: string
 }
 
-/**
- * Kulüp yönetimi listesi. Yönetim (`/clubs`) ve rehberlik (`/rehberlik/clubs`) ekranları aynı bileşeni kullanır;
- * yalnızca bağlantıların başladığı adres ve rehberlik kenar menüsü farklıdır.
- */
-export function ClubsListPage({ basePath = "/clubs", withRehberlikSidebar = false }: { basePath?: string; withRehberlikSidebar?: boolean }) {
+/** Kulüp yönetimi listesi (`/clubs`; eski rehberlik adresi /rehberlik/clubs buraya yönlenir). */
+export function ClubsListPage({ basePath = "/clubs" }: { basePath?: string }) {
   const [clubs, setClubs] = useState<Club[]>([])
   const [students, setStudents] = useState<Student[]>([])
   const [showForm, setShowForm] = useState(false)
@@ -789,11 +785,5 @@ export function ClubsListPage({ basePath = "/clubs", withRehberlikSidebar = fals
     </div>
   )
 
-  if (!withRehberlikSidebar) return content
-  return (
-    <div className="flex h-screen overflow-hidden bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50">
-      <RehberlikSidebar />
-      <main className="flex-1 overflow-y-auto">{content}</main>
-    </div>
-  )
+  return content
 }

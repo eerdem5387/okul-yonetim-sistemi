@@ -27,6 +27,7 @@ import {
   Users,
 } from "lucide-react"
 import { ResetPasswordButton } from "@/components/ResetPasswordButton"
+import { useStudentAccess } from "@/hooks/use-student-access"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -221,6 +222,9 @@ const TAB_IDS = [
 
 type TabId = (typeof TAB_IDS)[number]
 
+/** Öğrenci Yönetimi yetkisi isteyen sekmeler; diğerleri Öğrenci Panosu yetkisiyle de görünür. */
+const MANAGE_ONLY_TABS: readonly TabId[] = ["profile", "registration", "meetings"]
+
 function formatDate(value: string | Date | null | undefined) {
   if (!value) return "—"
   const d = typeof value === "string" ? new Date(value) : value
@@ -293,6 +297,14 @@ export default function StudentDetailDashboardPage() {
   const [editForm, setEditForm] = useState<Record<string, string>>({})
   // İlan edilen / öğrenci ücreti: yalnızca kurucu ve sistem yöneticisi düzenler (sunucu da doğrular)
   const [canEditFees, setCanEditFees] = useState(false)
+  const access = useStudentAccess()
+  const canSeeTab = (tab: TabId) => (MANAGE_ONLY_TABS.includes(tab) ? !!access?.canManage : !!access?.canViewDashboard)
+  const canEdit = !!access?.canEdit
+  // Yetkisi olmayan sekme adresle açılmışsa genel bakışa dön
+  useEffect(() => {
+    if (access && !canSeeTab(activeTab)) setActiveTab("overview")
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [access, activeTab])
   useEffect(() => {
     setCanEditFees(canEditTuitionFeesInBrowser())
   }, [])
@@ -408,7 +420,7 @@ export default function StudentDetailDashboardPage() {
         <div className="mx-auto max-w-[1600px] px-4 py-4 sm:px-6 lg:px-8">
           <Button variant="ghost" size="sm" className="mb-3" onClick={() => router.push("/students")}>
             <ArrowLeft className="mr-2 h-4 w-4" />
-            Öğrenci Yönetimi
+            Öğrenciler
           </Button>
 
           {student.leftAt && (
@@ -470,10 +482,12 @@ export default function StudentDetailDashboardPage() {
             </div>
 
             <div className="flex flex-wrap gap-2">
-              <ResetPasswordButton
-                target={{ kind: "parent", studentId: student.id }}
-                name={`${student.firstName} ${student.lastName} velisi`}
-              />
+              {canEdit ? (
+                <ResetPasswordButton
+                  target={{ kind: "parent", studentId: student.id }}
+                  name={`${student.firstName} ${student.lastName} velisi`}
+                />
+              ) : null}
               <select
                 className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
                 value={period}
@@ -483,18 +497,20 @@ export default function StudentDetailDashboardPage() {
                 <option value="thisMonth">Bu ay</option>
                 <option value="all">Tümü</option>
               </select>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setActiveTab("profile")
-                  setEditMode(true)
-                  router.replace(`/students/${studentId}?tab=profile`, { scroll: false })
-                }}
-              >
-                <Pencil className="mr-2 h-4 w-4" />
-                Profili düzenle
-              </Button>
+              {canEdit ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setActiveTab("profile")
+                    setEditMode(true)
+                    router.replace(`/students/${studentId}?tab=profile`, { scroll: false })
+                  }}
+                >
+                  <Pencil className="mr-2 h-4 w-4" />
+                  Profili düzenle
+                </Button>
+              ) : null}
               <Link href={`/faaliyet-yonetimi/ogrenci/${studentId}`}>
                 <Button variant="outline" size="sm" type="button">
                   <ExternalLink className="mr-2 h-4 w-4" />
@@ -509,17 +525,17 @@ export default function StudentDetailDashboardPage() {
       <div className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8">
         <Tabs value={activeTab} onValueChange={handleTabChange}>
           <TabsList className="mb-6 h-auto w-full flex-wrap justify-start gap-1 bg-white p-1">
-            <TabsTrigger value="overview">Genel Bakış</TabsTrigger>
-            <TabsTrigger value="profile">Profil & Aile</TabsTrigger>
-            <TabsTrigger value="registration">Kayıt & Sözleşmeler</TabsTrigger>
-            <TabsTrigger value="schedule">Haftalık Program</TabsTrigger>
-            <TabsTrigger value="homework">Ödevler</TabsTrigger>
-            <TabsTrigger value="attendance">Yoklama</TabsTrigger>
-            <TabsTrigger value="exams">Sınavlar</TabsTrigger>
-            <TabsTrigger value="comments">Görüşler</TabsTrigger>
-            <TabsTrigger value="activities">Faaliyetler</TabsTrigger>
-            <TabsTrigger value="clubs">Kulüpler</TabsTrigger>
-            <TabsTrigger value="meetings">Veli Görüşmeleri</TabsTrigger>
+            {canSeeTab("overview") && <TabsTrigger value="overview">Genel Bakış</TabsTrigger>}
+            {canSeeTab("profile") && <TabsTrigger value="profile">Profil & Aile</TabsTrigger>}
+            {canSeeTab("registration") && <TabsTrigger value="registration">Kayıt & Sözleşmeler</TabsTrigger>}
+            {canSeeTab("schedule") && <TabsTrigger value="schedule">Haftalık Program</TabsTrigger>}
+            {canSeeTab("homework") && <TabsTrigger value="homework">Ödevler</TabsTrigger>}
+            {canSeeTab("attendance") && <TabsTrigger value="attendance">Yoklama</TabsTrigger>}
+            {canSeeTab("exams") && <TabsTrigger value="exams">Sınavlar</TabsTrigger>}
+            {canSeeTab("comments") && <TabsTrigger value="comments">Görüşler</TabsTrigger>}
+            {canSeeTab("activities") && <TabsTrigger value="activities">Faaliyetler</TabsTrigger>}
+            {canSeeTab("clubs") && <TabsTrigger value="clubs">Kulüpler</TabsTrigger>}
+            {canSeeTab("meetings") && <TabsTrigger value="meetings">Veli Görüşmeleri</TabsTrigger>}
           </TabsList>
 
           <TabsContent value="overview" className="space-y-6">
@@ -608,7 +624,7 @@ export default function StudentDetailDashboardPage() {
           </TabsContent>
 
           <TabsContent value="profile" className="space-y-6">
-            <div className="flex justify-end">
+            <div className={cn("flex justify-end", !canEdit && "hidden")}>
               <Button
                 variant={editMode ? "outline" : "default"}
                 size="sm"

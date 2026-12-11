@@ -38,7 +38,10 @@ import {
   LayoutDashboard,
   UserMinus,
   Undo2,
+  Loader2,
 } from "lucide-react"
+import { useStudentAccess } from "@/hooks/use-student-access"
+import { StudentPicker } from "@/components/student-dashboard/student-picker"
 
 const AYRILIS_NEDENLERI = [
   "Başka okula nakil",
@@ -114,7 +117,42 @@ interface StudentsOverview {
   >
 }
 
+/**
+ * Öğrenciler: Öğrenci Yönetimi ve Öğrenci Panosu tek ekran.
+ * Yönetim yetkisi olan tam listeyi görür; yalnızca pano yetkisi olan öğrenciyi arayıp öğrenci kartını açar.
+ * Öğrenci kartında (/students/[id]) sekmeler yine yetkiye göre gösterilir.
+ */
 export default function StudentsPage() {
+  const access = useStudentAccess()
+  const router = useRouter()
+
+  if (!access) {
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center">
+        <Loader2 className="h-6 w-6 animate-spin text-blue-600" aria-label="Yükleniyor" />
+      </div>
+    )
+  }
+  if (access.canManage) return <StudentManagement />
+  if (!access.canViewDashboard) {
+    return <div className="p-6 text-sm text-gray-500">Bu ekran için yetkiniz yok.</div>
+  }
+  return (
+    <div className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Öğrenciler</h1>
+        <p className="mt-1 text-sm text-slate-500">
+          Öğrenciyi adıyla arayın ya da şube seçin; sınav, yoklama, ödev ve görüşleri öğrenci kartında.
+        </p>
+      </div>
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <StudentPicker selectedId={null} onSelect={(student) => router.push(`/students/${student.id}`)} />
+      </div>
+    </div>
+  )
+}
+
+function StudentManagement() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const [students, setStudents] = useState<Student[]>([])
@@ -838,7 +876,7 @@ export default function StudentsPage() {
       <div className="mb-4 sm:mb-6">
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 sm:gap-4">
           <div className="flex-1 min-w-0">
-            <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-gray-900">Öğrenci Yönetimi</h1>
+            <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-gray-900">Öğrenciler</h1>
             <p className="text-gray-600 mt-1 sm:mt-2 text-xs sm:text-sm">Öğrenci bilgilerini ekleyin, düzenleyin ve yönetin</p>
           </div>
           <div className="mb-1 flex-shrink-0">

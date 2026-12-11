@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
 import Link from "next/link"
 import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, Info, Loader2, Trash2 } from "lucide-react"
-import { Sidebar } from "@/components/layout/sidebar"
 import { hasAnyModulePermission } from "@/lib/permissions/access"
 import { fetchPermissionsMe } from "@/lib/permissions/client"
 import { cn } from "@/lib/utils"
@@ -260,8 +259,7 @@ export default function ExamDetailPage() {
 
   if (loading || !exam || !next || !active) {
     return (
-      <div className="flex h-screen">
-        <Sidebar />
+      <div className="flex min-h-[60vh]">
         <div className="flex flex-1 items-center justify-center">
           <Loader2 className="h-8 w-8 animate-spin text-purple-600" />
         </div>
@@ -347,9 +345,8 @@ export default function ExamDetailPage() {
   }
 
   return (
-    <div className="flex h-screen bg-gray-50">
-      <Sidebar />
-      <div className="flex-1 overflow-y-auto">
+    <div className="min-h-full bg-gray-50">
+      <div>
         <div className="container mx-auto space-y-4 px-4 py-5 sm:px-6">
           <div className="flex items-start gap-3">
             <Link href="/rehberlik/sinavlar" aria-label="Sınav listesine dön">

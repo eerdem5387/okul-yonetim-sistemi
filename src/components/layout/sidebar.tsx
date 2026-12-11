@@ -43,27 +43,40 @@ import { extraGrantedNavItems } from "@/lib/permissions/nav-catalog"
 import { applyNavOrder } from "@/lib/nav-order"
 import { useNavOrder } from "@/lib/nav-order-client"
 import { NAV_GROUPS, PAGE_DESCRIPTIONS, navGroupOf, type NavGroupId } from "@/lib/nav-groups"
+import { bestMatchingHref, hubOfHref } from "@/lib/nav-hubs"
+import type { LucideIcon } from "lucide-react"
 import { CommandPalette, OPEN_COMMAND_PALETTE_EVENT } from "@/components/layout/CommandPalette"
 const COLLAPSED_GROUPS_KEY = "nav_collapsed_groups"
 
 const allNavigation = [
   // 1. Dashboard
-  { name: "Ana Sayfa", href: "/", icon: LayoutDashboard, roles: ["admin", "principal", "student_affairs", "counselor", "head_counselor"] },
+  { name: "Ana Sayfa", href: "/", icon: LayoutDashboard, roles: ["admin", "principal", "student_affairs"], excludeRoles: ["counselor", "head_counselor"] },
+  // Rehberlik personelinin ana sayfası kendi panosudur
+  { name: "Ana Sayfa", href: "/rehberlik", icon: LayoutDashboard, roles: ["counselor", "head_counselor"], strictRoles: true },
   { name: "Finans", href: "/finans", icon: Wallet, roles: ["admin", "principal"], permission: "finance.view" },
   { name: "İç Haberleşme", href: "/mesajlar", icon: MessageSquare, roles: ["admin", "principal", "student_affairs", "counselor", "head_counselor", "teacher"] },
   // 2. Yeni Kayıt
   { name: "Yeni Kayıt", href: "/new-registration", icon: FileText, roles: ["admin", "principal", "student_affairs", "head_counselor"] },
   // 3. Kayıt Yenileme
   { name: "Kayıt Yenileme", href: "/renewal", icon: FileText, roles: ["admin", "principal", "student_affairs", "head_counselor"] },
+  { name: "Yenileme Listesi", href: "/renewal/list", icon: FileText, roles: ["admin", "principal", "student_affairs", "head_counselor"] },
   // 4. Teklif Görüşmeleri
   { name: "Teklif Görüşmeleri", href: "/teklif-gorusmeleri", icon: Handshake, roles: ["admin", "principal", "student_affairs", "head_counselor"] },
   // 4b. Aday Öğrenci Tespiti
   { name: "Aday Öğrenci Tespiti", href: "/aday-ogrenci-tespiti", icon: Contact, roles: ["admin", "principal", "student_affairs", "head_counselor"] },
   // 5. Veli Görüşmeleri
-  { name: "Veli Görüşmeleri", href: "/yonetim/parent-meetings", icon: MessageSquare, roles: ["admin", "principal", "student_affairs"] },
+  { name: "Veli Görüşmeleri", href: "/yonetim/parent-meetings", icon: MessageSquare, roles: ["admin", "principal", "student_affairs"], excludeRoles: ["counselor", "head_counselor"] },
+  // Rehberlik: görüşme ekleyip düzenledikleri kendi ekranları
+  { name: "Veli Görüşmeleri", href: "/rehberlik/veli-gorusmeleri", icon: MessageSquare, roles: ["counselor", "head_counselor"], strictRoles: true },
   // 6. Öğrenci Yönetimi
-  { name: "Öğrenci Yönetimi", href: "/students", icon: UserPlus, roles: ["admin", "principal", "student_affairs"] },
-  { name: "Öğrenci Panosu", href: "/ogrenci-dashboard", icon: LayoutDashboard, roles: ["admin", "principal", "student_affairs", "counselor", "head_counselor"] },
+  // Öğrenci Yönetimi + Öğrenci Panosu tek ekran: liste ve öğrenci kartı (sekmeler yetkiye göre)
+  {
+    name: "Öğrenciler",
+    href: "/students",
+    icon: UserPlus,
+    roles: ["admin", "principal", "student_affairs", "counselor", "head_counselor"],
+    anyPermission: ["students.view", "student_dashboard.view"],
+  },
   // 7. Personel Yönetimi
   { name: "Personel Yönetimi", href: "/personel", icon: Briefcase, roles: ["admin", "principal", "student_affairs"] },
   { name: "İK Başvuruları", href: "/ik-basvurular", icon: UserSearch, roles: ["admin", "principal", "student_affairs"] },
@@ -84,7 +97,8 @@ const allNavigation = [
   { name: "Neredeyiz?", href: "/neredeyiz", icon: Target, roles: ["admin", "principal", "student_affairs", "counselor", "head_counselor"] },
   { name: "Sınıf Yönetimi", href: "/sinif-yonetimi", icon: School, roles: ["admin", "principal", "student_affairs", "counselor", "head_counselor"] },
   { name: "Ders Programı", href: "/ders-programi", icon: Calendar, roles: ["admin", "principal", "student_affairs", "counselor", "head_counselor"] },
-  { name: "Yoklama Al", href: "/rehberlik/yoklama", icon: ClipboardList, roles: ["counselor", "head_counselor"] },
+  // Öğretmen yoklama ekranı; yalnızca rehberlik rolleri (sayfa diğer rolleri geri gönderir)
+  { name: "Yoklama Al", href: "/rehberlik/yoklama", icon: ClipboardList, roles: ["counselor", "head_counselor"], strictRoles: true },
   { name: "Devamsızlık", href: "/devamsizlik", icon: ClipboardList, roles: [] as string[], permission: "attendance.view" },
   { name: "Yoklamalar", href: "/yoklamalar", icon: ClipboardCheck, roles: [] as string[], permission: "attendance_reports.view" },
   { name: "Onay Paneli", href: "/onay-paneli", icon: ClipboardList, roles: ["admin", "principal"] },
@@ -133,11 +147,11 @@ export function useMainNavigation() {
     "/finans/yetkiler": "finance.view",
     "/new-registration": "registrations.view",
     "/renewal": "registrations.view",
+    "/renewal/list": "registrations.view",
     "/teklif-gorusmeleri": "applications.view",
     "/aday-ogrenci-tespiti": "aday_tespit.view",
     "/yonetim/parent-meetings": "parent_meetings.view",
     "/students": "students.view",
-    "/ogrenci-dashboard": "student_dashboard.view",
     "/personel": "staff.view",
     "/ik-basvurular": "hr_recruitment.view",
     "/yonetim/ayarlar": "settings.view",
@@ -163,6 +177,11 @@ export function useMainNavigation() {
     const teacherPortal = item.href.startsWith("/ogretmen")
     if (teacherPortal) return false
 
+    // Yalnızca belirli rollerin kendi ekranı (ör. rehberlik panosu): yetki ve sistem yöneticisi kuralı uygulanmaz
+    if ((item as { strictRoles?: boolean }).strictRoles) return item.roles.includes(currentRole)
+    // Aynı işin başka rol için ayrı ekranı varsa bu roller görmez
+    if ((item as { excludeRoles?: string[] }).excludeRoles?.includes(currentRole)) return false
+
     // İç haberleşme: tüm personelde görünür (hiyerarşi sayfa içinde)
     if (item.href === "/mesajlar") {
       return item.roles.includes(currentRole) || permState.isSuperAdmin
@@ -178,6 +197,13 @@ export function useMainNavigation() {
     }
 
     const roleAllowed = item.roles.includes(currentRole)
+    const anyPermission = (item as { anyPermission?: string[] }).anyPermission
+    if (anyPermission) {
+      return anyPermission.some((key) => {
+        const [module, action] = key.split(".")
+        return checkNavPermission(permState, module, action, roleAllowed)
+      })
+    }
     const perm = (item as { permission?: string }).permission ?? hrefToPermission[item.href]
     if (perm) {
       const [module, action] = perm.split(".")
@@ -196,15 +222,49 @@ export function useMainNavigation() {
     }),
   ]
 
-  return { navigation, currentRole, staffName, staffDepartment }
+  return { navigation, menu: collapseIntoHubs(navigation), currentRole, staffName, staffDepartment }
+}
+
+type NavPage = { name: string; href: string; icon: LucideIcon }
+export type MenuItem = NavPage & { hubHrefs?: string[] }
+
+/**
+ * Aynı gruba (nav-hubs) ait sayfalar menüde tek öğe olur: grubun kullanıcıya görünen ilk
+ * sayfasının yerinde, grubun adıyla. Sayfalar arası geçiş sayfa üstündeki sekmelerle yapılır.
+ */
+function collapseIntoHubs(pages: readonly NavPage[]): MenuItem[] {
+  const out: MenuItem[] = []
+  const hubEntries = new Map<string, MenuItem>()
+  for (const page of pages) {
+    const hub = hubOfHref(page.href)
+    if (!hub) {
+      out.push(page)
+      continue
+    }
+    const existing = hubEntries.get(hub.id)
+    if (existing) {
+      existing.hubHrefs!.push(page.href)
+      continue
+    }
+    const entry: MenuItem = { ...page, name: hub.label, hubHrefs: [page.href] }
+    hubEntries.set(hub.id, entry)
+    out.push(entry)
+  }
+  // Grup öğesi, grubun sekme sırasındaki ilk görünür sayfasını açar
+  for (const entry of hubEntries.values()) {
+    const hub = hubOfHref(entry.href)
+    const first = hub?.tabs.find((tab) => entry.hubHrefs!.includes(tab.href))
+    if (first) entry.href = first.href
+  }
+  return out
 }
 
 export function Sidebar() {
   const pathname = usePathname()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const { navigation: defaultNavigation, currentRole, staffName, staffDepartment } = useMainNavigation()
+  const { navigation: pages, menu: defaultMenu, currentRole, staffName, staffDepartment } = useMainNavigation()
   const navOrder = useNavOrder()
-  const navigation = applyNavOrder(defaultNavigation, navOrder, (item) => item.href)
+  const navigation = applyNavOrder(defaultMenu, navOrder, (item) => item.href)
 
   // Kişisel sıra kaydedilmemişse menü konu başlıklarına göre gruplanır; kayıtlı sıra varsa o sıra aynen gösterilir.
   const grouped = !navOrder || navOrder.length === 0
@@ -234,8 +294,14 @@ export function Sidebar() {
       return next
     })
   }
-  const isActiveHref = (href: string) =>
-    pathname === href || (href !== "/" && Boolean(pathname?.startsWith(`${href}/`)))
+  // Etkin öğe: adrese en uzun eşleşen sayfa (ör. /rehberlik/sinavlar'da "Ana Sayfa" /rehberlik değil Sınav Yönetimi).
+  // Grup öğesi, gruptaki sayfalardan biri açıkken etkin görünür.
+  const activeHref = bestMatchingHref(
+    pathname ?? "",
+    navigation.flatMap((item) => item.hubHrefs ?? [item.href])
+  )
+  const isActiveItem = (item: MenuItem) =>
+    activeHref != null && (item.hubHrefs ?? [item.href]).includes(activeHref)
 
   const handleLogout = () => {
     if (confirm("Çıkış yapmak istediğinizden emin misiniz?")) {
@@ -254,7 +320,7 @@ export function Sidebar() {
   return (
     <>
       <MobileMenuButton open={mobileMenuOpen} onToggle={() => setMobileMenuOpen(!mobileMenuOpen)} />
-      <CommandPalette pages={navigation.map((item) => ({ name: item.name, href: item.href }))} />
+      <CommandPalette pages={pages.map((item) => ({ name: item.name, href: item.href }))} />
 
       {/* Mobile Overlay */}
       {mobileMenuOpen && (
@@ -308,7 +374,7 @@ export function Sidebar() {
         {/* Navigation */}
         <nav className="flex-1 space-y-1 px-3 py-4 overflow-y-auto">
           {(grouped ? groupedNavigation : [{ id: "genel" as NavGroupId, label: "", items: navigation }]).map((group) => {
-            const hasActive = group.items.some((item) => isActiveHref(item.href))
+            const hasActive = group.items.some((item) => isActiveItem(item))
             const isOpen = !group.label || hasActive || !collapsedGroups.includes(group.id)
             return (
               <div key={group.id} className={cn(group.label && "pt-2")}>
@@ -325,7 +391,7 @@ export function Sidebar() {
                 ) : null}
                 {isOpen &&
                   group.items.map((item) => {
-                    const isActive = pathname === item.href
+                    const isActive = isActiveItem(item)
                     return (
                       <Link
                         key={item.href}

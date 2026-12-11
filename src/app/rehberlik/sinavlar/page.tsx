@@ -8,7 +8,6 @@ import { ArrowRight, Calendar, FileText, Loader2, Plus, Search, Trash2, Users } 
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Sidebar } from "@/components/layout/sidebar"
 import { hasAnyModulePermission } from "@/lib/permissions/access"
 import { fetchPermissionsMe } from "@/lib/permissions/client"
 import { cn } from "@/lib/utils"
@@ -201,9 +200,8 @@ export default function RehberlikSinavlarPage() {
   const hasFilters = !!(query || typeFilter || scopeFilter)
 
   return (
-    <div className="flex h-screen bg-gray-50">
-      <Sidebar />
-      <div className="flex-1 overflow-y-auto">
+    <div className="min-h-full bg-gray-50">
+      <div>
         <div className="container mx-auto space-y-5 px-4 py-6 sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">

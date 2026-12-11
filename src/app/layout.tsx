@@ -10,6 +10,7 @@ import { usePathname } from "next/navigation"
 import { useEffect, useState, useRef, useCallback } from "react"
 import { ToastProvider } from "@/components/ui/toast"
 import { PageHint } from "@/components/layout/PageHint"
+import { SectionTabs } from "@/components/layout/SectionTabs"
 import { isStaffAuthRole, isStaffTokenExpired } from "@/lib/auth/token"
 import {
   installStaffApiAuthHeader,
@@ -582,12 +583,13 @@ export default function RootLayout({
   }
 
   // Öğretmen — faaliyet ekleme + yönetim/sihirbaz (/faaliyet-ekle, /faaliyet-yonetimi/*)
-  // ve yetki verilmişse ortak Öğrenci Panosu (/ogrenci-dashboard)
+  // ve yetki verilmişse ortak Öğrenciler ekranı (/students; eski adres /ogrenci-dashboard)
   if (
     authRole === "teacher" &&
     (pathname === "/faaliyet-ekle" ||
       pathname?.startsWith("/faaliyet-yonetimi") ||
-      pathname?.startsWith("/ogrenci-dashboard"))
+      pathname?.startsWith("/ogrenci-dashboard") ||
+      pathname?.startsWith("/students"))
   ) {
     return (
       <html lang="tr">
@@ -611,8 +613,9 @@ export default function RootLayout({
     )
   }
 
-  // Rehberlik sayfaları için özel layout
-  if (pathname?.startsWith("/rehberlik")) {
+  // Rehberlik sayfaları: personel ana menüyle, öğretmen (yetkiyle) kendi menüsüyle aşağıdaki
+  // ortak düzenleri kullanır; bu yalın düzen yalnızca oturum yokken (giriş yönlendirmesi) kalır.
+  if (pathname?.startsWith("/rehberlik") && !isMainSidebarStaff(authRole) && authRole !== "teacher") {
     return (
       <html lang="tr">
         <head>
@@ -679,6 +682,7 @@ export default function RootLayout({
                   : "flex-1 overflow-y-auto"
               }
             >
+              {pathname !== "/mesajlar" ? <SectionTabs /> : null}
               {pathname !== "/mesajlar" ? <PageHint /> : null}
               {children}
             </main>

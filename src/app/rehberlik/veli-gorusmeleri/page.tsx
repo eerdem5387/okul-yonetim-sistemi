@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useToast } from "@/components/ui/toast"
-import { RehberlikSidebar } from "@/components/layout/rehberlik-sidebar"
 import {
   Plus,
   Edit,
@@ -294,9 +293,8 @@ export default function VeliGorusmeleriPage() {
   }, [meetings, totalMeetings])
 
   return (
-    <div className="flex h-screen overflow-hidden bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50">
-      <RehberlikSidebar />
-      <main className="flex-1 overflow-y-auto">
+    <div>
+      <div>
         <div className="p-3 sm:p-4 md:p-6 space-y-4 sm:space-y-6 relative">{/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
         <div className="flex-1 min-w-0">
@@ -765,7 +763,7 @@ export default function VeliGorusmeleriPage() {
         </div>
       )}
         </div>
-      </main>
+      </div>
     </div>
   )
 }
