@@ -185,6 +185,7 @@ export const OKULLAR: readonly string[] = [
   "Rize - Merkez - Rize Türk Telekom Güzel Sanatlar Lisesi",
   "Rize - Merkez - Rize Türkiye Odalar ve Borsalar Birliği Fen Lisesi",
   "Rize - Merkez - Şehit Erhan Dural Kız Anadolu İmam Hatip Lisesi",
+  "Rize - Merkez - Şehit Erhan Dural Kız İmam Hatip Ortaokulu",
   "Rize - Merkez - Şehit Murat Çalışkaner İmam Hatip Ortaokulu",
   "Rize - Merkez - Şehit Nedim Çalık İlkokulu",
   "Rize - Merkez - Şehit Nedim Çalık Ortaokulu",
