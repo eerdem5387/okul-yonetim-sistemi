@@ -1,0 +1,35 @@
+# Her push ve PR'da tip kontrolü ve testler. Veritabanı gerekmez.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # prisma generate için sahte adres; testler veritabanına bağlanmaz
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      DIRECT_URL: postgresql://ci:ci@localhost:5432/ci
+      AUTH_TOKEN_SECRET: ci-only-secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - name: Tip kontrolü
+        run: npm run typecheck
+      - name: Testler
+        run: npm test
+      - name: Lint (yalnızca uyarı)
+        run: npx eslint src --max-warnings=-1 || echo "::warning::Lint hataları var (henüz CI'ı durdurmuyor)"

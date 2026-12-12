@@ -18,6 +18,7 @@ import {
 
 } from "lucide-react"
 import Link from "next/link"
+import { MyDutiesCard } from "@/components/staff-dashboard/my-duties-card"
 
 interface Subject {
   id: string
@@ -227,6 +228,7 @@ export default function OgretmenPage() {
 
         {/* Content */}
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">{/* Hızlı Erişim Butonları */}
+          <MyDutiesCard />
             {delayedData && delayedData.summary.totalDelayedTopics > 0 && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 mb-6">
               <Link href="/ogretmen/gecikmeler">

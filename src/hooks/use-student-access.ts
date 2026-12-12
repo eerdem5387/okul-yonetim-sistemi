@@ -10,6 +10,8 @@ export type StudentAccess = {
   canEdit: boolean
   /** Sınav, yoklama, ödev, görüş ve faaliyet sekmeleri (Öğrenci Panosu ya da Öğrenci Yönetimi yetkisi) */
   canViewDashboard: boolean
+  /** Öğrencinin kayıtlarındaki değişiklik geçmişi (İşlem Geçmişi yetkisi) */
+  canViewHistory: boolean
 }
 
 /** Rol menüsünde Öğrenci Yönetimi'ni zaten gören roller (yetki filtresi yoksa varsayılan). */
@@ -33,5 +35,6 @@ export function useStudentAccess(): StudentAccess | null {
   const canEdit = checkNavPermission(permState, "students", "edit", MANAGE_ROLES.includes(role))
   const canViewDashboard =
     canManage || checkNavPermission(permState, "student_dashboard", "view", DASHBOARD_ROLES.includes(role))
-  return { canManage, canEdit, canViewDashboard }
+  const canViewHistory = checkNavPermission(permState, "audit_log", "view", false)
+  return { canManage, canEdit, canViewDashboard, canViewHistory }
 }

@@ -29,34 +29,34 @@ model Student {
   motherOccupation String
 
   // Baba Bilgileri (Zorunlu)
-  fatherName          String
-  fatherTc            String
-  fatherPhone         String
-  fatherAddress       String
-  fatherOccupation    String
+  fatherName                    String
+  fatherTc                      String
+  fatherPhone                   String
+  fatherAddress                 String
+  fatherOccupation              String
   // Öğrenim Ücreti (Sadece Admin tarafından düzenlenebilir)
-  announcedTuitionFee String? // Kurumun ilan ettiği ücret
-  studentTuitionFee   String? // Öğrenci için belirlenen ücret
+  announcedTuitionFee           String? // Kurumun ilan ettiği ücret
+  studentTuitionFee             String? // Öğrenci için belirlenen ücret
   /// Manuel kayıt durumu: new_registration | renewed | not_renewed (açık dönem etiketi ile birlikte)
-  registrationStatusOverride      String?
+  registrationStatusOverride    String?
   /// Override'ın geçerli olduğu kayıt yenileme dönemi etiketi (örn. 2026-2027)
-  registrationStatusPeriodLabel   String?
+  registrationStatusPeriodLabel String?
   /// Kitap ödemesi alındı mı? (null = belirtilmemiş)
-  bookPaymentPaid                 Boolean?
+  bookPaymentPaid               Boolean?
   /// Okuldan ayrıldıysa tarih. Dolu olan öğrenciler varsayılan olarak tüm listelerden gizlenir
   /// (bkz. src/lib/prisma.ts); sözleşme, ödeme, yoklama ve sınav geçmişi korunur.
-  leftAt              DateTime?
-  leftReason          String?
-  leftBy              String?
+  leftAt                        DateTime?
+  leftReason                    String?
+  leftBy                        String?
   /// Ayrılırken kayıtlı olduğu sınıf (geri alınırsa yeniden atanmak için)
-  leftClassId         String?
-  leftClassName       String?
+  leftClassId                   String?
+  leftClassName                 String?
   /// Yalnızca aktif olmayan sonraki akademik yıl için yeni kaydı olan öğrenci (ön kayıt): henüz
   /// okulda değil. Varsayılan olarak tüm listelerden gizlenir (bkz. src/lib/prisma.ts);
   /// değeri src/lib/pre-enrollment.ts içindeki syncPreEnrollmentFlags hesaplar.
-  preEnrollment       Boolean  @default(false)
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @default(now()) @updatedAt
+  preEnrollment                 Boolean   @default(false)
+  createdAt                     DateTime  @default(now())
+  updatedAt                     DateTime  @default(now()) @updatedAt
 
   // Relations
   clubSelections         ClubSelection[]
@@ -65,22 +65,22 @@ model Student {
   clubGroupMemberships   ClubGroupStudent[]
   clubScheduleExclusions ClubScheduleExclusion[]
   studyGroupMemberships  StudyGroupStudent[]
-  newRegistrations     NewRegistration[]
-  renewals             Renewal[]
-  uniformContracts     UniformContract[]
-  mealContracts        MealContract[]
-  serviceContracts     ServiceContract[]
-  bookContracts        BookContract[]
-  activities           Activity[]
-  activityParticipants ActivityParticipant[]
-  parentMeetings       ParentMeeting[]
-  classAssignments     ClassStudent[] // Sınıf atamaları (FAZ 2)
-  parents              ParentStudent[] // Veli ilişkileri (FAZ 1 - Genişletme)
-  homeworkAssignments  HomeworkAssignment[] // Ödev atamaları (FAZ 2)
-  attendances          Attendance[] // Yoklamalar (FAZ 2)
-  examResults          ExamResult[] // Sınav sonuçları (FAZ 3)
-  examScanBatchItems   ExamScanBatchItem[]
-  comments             StudentComment[] // Öğretmen/Rehberlik görüşleri (FAZ 4)
+  newRegistrations       NewRegistration[]
+  renewals               Renewal[]
+  uniformContracts       UniformContract[]
+  mealContracts          MealContract[]
+  serviceContracts       ServiceContract[]
+  bookContracts          BookContract[]
+  activities             Activity[]
+  activityParticipants   ActivityParticipant[]
+  parentMeetings         ParentMeeting[]
+  classAssignments       ClassStudent[] // Sınıf atamaları (FAZ 2)
+  parents                ParentStudent[] // Veli ilişkileri (FAZ 1 - Genişletme)
+  homeworkAssignments    HomeworkAssignment[] // Ödev atamaları (FAZ 2)
+  attendances            Attendance[] // Yoklamalar (FAZ 2)
+  examResults            ExamResult[] // Sınav sonuçları (FAZ 3)
+  examScanBatchItems     ExamScanBatchItem[]
+  comments               StudentComment[] // Öğretmen/Rehberlik görüşleri (FAZ 4)
 
   @@index([leftAt])
   @@index([preEnrollment])
@@ -88,19 +88,19 @@ model Student {
 }
 
 model Club {
-  id           String   @id @default(cuid())
-  name         String
-  description  String?
-  capacity     Int
+  id                       String   @id @default(cuid())
+  name                     String
+  description              String?
+  capacity                 Int
   /// Boş dizi = tüm 5–12. sınıflar. Doluysa yalnızca bu düzeyler kulübü görür.
-  gradeLevels  Int[]    @default([])
+  gradeLevels              Int[]    @default([])
   /// true ise öğrenci 3 kulüp seçim kotasından düşmez (ör. olimpiyat).
-  exemptFromSelectionLimit Boolean @default(false)
+  exemptFromSelectionLimit Boolean  @default(false)
   /// Sorumlu öğretmen (Staff). Atanan öğretmen yalnızca bu kulübü görür.
-  instructorId String?
-  instructor   Staff?   @relation("ClubInstructor", fields: [instructorId], references: [id], onDelete: SetNull)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @default(now())
+  instructorId             String?
+  instructor               Staff?   @relation("ClubInstructor", fields: [instructorId], references: [id], onDelete: SetNull)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @default(now())
 
   // Relations
   selections         ClubSelection[]
@@ -176,13 +176,13 @@ model ClubMembershipRequest {
 
 /// Bir akademik yıl için kulüp listesinin anlık yedeği (öğrenci ad/sınıf kopyası).
 model ClubBackup {
-  id               String   @id @default(cuid())
+  id               String           @id @default(cuid())
   academicYearId   String
-  academicYear     AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  academicYear     AcademicYear     @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
   /// Yedek anındaki yıl adı (yıl adı değişse bile arşiv etiketi korunur)
   academicYearName String
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
   clubs            ClubBackupClub[]
 
   @@unique([academicYearId])
@@ -190,21 +190,21 @@ model ClubBackup {
 }
 
 model ClubBackupClub {
-  id          String   @id @default(cuid())
-  backupId    String
-  backup      ClubBackup @relation(fields: [backupId], references: [id], onDelete: Cascade)
+  id           String             @id @default(cuid())
+  backupId     String
+  backup       ClubBackup         @relation(fields: [backupId], references: [id], onDelete: Cascade)
   sourceClubId String?
-  name        String
-  description String?
-  capacity    Int
-  members     ClubBackupMember[]
+  name         String
+  description  String?
+  capacity     Int
+  members      ClubBackupMember[]
 
   @@index([backupId])
   @@map("club_backup_clubs")
 }
 
 model ClubBackupMember {
-  id           String   @id @default(cuid())
+  id           String         @id @default(cuid())
   backupClubId String
   backupClub   ClubBackupClub @relation(fields: [backupClubId], references: [id], onDelete: Cascade)
   studentId    String?
@@ -365,18 +365,18 @@ enum ContactStatus {
 
 // Yaz okulu başvuruları (basvuru-sistemi webhook)
 model YazOkuluBasvuru {
-  id             String   @id @default(cuid())
-  externalId     String   @unique
-  ogrenciAd      String
-  ogrenciSoyad   String
-  okul           String
-  ogrenciSinifi  String
-  veliAd         String
-  veliSoyad      String
-  veliTelefon    String
-  createdAt      DateTime @default(now())
-  syncedAt       DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id            String   @id @default(cuid())
+  externalId    String   @unique
+  ogrenciAd     String
+  ogrenciSoyad  String
+  okul          String
+  ogrenciSinifi String
+  veliAd        String
+  veliSoyad     String
+  veliTelefon   String
+  createdAt     DateTime @default(now())
+  syncedAt      DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   contactStatus   ContactStatus @default(ILETISIME_GECILMEDI)
   contactNote     String?
@@ -413,32 +413,32 @@ enum HrApplicationSource {
 }
 
 model HrJobApplication {
-  id                       String              @id @default(cuid())
-  externalId               String              @unique
-  source                   HrApplicationSource @default(WEBSITE)
-  fullName                 String
-  residence                String
-  birthYear                Int
-  phone                    String
-  universityDepartment     String
-  formationStatus          String
-  appliedBranch            String
-  experienceLevels         Json // string[] — Ortaokul, Lise
-  totalExperience          String
+  id                         String                       @id @default(cuid())
+  externalId                 String                       @unique
+  source                     HrApplicationSource          @default(WEBSITE)
+  fullName                   String
+  residence                  String
+  birthYear                  Int
+  phone                      String
+  universityDepartment       String
+  formationStatus            String
+  appliedBranch              String
+  experienceLevels           Json // string[] — Ortaokul, Lise
+  totalExperience            String
   hasPrivateSchoolExperience Boolean
-  clubsAndActivities       Json // string[] — kulüp seçimleri
-  workHistory              Json // { institutionName, phone, directorName }[]
-  cvUrl                    String
-  cvFileName               String
-  status                   HrApplicationStatus @default(YENI)
-  internalNote             String?             @db.Text
-  assignedToStaffId        String?
-  lastContactedAt          DateTime?
-  lastMeetingAt            DateTime?
-  lastMeetingOutcome       HrApplicationMeetingOutcome?
-  createdAt                DateTime
-  syncedAt                 DateTime            @default(now())
-  updatedAt                DateTime            @updatedAt
+  clubsAndActivities         Json // string[] — kulüp seçimleri
+  workHistory                Json // { institutionName, phone, directorName }[]
+  cvUrl                      String
+  cvFileName                 String
+  status                     HrApplicationStatus          @default(YENI)
+  internalNote               String?                      @db.Text
+  assignedToStaffId          String?
+  lastContactedAt            DateTime?
+  lastMeetingAt              DateTime?
+  lastMeetingOutcome         HrApplicationMeetingOutcome?
+  createdAt                  DateTime
+  syncedAt                   DateTime                     @default(now())
+  updatedAt                  DateTime                     @updatedAt
 
   meetings HrJobApplicationMeeting[]
 
@@ -720,46 +720,48 @@ model Staff {
   updatedAt DateTime @updatedAt
 
   // Relations
-  branchLinks           StaffBranch[]
-  subjectAssignments    SubjectAssignment[]
-  assignedClasses       Class[]             @relation("ClassCounselor")
-  teacherSchedules      Schedule[]          @relation("TeacherSchedules")
-  studyGroupSessions    StudyGroupSession[] @relation("StudyGroupSessionTeacher")
-  gradeEtutExamProctors GradeEtutExamProctor[]
-  homeworks             Homework[]          @relation("TeacherHomeworks")
-  attendances           Attendance[]        @relation("TeacherAttendances")
-  createdExams          Exam[]              @relation("ExamCreator")
-  enteredExamResults    ExamResult[]        @relation("ExamResultEntry")
-  examScanBatches       ExamScanBatch[]     @relation("ExamScanBatchOperator")
-  studentComments       StudentComment[]    @relation("StaffComments")
-  teacherActivityEvents ActivityEvent[]     @relation("TeacherActivityEvents")
-  instructedClubs       Club[]              @relation("ClubInstructor")
-  clubSchedules         ClubSchedule[]      @relation("ClubScheduleInstructor")
+  branchLinks                     StaffBranch[]
+  subjectAssignments              SubjectAssignment[]
+  assignedClasses                 Class[]                 @relation("ClassCounselor")
+  dutySnapshots                   DutySnapshot[]
+  dutyReminders                   DutyReminder[]
+  teacherSchedules                Schedule[]              @relation("TeacherSchedules")
+  studyGroupSessions              StudyGroupSession[]     @relation("StudyGroupSessionTeacher")
+  gradeEtutExamProctors           GradeEtutExamProctor[]
+  homeworks                       Homework[]              @relation("TeacherHomeworks")
+  attendances                     Attendance[]            @relation("TeacherAttendances")
+  createdExams                    Exam[]                  @relation("ExamCreator")
+  enteredExamResults              ExamResult[]            @relation("ExamResultEntry")
+  examScanBatches                 ExamScanBatch[]         @relation("ExamScanBatchOperator")
+  studentComments                 StudentComment[]        @relation("StaffComments")
+  teacherActivityEvents           ActivityEvent[]         @relation("TeacherActivityEvents")
+  instructedClubs                 Club[]                  @relation("ClubInstructor")
+  clubSchedules                   ClubSchedule[]          @relation("ClubScheduleInstructor")
   clubMembershipRequestsRequested ClubMembershipRequest[] @relation("ClubMembershipRequestedBy")
   clubMembershipRequestsReviewed  ClubMembershipRequest[] @relation("ClubMembershipReviewedBy")
 
   // İç Haberleşme (Resmi)
-  createdCommsTemplates     CommsTemplate[]       @relation("CommsTemplateCreator")
-  sentOfficialNotices       OfficialNotice[]      @relation("OfficialNoticeSender")
-  receivedOfficialNotices   OfficialNotice[]      @relation("OfficialNoticeRecipient")
-  staffCommsRequests        StaffCommsRequest[]   @relation("StaffCommsRequester")
-  decidedStaffCommsRequests StaffCommsRequest[]   @relation("StaffCommsDecider")
-  createdClassGroups        ClassGroup[]          @relation("ClassGroupCreator")
-  counselingClassGroups     ClassGroup[]          @relation("ClassGroupCounselor")
-  classGroupMemberships     ClassGroupMember[]    @relation("ClassGroupStaffMember")
-  sentClassGroupMessages    ClassGroupMessage[]   @relation("ClassGroupStaffSender")
-  sentClassAnnouncements    ClassAnnouncement[]   @relation("ClassAnnouncementSender")
+  createdCommsTemplates     CommsTemplate[]     @relation("CommsTemplateCreator")
+  sentOfficialNotices       OfficialNotice[]    @relation("OfficialNoticeSender")
+  receivedOfficialNotices   OfficialNotice[]    @relation("OfficialNoticeRecipient")
+  staffCommsRequests        StaffCommsRequest[] @relation("StaffCommsRequester")
+  decidedStaffCommsRequests StaffCommsRequest[] @relation("StaffCommsDecider")
+  createdClassGroups        ClassGroup[]        @relation("ClassGroupCreator")
+  counselingClassGroups     ClassGroup[]        @relation("ClassGroupCounselor")
+  classGroupMemberships     ClassGroupMember[]  @relation("ClassGroupStaffMember")
+  sentClassGroupMessages    ClassGroupMessage[] @relation("ClassGroupStaffSender")
+  sentClassAnnouncements    ClassAnnouncement[] @relation("ClassAnnouncementSender")
 
   // HRM
-  leaves         StaffLeave[]
-  approvedLeaves StaffLeave[] @relation("ApprovedLeaves")
-  duties         StaffDuty[]
-  permissions    StaffPermission[]
-  retentionCycles       StaffRetentionCycle[]
-  conductedRetentionMeetings StaffRetentionMeeting[] @relation("ConductedRetentionMeetings")
+  leaves                         StaffLeave[]
+  approvedLeaves                 StaffLeave[]              @relation("ApprovedLeaves")
+  duties                         StaffDuty[]
+  permissions                    StaffPermission[]
+  retentionCycles                StaffRetentionCycle[]
+  conductedRetentionMeetings     StaffRetentionMeeting[]   @relation("ConductedRetentionMeetings")
   conductedHrApplicationMeetings HrJobApplicationMeeting[] @relation("ConductedHrApplicationMeetings")
 
-  pushDevices StaffPushDevice[]
+  pushDevices   StaffPushDevice[]
   navPreference StaffNavPreference?
 
   @@index([tcNumber])
@@ -910,15 +912,15 @@ enum StaffRetentionOutcome {
 }
 
 model StaffRetentionCycle {
-  id                      String                 @id @default(cuid())
+  id                      String                  @id @default(cuid())
   staffId                 String
-  staff                   Staff                  @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  staff                   Staff                   @relation(fields: [staffId], references: [id], onDelete: Cascade)
   targetAcademicYearId    String?
   targetAcademicYearLabel String
   currentOutcome          StaffRetentionOutcome?
   lastMeetingAt           DateTime?
-  createdAt               DateTime               @default(now())
-  updatedAt               DateTime               @updatedAt
+  createdAt               DateTime                @default(now())
+  updatedAt               DateTime                @updatedAt
   meetings                StaffRetentionMeeting[]
 
   @@unique([staffId, targetAcademicYearLabel])
@@ -968,7 +970,6 @@ enum DisruptionScope {
   TEACHER
 }
 
-
 // Akademik Yıl
 model AcademicYear {
   id                  String         @id @default(cuid())
@@ -993,10 +994,10 @@ model AcademicYear {
   updatedAt           DateTime       @updatedAt
 
   // Relations
-  subjects    Subject[]
-  holidays    Holiday[]
-  disruptions Disruption[]
-  classes     Class[] // Akademik yıla ait sınıflar (FAZ 2)
+  subjects       Subject[]
+  holidays       Holiday[]
+  disruptions    Disruption[]
+  classes        Class[] // Akademik yıla ait sınıflar (FAZ 2)
   clubBackups    ClubBackup[]
   activityEvents ActivityEvent[]
 
@@ -1048,6 +1049,7 @@ enum NotificationType {
   HATIRLATMA // Rehberlikten geciken konu hatırlatması
   REHBERLIK_NOTU // Rehberlik notu
   ILETISIM // İç haberleşme: ihtar, talimat, duyuru, talep
+  SORUMLULUK // Sorumluluk takibi: eksik yoklama, ödev, görüş… hatırlatması
 }
 
 enum NotificationPriority {
@@ -1130,17 +1132,17 @@ model Unit {
 
 // Konu
 model Topic {
-  id                String    @id @default(cuid())
-  unitId            String
-  name              String // Örn: "Üçgenin İç Açıları"
-  order             Int // Sıralama
+  id               String   @id @default(cuid())
+  unitId           String
+  name             String // Örn: "Üçgenin İç Açıları"
+  order            Int // Sıralama
   /// Planlanan aralık: akademik yılın DERS haftası numaraları (tamamen tatil olan haftalar sayılmaz).
   /// Tarihler takvimden hesaplanır (src/lib/neredeyiz/weeks.ts); tatil eklenince plan kendiliğinden kayar.
-  plannedStartWeek  Int?
-  plannedEndWeek    Int?
-  description       String?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  plannedStartWeek Int?
+  plannedEndWeek   Int?
+  description      String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   // Relations
   unit       Unit             @relation(fields: [unitId], references: [id], onDelete: Cascade)
@@ -1186,8 +1188,8 @@ model Disruption {
   startDate        DateTime
   endDate          DateTime
   affectedSubjects String[] // Etkilenen dersler (Subject ID'leri) — scope SUBJECTS
-  affectedClassIds String[]       @default([])
-  affectedStaffIds String[]       @default([])
+  affectedClassIds String[]        @default([])
+  affectedStaffIds String[]        @default([])
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
   createdBy        String? // Oluşturan kullanıcı
@@ -1339,26 +1341,26 @@ enum AdayOgrenciTespitDurumu {
 }
 
 model AdayOgrenciTespiti {
-  id             String  @id @default(cuid())
+  id              String   @id @default(cuid())
   // Öğrenci Bilgileri
-  ogrenciAdSoyad String
-  okul           String
-  sinif          String
+  ogrenciAdSoyad  String
+  okul            String
+  sinif           String
   // Veli Bilgileri
-  veliAdSoyad    String
-  veliTelefon    String
-  veliMeslek     String?
+  veliAdSoyad     String
+  veliTelefon     String
+  veliMeslek      String?
   // Referans Olan Kişi
-  referansAdSoyad  String
-  referansTelefon  String
-  referansKanali   String
-  referansNot      String?
+  referansAdSoyad String
+  referansTelefon String
+  referansKanali  String
+  referansNot     String?
   // Görüşmeyi Sonlandır ile işaretlenene kadar tamamlanmış sayılmaz
-  sonlandirildi Boolean @default(false)
+  sonlandirildi   Boolean  @default(false)
   // Sistem Bilgileri
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  createdBy String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  createdBy       String?
 
   // Relations
   kayitlar AdayOgrenciTespitKaydi[]
@@ -1372,16 +1374,16 @@ model AdayOgrenciTespiti {
 }
 
 model AdayOgrenciTespitKaydi {
-  id                   String                 @id @default(cuid())
+  id                   String                  @id @default(cuid())
   adayOgrenciTespitiId String
   // Görüşme Bilgileri
-  gorusmeTarihi  DateTime
-  gorusmeyiYapan String
-  durum          AdayOgrenciTespitDurumu
-  durumNotu      String?
-  genelNot       String? // Açıklama
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  gorusmeTarihi        DateTime
+  gorusmeyiYapan       String
+  durum                AdayOgrenciTespitDurumu
+  durumNotu            String?
+  genelNot             String? // Açıklama
+  createdAt            DateTime                @default(now())
+  updatedAt            DateTime                @updatedAt
 
   // Relations
   adayOgrenciTespiti AdayOgrenciTespiti @relation(fields: [adayOgrenciTespitiId], references: [id], onDelete: Cascade)
@@ -1405,19 +1407,19 @@ enum ApprovalStatus {
 
 // Sınıf Modeli
 model Class {
-  id             String   @id @default(cuid())
-  name           String // "5/A", "10/B"
-  grade          Int // 5, 6, 7, 8, 9, 10, 11, 12
-  section        String // "A", "B", "C"
-  academicYearId String
-  counselorId    String? // Atanan Rehberlik Uzmanı (Staff ID)
-  description    String? // Sınıf hakkında notlar
+  id              String            @id @default(cuid())
+  name            String // "5/A", "10/B"
+  grade           Int // 5, 6, 7, 8, 9, 10, 11, 12
+  section         String // "A", "B", "C"
+  academicYearId  String
+  counselorId     String? // Atanan Rehberlik Uzmanı (Staff ID)
+  description     String? // Sınıf hakkında notlar
   /// Cumartesi ders programı bu sınıf için açık mı
-  saturdayEnabled Boolean @default(false)
+  saturdayEnabled Boolean           @default(false)
   /// FULL = normal cumartesi dersleri; EXAM_ONLY = yalnızca deneme sınavı
-  saturdayMode   ClassSaturdayMode @default(FULL)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  saturdayMode    ClassSaturdayMode @default(FULL)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
 
   // Relations
   academicYear AcademicYear   @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
@@ -1525,14 +1527,14 @@ model ScheduleApproval {
 
 // Özel çalışma grubu — önce isim + sınıf düzeyi + öğrenci listesi; program ataması ayrı
 model StudyGroup {
-  id         String   @id @default(cuid())
-  name       String // Grup adı (örn: "G 1")
+  id          String   @id @default(cuid())
+  name        String // Grup adı (örn: "G 1")
   /// 5–12; boş dizi = tüm sınıflar. Ders saati şablonu düzeylere göre.
-  gradeLevels Int[]   @default([])
-  notes      String?
-  isActive   Boolean  @default(true)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  gradeLevels Int[]    @default([])
+  notes       String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   students StudyGroupStudent[]
   sessions StudyGroupSession[]
@@ -1572,8 +1574,8 @@ model StudyGroupSession {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  studyGroup StudyGroup @relation(fields: [studyGroupId], references: [id], onDelete: Cascade)
-  teacher    Staff      @relation("StudyGroupSessionTeacher", fields: [teacherId], references: [id], onDelete: Cascade)
+  studyGroup  StudyGroup   @relation(fields: [studyGroupId], references: [id], onDelete: Cascade)
+  teacher     Staff        @relation("StudyGroupSessionTeacher", fields: [teacherId], references: [id], onDelete: Cascade)
   attendances Attendance[]
 
   @@index([studyGroupId])
@@ -1629,24 +1631,24 @@ model SchoolDaySlot {
 
 /// Kulüp haftalık programı — yalnızca ETUT saatlerine atanır; tercihen bir ClubGroup’a bağlanır
 model ClubSchedule {
-  id          String  @id @default(cuid())
-  clubId      String
+  id           String   @id @default(cuid())
+  clubId       String
   /// ÖÇG’deki session gibi: program ataması gruba yapılır (eski kayıtlar null olabilir)
-  clubGroupId String?
+  clubGroupId  String?
   /// Grup programı için sorumlu öğretmen (kulüp instructor’dan bağımsız)
   instructorId String?
-  dayOfWeek   Int // 1-7 (Pazartesi=1)
-  startTime   String // "16:10"
-  endTime     String // "16:40"
-  room        String?
-  notes       String?
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  dayOfWeek    Int // 1-7 (Pazartesi=1)
+  startTime    String // "16:10"
+  endTime      String // "16:40"
+  room         String?
+  notes        String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
-  club       Club       @relation(fields: [clubId], references: [id], onDelete: Cascade)
-  clubGroup  ClubGroup? @relation(fields: [clubGroupId], references: [id], onDelete: SetNull)
-  instructor Staff?     @relation("ClubScheduleInstructor", fields: [instructorId], references: [id], onDelete: SetNull)
+  club        Club                    @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  clubGroup   ClubGroup?              @relation(fields: [clubGroupId], references: [id], onDelete: SetNull)
+  instructor  Staff?                  @relation("ClubScheduleInstructor", fields: [instructorId], references: [id], onDelete: SetNull)
   attendances Attendance[]
   exclusions  ClubScheduleExclusion[]
 
@@ -1686,7 +1688,7 @@ model ClubGroup {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  club      Club              @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  club      Club               @relation(fields: [clubId], references: [id], onDelete: Cascade)
   students  ClubGroupStudent[]
   schedules ClubSchedule[]
 
@@ -1713,16 +1715,16 @@ model ClubGroupStudent {
 
 /// Sınıf düzeyi etüt deneme bloğu — örn. tüm 12. sınıflar Salı 1.–2. Etüt = Deneme Sınavı
 model GradeEtutExam {
-  id        String   @id @default(cuid())
+  id        String                 @id @default(cuid())
   grade     Int // 5–12
   dayOfWeek Int // 1–5 (Pazartesi–Cuma)
   startTime String
   endTime   String
-  title     String   @default("Deneme Sınavı")
+  title     String                 @default("Deneme Sınavı")
   notes     String?
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  isActive  Boolean                @default(true)
+  createdAt DateTime               @default(now())
+  updatedAt DateTime               @updatedAt
   proctors  GradeEtutExamProctor[]
 
   @@unique([grade, dayOfWeek, startTime, endTime])
@@ -1785,8 +1787,8 @@ model Parent {
   students ParentStudent[] // Bu hesaba bağlı veliler (anne, baba, vasi)
 
   // İç Haberleşme (Sınıf grupları)
-  classGroupMemberships  ClassGroupMember[]  @relation("ClassGroupParentMember")
-  sentClassGroupMessages ClassGroupMessage[] @relation("ClassGroupParentSender")
+  classGroupMemberships  ClassGroupMember[]     @relation("ClassGroupParentMember")
+  sentClassGroupMessages ClassGroupMessage[]    @relation("ClassGroupParentSender")
   classAnnouncementAcks  ClassAnnouncementAck[]
   pushDevices            ParentPushDevice[]
 
@@ -1987,15 +1989,15 @@ model Exam {
   subjects Json? // Dersler ve puan türleri örn: {"TYT": {...}, "AYT": {...}}
 
   // Optik okuma / yaşam döngüsü
-  status                 ExamStatus @default(DRAFT)
-  templateId             String? // ExamScanTemplate.id veya masaüstü şablon kodu
-  definitionVersion      Int        @default(1)
-  lockedAt               DateTime?
-  publishedAt            DateTime?
+  status                   ExamStatus @default(DRAFT)
+  templateId               String? // ExamScanTemplate.id veya masaüstü şablon kodu
+  definitionVersion        Int        @default(1)
+  lockedAt                 DateTime?
+  publishedAt              DateTime?
   expectedParticipantCount Int?
 
-  scanTemplateId String?
-  scanTemplate   ExamScanTemplate? @relation(fields: [scanTemplateId], references: [id], onDelete: SetNull)
+  scanTemplateId     String?
+  scanTemplate       ExamScanTemplate? @relation(fields: [scanTemplateId], references: [id], onDelete: SetNull)
   /// Okutmaya açılırken şablon düzeninin kopyası. Şablon sonradan değişse de bu sınavın TXT'si bununla okunur.
   scanLayoutSnapshot Json?
 
@@ -2006,10 +2008,10 @@ model Exam {
   isActive Boolean @default(true)
 
   // İlişkiler
-  results   ExamResult[]
-  outcomes  ExamOutcome[]
-  sections  ExamSection[]
-  questions ExamQuestion[]
+  results     ExamResult[]
+  outcomes    ExamOutcome[]
+  sections    ExamSection[]
+  questions   ExamQuestion[]
   scanBatches ExamScanBatch[]
 
   createdAt DateTime @default(now())
@@ -2027,14 +2029,14 @@ model Exam {
 
 // Bağımsız kazanım kataloğu (sınav modülü)
 model ExamOutcome {
-  id              String @id @default(cuid())
+  id              String         @id @default(cuid())
   examId          String
-  exam            Exam   @relation(fields: [examId], references: [id], onDelete: Cascade)
+  exam            Exam           @relation(fields: [examId], references: [id], onDelete: Cascade)
   code            String?
   subject         String
   topic           String
-  learningOutcome String @db.Text
-  sortOrder       Int    @default(0)
+  learningOutcome String         @db.Text
+  sortOrder       Int            @default(0)
   questions       ExamQuestion[]
 
   createdAt DateTime @default(now())
@@ -2046,13 +2048,13 @@ model ExamOutcome {
 }
 
 model ExamSection {
-  id            String @id @default(cuid())
+  id            String         @id @default(cuid())
   examId        String
-  exam          Exam   @relation(fields: [examId], references: [id], onDelete: Cascade)
+  exam          Exam           @relation(fields: [examId], references: [id], onDelete: Cascade)
   name          String
   questionStart Int
   questionEnd   Int
-  sortOrder     Int    @default(0)
+  sortOrder     Int            @default(0)
   questions     ExamQuestion[]
 
   createdAt DateTime @default(now())
@@ -2063,18 +2065,18 @@ model ExamSection {
 }
 
 model ExamQuestion {
-  id              String @id @default(cuid())
-  examId          String
-  exam            Exam   @relation(fields: [examId], references: [id], onDelete: Cascade)
-  sectionId       String?
-  section         ExamSection? @relation(fields: [sectionId], references: [id], onDelete: SetNull)
-  outcomeId       String?
-  outcome         ExamOutcome? @relation(fields: [outcomeId], references: [id], onDelete: SetNull)
-  questionNo      Int
-  correctAnswer   String?
-  bookletVariant  String?
-  sortOrder       Int    @default(0)
-  resultAnswers   ExamResultAnswer[]
+  id             String             @id @default(cuid())
+  examId         String
+  exam           Exam               @relation(fields: [examId], references: [id], onDelete: Cascade)
+  sectionId      String?
+  section        ExamSection?       @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  outcomeId      String?
+  outcome        ExamOutcome?       @relation(fields: [outcomeId], references: [id], onDelete: SetNull)
+  questionNo     Int
+  correctAnswer  String?
+  bookletVariant String?
+  sortOrder      Int                @default(0)
+  resultAnswers  ExamResultAnswer[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2087,8 +2089,8 @@ model ExamQuestion {
 }
 
 model ExamScanTemplate {
-  id            String @id @default(cuid())
-  templateKey   String @unique // generic-v1, publisher-b-v1, sekonic-...
+  id            String  @id @default(cuid())
+  templateKey   String  @unique // generic-v1, publisher-b-v1, sekonic-...
   publisher     String
   version       String
   label         String
@@ -2107,18 +2109,18 @@ model ExamScanTemplate {
 }
 
 model ExamScanBatch {
-  id                String @id @default(cuid())
-  externalBatchId   String @unique // masaüstü UUID
+  id                String              @id @default(cuid())
+  externalBatchId   String              @unique // masaüstü UUID
   examId            String
-  exam              Exam   @relation(fields: [examId], references: [id], onDelete: Cascade)
+  exam              Exam                @relation(fields: [examId], references: [id], onDelete: Cascade)
   definitionVersion Int
   templateId        String
   status            ExamScanBatchStatus @default(PENDING)
-  operatorId          String
-  operator            Staff  @relation("ExamScanBatchOperator", fields: [operatorId], references: [id], onDelete: Cascade)
-  operatorNote        String? @db.Text
-  summaryJson         Json?
-  items               ExamScanBatchItem[]
+  operatorId        String
+  operator          Staff               @relation("ExamScanBatchOperator", fields: [operatorId], references: [id], onDelete: Cascade)
+  operatorNote      String?             @db.Text
+  summaryJson       Json?
+  items             ExamScanBatchItem[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2130,21 +2132,21 @@ model ExamScanBatch {
 }
 
 model ExamScanBatchItem {
-  id              String @id @default(cuid())
+  id              String              @id @default(cuid())
   batchId         String
-  batch           ExamScanBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  batch           ExamScanBatch       @relation(fields: [batchId], references: [id], onDelete: Cascade)
   itemIndex       Int
   tcNumber        String?
   studentNameRaw  String?
   studentId       String?
-  student         Student? @relation(fields: [studentId], references: [id], onDelete: SetNull)
+  student         Student?            @relation(fields: [studentId], references: [id], onDelete: SetNull)
   bookletVariant  String?
   matchStatus     ExamScanMatchStatus
   confidenceScore Float?
-  errorCodes      String[] @default([])
+  errorCodes      String[]            @default([])
   answersJson     Json
-  examResultId    String? @unique
-  examResult      ExamResult? @relation(fields: [examResultId], references: [id], onDelete: SetNull)
+  examResultId    String?             @unique
+  examResult      ExamResult?         @relation(fields: [examResultId], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2166,16 +2168,16 @@ model ExamResult {
   studentId String
   student   Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
-  definitionVersion Int @default(1)
+  definitionVersion Int     @default(1)
   bookletVariant    String?
 
   // Sonuç bilgileri (JSON olarak saklanır - esneklik için)
   scores Json // Sınav sonuçları (ders bazlı)
 
   // Genel bilgiler
-  totalScore Float? // Toplam puan
-  ranking    Int? // Sıralama
-  percentile Float? // Yüzdelik dilim
+  totalScore   Float? // Toplam puan
+  ranking      Int? // Sıralama
+  percentile   Float? // Yüzdelik dilim
   correctCount Int?
   wrongCount   Int?
   blankCount   Int?
@@ -2188,8 +2190,8 @@ model ExamResult {
   enteredById String // Rehberlik uzmanı Staff ID
   enteredBy   Staff  @relation("ExamResultEntry", fields: [enteredById], references: [id], onDelete: Cascade)
 
-  answers     ExamResultAnswer[]
-  batchItem   ExamScanBatchItem?
+  answers   ExamResultAnswer[]
+  batchItem ExamScanBatchItem?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2203,16 +2205,16 @@ model ExamResult {
 }
 
 model ExamResultAnswer {
-  id           String @id @default(cuid())
+  id           String        @id @default(cuid())
   examResultId String
-  examResult   ExamResult @relation(fields: [examResultId], references: [id], onDelete: Cascade)
+  examResult   ExamResult    @relation(fields: [examResultId], references: [id], onDelete: Cascade)
   questionId   String?
   question     ExamQuestion? @relation(fields: [questionId], references: [id], onDelete: SetNull)
   questionNo   Int
   givenAnswer  String?
   isCorrect    Boolean?
-  isBlank      Boolean @default(false)
-  isAmbiguous  Boolean @default(false)
+  isBlank      Boolean       @default(false)
+  isAmbiguous  Boolean       @default(false)
 
   createdAt DateTime @default(now())
 
@@ -2337,8 +2339,8 @@ model CommsTemplate {
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
 
-  notices           OfficialNotice[]
-  staffRequests     StaffCommsRequest[]
+  notices            OfficialNotice[]
+  staffRequests      StaffCommsRequest[]
   classAnnouncements ClassAnnouncement[]
 
   @@index([kind, isActive])
@@ -2347,26 +2349,26 @@ model CommsTemplate {
 
 /// Personel resmi iletisi — her alıcı için ayrı satır
 model OfficialNotice {
-  id                String             @id @default(cuid())
-  type              OfficialNoticeType
-  templateId        String?
-  template          CommsTemplate?     @relation(fields: [templateId], references: [id], onDelete: SetNull)
-  subject           String
-  body              String             @db.Text
-  senderStaffId     String
-  senderStaff       Staff              @relation("OfficialNoticeSender", fields: [senderStaffId], references: [id], onDelete: Cascade)
-  recipientStaffId  String
-  recipientStaff    Staff              @relation("OfficialNoticeRecipient", fields: [recipientStaffId], references: [id], onDelete: Cascade)
-  batchId           String
-  seenAt            DateTime?
+  id               String             @id @default(cuid())
+  type             OfficialNoticeType
+  templateId       String?
+  template         CommsTemplate?     @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  subject          String
+  body             String             @db.Text
+  senderStaffId    String
+  senderStaff      Staff              @relation("OfficialNoticeSender", fields: [senderStaffId], references: [id], onDelete: Cascade)
+  recipientStaffId String
+  recipientStaff   Staff              @relation("OfficialNoticeRecipient", fields: [recipientStaffId], references: [id], onDelete: Cascade)
+  batchId          String
+  seenAt           DateTime?
   /// Görmeyenlere son hatırlatma zamanı ve sayısı
-  remindedAt        DateTime?
-  remindCount       Int                @default(0)
+  remindedAt       DateTime?
+  remindCount      Int                @default(0)
   /// Geri çekme (yumuşak silme): resmi kayıt izi korunur
-  deletedAt         DateTime?
-  deletedByStaffId  String?
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
+  deletedAt        DateTime?
+  deletedByStaffId String?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
 
   @@index([recipientStaffId, createdAt])
   @@index([senderStaffId, createdAt])
@@ -2416,10 +2418,10 @@ model ClassGroup {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
-  members        ClassGroupMember[]
-  messages       ClassGroupMessage[]
-  announcements  ClassAnnouncement[]
-  reads          ClassGroupRead[]
+  members       ClassGroupMember[]
+  messages      ClassGroupMessage[]
+  announcements ClassAnnouncement[]
+  reads         ClassGroupRead[]
 
   @@index([classId])
   @@index([counselorStaffId])
@@ -2427,15 +2429,15 @@ model ClassGroup {
 }
 
 model ClassGroupMember {
-  id           String              @id @default(cuid())
+  id           String               @id @default(cuid())
   classGroupId String
-  classGroup   ClassGroup          @relation(fields: [classGroupId], references: [id], onDelete: Cascade)
+  classGroup   ClassGroup           @relation(fields: [classGroupId], references: [id], onDelete: Cascade)
   role         ClassGroupMemberRole
   staffId      String?
-  staff        Staff?              @relation("ClassGroupStaffMember", fields: [staffId], references: [id], onDelete: Cascade)
+  staff        Staff?               @relation("ClassGroupStaffMember", fields: [staffId], references: [id], onDelete: Cascade)
   parentId     String?
-  parent       Parent?             @relation("ClassGroupParentMember", fields: [parentId], references: [id], onDelete: Cascade)
-  joinedAt     DateTime            @default(now())
+  parent       Parent?              @relation("ClassGroupParentMember", fields: [parentId], references: [id], onDelete: Cascade)
+  joinedAt     DateTime             @default(now())
 
   @@unique([classGroupId, staffId])
   @@unique([classGroupId, parentId])
@@ -2497,18 +2499,18 @@ model ParentPushDevice {
 
 /// Sınıf / veli duyurusu — her veli için ayrı ack
 model ClassAnnouncement {
-  id               String         @id @default(cuid())
-  classGroupId     String
-  classGroup       ClassGroup     @relation(fields: [classGroupId], references: [id], onDelete: Cascade)
-  templateId       String?
-  template         CommsTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
-  subject          String
-  body             String         @db.Text
-  senderStaffId    String
-  senderStaff      Staff          @relation("ClassAnnouncementSender", fields: [senderStaffId], references: [id], onDelete: Cascade)
-  batchId          String
-  createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
+  id            String         @id @default(cuid())
+  classGroupId  String
+  classGroup    ClassGroup     @relation(fields: [classGroupId], references: [id], onDelete: Cascade)
+  templateId    String?
+  template      CommsTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  subject       String
+  body          String         @db.Text
+  senderStaffId String
+  senderStaff   Staff          @relation("ClassAnnouncementSender", fields: [senderStaffId], references: [id], onDelete: Cascade)
+  batchId       String
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 
   acks ClassAnnouncementAck[]
 
@@ -2519,13 +2521,13 @@ model ClassAnnouncement {
 }
 
 model ClassAnnouncementAck {
-  id             String           @id @default(cuid())
+  id             String            @id @default(cuid())
   announcementId String
   announcement   ClassAnnouncement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
   parentId       String
-  parent         Parent           @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  parent         Parent            @relation(fields: [parentId], references: [id], onDelete: Cascade)
   seenAt         DateTime?
-  createdAt      DateTime         @default(now())
+  createdAt      DateTime          @default(now())
 
   @@unique([announcementId, parentId])
   @@index([parentId, seenAt])
@@ -2543,35 +2545,35 @@ enum FinanceRequestStatus {
 
 /// Muhasebe harcama taleplerinin okul paneli kopyası (kaynak: muhasebe webhook/sync)
 model FinanceExpenseRequest {
-  id                   String               @id // muhasebe ExpenseRequest.id
-  muhasebeTenantId     String
-  title                String
-  total                Decimal?             @db.Decimal(18, 2)
-  requesterName        String
-  channel              String
-  status               FinanceRequestStatus @default(PENDING)
-  notes                String?
-  createdById          String?
-  principalApprovedAt  DateTime?
-  principalApprovedBy  String?
+  id                      String               @id // muhasebe ExpenseRequest.id
+  muhasebeTenantId        String
+  title                   String
+  total                   Decimal?             @db.Decimal(18, 2)
+  requesterName           String
+  channel                 String
+  status                  FinanceRequestStatus @default(PENDING)
+  notes                   String?
+  createdById             String?
+  principalApprovedAt     DateTime?
+  principalApprovedBy     String?
   /// Onaylayan müdürün ad soyadı (çift onay kuralı)
   principalApprovedByName String?
-  founderApprovedAt    DateTime?
-  founderApprovedBy    String?
+  founderApprovedAt       DateTime?
+  founderApprovedBy       String?
   /// Onaylayan kurucu / yetkilinin ad soyadı (geçmiş denetim)
-  founderApprovedByName String?
-  completedAt          DateTime?
-  completedById        String?
-  rejectedAt           DateTime?
-  rejectedById         String?
+  founderApprovedByName   String?
+  completedAt             DateTime?
+  completedById           String?
+  rejectedAt              DateTime?
+  rejectedById            String?
   /// Reddeden kişinin ad soyadı
-  rejectedByName       String?
-  rejectReason         String?
-  sourceCreatedAt      DateTime?
-  sourceUpdatedAt      DateTime?
-  syncedAt             DateTime             @default(now())
-  createdAt            DateTime             @default(now())
-  updatedAt            DateTime             @updatedAt
+  rejectedByName          String?
+  rejectReason            String?
+  sourceCreatedAt         DateTime?
+  sourceUpdatedAt         DateTime?
+  syncedAt                DateTime             @default(now())
+  createdAt               DateTime             @default(now())
+  updatedAt               DateTime             @updatedAt
 
   @@index([status])
   @@index([syncedAt])
@@ -2580,28 +2582,28 @@ model FinanceExpenseRequest {
 
 /// Muhasebe aylık gelir/gider (cashbook) satırlarının okul paneli kopyası
 model FinanceCashbookEntry {
-  id                 String   @id // muhasebe CashbookEntry.id
-  muhasebeTenantId   String
-  side               String // INCOME | EXPENSE
-  yearMonth          String
-  amount             Decimal  @db.Decimal(18, 2)
-  occurredAt         DateTime
-  channel            String
-  bankName           String?
-  checkInstallments  Int?
-  incomeCategory     String?
-  payerFirstName     String?
-  payerLastName      String?
-  payerIdentityNo    String?
-  expenseTitle       String?
-  payeeIdentityNo    String?
-  invoiceNo          String?
-  notes              String?
-  sourceCreatedAt    DateTime?
-  sourceUpdatedAt    DateTime?
-  syncedAt           DateTime @default(now())
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  id                String    @id // muhasebe CashbookEntry.id
+  muhasebeTenantId  String
+  side              String // INCOME | EXPENSE
+  yearMonth         String
+  amount            Decimal   @db.Decimal(18, 2)
+  occurredAt        DateTime
+  channel           String
+  bankName          String?
+  checkInstallments Int?
+  incomeCategory    String?
+  payerFirstName    String?
+  payerLastName     String?
+  payerIdentityNo   String?
+  expenseTitle      String?
+  payeeIdentityNo   String?
+  invoiceNo         String?
+  notes             String?
+  sourceCreatedAt   DateTime?
+  sourceUpdatedAt   DateTime?
+  syncedAt          DateTime  @default(now())
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   @@index([yearMonth, side])
   @@index([occurredAt])
@@ -2651,4 +2653,93 @@ model CommsReport {
   @@unique([messageId, reporterKey])
   @@index([resolvedAt, createdAt])
   @@map("comms_reports")
+}
+
+/// İşlem geçmişi: önemli tablolardaki ekleme / değişiklik / silmeler (kim, ne zaman, ne değişti).
+/// Prisma istemci uzantısı yazar (src/lib/audit); asıl işlemi hiçbir zaman bozmaz.
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String? // Personel / veli id; sistem işlemlerinde null
+  actorType String // staff | parent | ib_viewer | system
+  actorName String?
+  model     String // Prisma model adı (Student, Staff …)
+  recordId  String? // Toplu işlemlerde null
+  action    String // create | update | delete | upsert | createMany | updateMany | deleteMany
+  changes   Json? // update: { alan: [önce, sonra] }; create/delete: alanlar; toplu: { count, where }
+  ip        String?
+  path      String? // İsteğin adresi (API yolu)
+  createdAt DateTime @default(now())
+
+  @@index([model, recordId])
+  @@index([actorId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+/// Okul geneli ayarlar (anahtar → JSON değer). Örn. "sms", "duties.rules".
+model AppSetting {
+  key       String   @id
+  value     Json
+  updatedBy String? // Staff ID
+  updatedAt DateTime @updatedAt
+
+  @@map("app_settings")
+}
+
+/// Gönderilen (ya da SMS kapalıyken gönderilmeyen) her SMS'in kaydı.
+model SmsLog {
+  id          String   @id @default(cuid())
+  phoneMasked String // 05•• ••• •• 34
+  phoneHash   String // Aynı numarayı saymak için (sha256)
+  message     String   @db.Text
+  purpose     String // devamsizlik | duyuru | test …
+  status      String // sent | failed | disabled | limit
+  provider    String // netgsm | off
+  providerRef String? // Sağlayıcı iş numarası
+  error       String?
+  relatedId   String?
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([purpose])
+  @@map("sms_logs")
+}
+
+/// Sorumluluk takibi: personel × kural × gün başına uyum kaydı (geçmiş ve grafikler buradan).
+model DutySnapshot {
+  id        String   @id @default(cuid())
+  staffId   String
+  rule      String // attendance | homework | neredeyiz | comments | parent_meetings | early_warning | exams | counselor_comments
+  day       String // YYYY-MM-DD (İstanbul)
+  expected  Int
+  done      Int
+  status    String // ok | soon | late | critical | none
+  missing   Json? // Eksik kalemler (en fazla 50)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  staff Staff @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@unique([staffId, rule, day])
+  @@index([day])
+  @@index([rule, day])
+  @@map("duty_snapshots")
+}
+
+/// Gönderilen sorumluluk hatırlatmaları (aynı kalem için tekrar göndermeyi engeller).
+model DutyReminder {
+  id      String   @id @default(cuid())
+  staffId String
+  rule    String
+  itemKey String // Kalemin kalıcı anahtarı (örn. schedule:<id>:2026-12-11)
+  level   String // remind | escalate
+  channel String // notification | push
+  sentAt  DateTime @default(now())
+
+  staff Staff @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@unique([staffId, rule, itemKey, level])
+  @@index([sentAt])
+  @@map("duty_reminders")
 }

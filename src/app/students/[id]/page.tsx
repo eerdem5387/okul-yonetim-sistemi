@@ -28,6 +28,7 @@ import {
 } from "lucide-react"
 import { ResetPasswordButton } from "@/components/ResetPasswordButton"
 import { useStudentAccess } from "@/hooks/use-student-access"
+import { AuditLogList } from "@/components/audit/AuditLogList"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -218,6 +219,7 @@ const TAB_IDS = [
   "clubs",
   "meetings",
   "messages",
+  "history",
 ] as const
 
 type TabId = (typeof TAB_IDS)[number]
@@ -298,7 +300,12 @@ export default function StudentDetailDashboardPage() {
   // İlan edilen / öğrenci ücreti: yalnızca kurucu ve sistem yöneticisi düzenler (sunucu da doğrular)
   const [canEditFees, setCanEditFees] = useState(false)
   const access = useStudentAccess()
-  const canSeeTab = (tab: TabId) => (MANAGE_ONLY_TABS.includes(tab) ? !!access?.canManage : !!access?.canViewDashboard)
+  const canSeeTab = (tab: TabId) =>
+    tab === "history"
+      ? !!access?.canViewHistory
+      : MANAGE_ONLY_TABS.includes(tab)
+        ? !!access?.canManage
+        : !!access?.canViewDashboard
   const canEdit = !!access?.canEdit
   // Yetkisi olmayan sekme adresle açılmışsa genel bakışa dön
   useEffect(() => {
@@ -536,6 +543,7 @@ export default function StudentDetailDashboardPage() {
             {canSeeTab("activities") && <TabsTrigger value="activities">Faaliyetler</TabsTrigger>}
             {canSeeTab("clubs") && <TabsTrigger value="clubs">Kulüpler</TabsTrigger>}
             {canSeeTab("meetings") && <TabsTrigger value="meetings">Veli Görüşmeleri</TabsTrigger>}
+            {canSeeTab("history") && <TabsTrigger value="history">Geçmiş</TabsTrigger>}
           </TabsList>
 
           <TabsContent value="overview" className="space-y-6">
@@ -1043,6 +1051,22 @@ export default function StudentDetailDashboardPage() {
               </CardContent>
             </Card>
           </TabsContent>
+
+          {canSeeTab("history") ? (
+            <TabsContent value="history">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Değişiklik geçmişi</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <AuditLogList
+                    filters={{ model: "Student", recordId: studentId }}
+                    emptyText="Bu öğrencinin kaydında henüz izlenen bir değişiklik yok."
+                  />
+                </CardContent>
+              </Card>
+            </TabsContent>
+          ) : null}
 
           <TabsContent value="meetings">
             <Card>

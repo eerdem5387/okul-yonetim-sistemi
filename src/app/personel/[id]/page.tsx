@@ -7,8 +7,14 @@ import {
   Briefcase,
   CalendarDays,
   CalendarRange,
+  BookOpenCheck,
+  CalendarCheck,
   ClipboardList,
+  GraduationCap,
+  History,
+  LayoutDashboard,
   Loader2,
+  NotebookPen,
   Mail,
   MapPin,
   MessageSquare,
@@ -30,6 +36,17 @@ import { StaffDashboardHeader, type StaffDashboardData } from "@/components/hr/S
 import { StaffRetentionTimeline, type RetentionMeetingItem } from "@/components/hr/StaffRetentionTimeline"
 import { StaffScheduleEditor } from "@/components/hr/StaffScheduleEditor"
 import { RetentionOutcomeBadge } from "@/components/hr/RetentionOutcomeBadge"
+import { AuditLogList } from "@/components/audit/AuditLogList"
+import {
+  StaffAttendancePanel,
+  StaffClassesPanel,
+  StaffCommentsPanel,
+  StaffCounselingPanel,
+  StaffHomeworkPanel,
+  StaffOverviewPanel,
+} from "@/components/staff-dashboard/staff-overview"
+import type { StaffOverview } from "@/lib/duties/overview"
+import { checkNavPermission, useStaffPermissions } from "@/hooks/use-staff-permissions"
 import { DAY_OF_WEEK_LABELS } from "@/lib/hr/constants"
 import {
   departmentLabel,
@@ -89,7 +106,7 @@ export default function StaffDetailPage() {
   const searchParams = useSearchParams()
   const params = useParams<{ id: string }>()
   const staffId = params.id
-  const initialTab = searchParams.get("tab") || "schedule"
+  const initialTab = searchParams.get("tab") || "overview"
 
   const [staff, setStaff] = useState<StaffDetail | null>(null)
   const [loading, setLoading] = useState(true)
@@ -101,6 +118,10 @@ export default function StaffDetailPage() {
   const [retentionCycle, setRetentionCycle] = useState<RetentionCycleData | null>(null)
   const [showLeaveDialog, setShowLeaveDialog] = useState(false)
   const [activeTab, setActiveTab] = useState(initialTab)
+  const [overview, setOverview] = useState<StaffOverview | null>(null)
+  const [overviewState, setOverviewState] = useState<"loading" | "ready" | "forbidden" | "error">("loading")
+  const permState = useStaffPermissions({ redirectOn401: false })
+  const canViewAudit = checkNavPermission(permState, "audit_log", "view", false)
 
   const [isAdmin, setIsAdmin] = useState(false)
   const [isSelf, setIsSelf] = useState(false)
@@ -210,6 +231,24 @@ export default function StaffDetailPage() {
       loadDashboard(),
     ]).finally(() => setLoading(false))
   }, [staffId, loadStaff, loadSchedule, loadLeaves, loadProgress, loadDuties, loadDashboard])
+
+  useEffect(() => {
+    if (!staffId) return
+    let cancelled = false
+    setOverviewState("loading")
+    fetch(`/api/hr/staff/${staffId}/overview`, { headers: getAuthHeaders() })
+      .then(async (res) => {
+        if (cancelled) return
+        if (res.status === 403) return setOverviewState("forbidden")
+        if (!res.ok) return setOverviewState("error")
+        setOverview((await res.json()) as StaffOverview)
+        setOverviewState("ready")
+      })
+      .catch(() => !cancelled && setOverviewState("error"))
+    return () => {
+      cancelled = true
+    }
+  }, [staffId])
 
   useEffect(() => {
     if (canViewRetention || isAdmin) void loadRetention()
@@ -327,7 +366,43 @@ export default function StaffDetailPage() {
       )}
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <TabsList className="flex-wrap">
+        <TabsList className="h-auto flex-wrap justify-start">
+          {overviewState !== "forbidden" && (
+            <>
+              <TabsTrigger value="overview">
+                <LayoutDashboard className="mr-1.5 h-4 w-4" />
+                Genel Bakış
+              </TabsTrigger>
+              {(overview?.classes.length ?? 0) + (overview?.counselorClasses.length ?? 0) > 0 && (
+                <TabsTrigger value="classes">
+                  <GraduationCap className="mr-1.5 h-4 w-4" />
+                  Sınıfları
+                </TabsTrigger>
+              )}
+              {(overview?.classes.length ?? 0) > 0 && (
+                <>
+                  <TabsTrigger value="attendance">
+                    <CalendarCheck className="mr-1.5 h-4 w-4" />
+                    Yoklama
+                  </TabsTrigger>
+                  <TabsTrigger value="homework">
+                    <BookOpenCheck className="mr-1.5 h-4 w-4" />
+                    Ödevler
+                  </TabsTrigger>
+                </>
+              )}
+              <TabsTrigger value="comments">
+                <NotebookPen className="mr-1.5 h-4 w-4" />
+                Görüşleri
+              </TabsTrigger>
+              {overview?.report?.roles.counselor && (
+                <TabsTrigger value="counseling">
+                  <MessageSquare className="mr-1.5 h-4 w-4" />
+                  Rehberlik
+                </TabsTrigger>
+              )}
+            </>
+          )}
           <TabsTrigger value="schedule">
             <CalendarDays className="mr-1.5 h-4 w-4" />
             Ders Programı
@@ -354,6 +429,12 @@ export default function StaffDetailPage() {
             <ClipboardList className="mr-1.5 h-4 w-4" />
             Genel Bilgiler
           </TabsTrigger>
+          {canViewAudit && (
+            <TabsTrigger value="history">
+              <History className="mr-1.5 h-4 w-4" />
+              İşlem Geçmişi
+            </TabsTrigger>
+          )}
           {isAdmin && (
             <TabsTrigger value="admin-notes">
               <StickyNote className="mr-1.5 h-4 w-4" />
@@ -361,6 +442,38 @@ export default function StaffDetailPage() {
             </TabsTrigger>
           )}
         </TabsList>
+
+        {(["overview", "classes", "attendance", "homework", "comments", "counseling"] as const).map((tab) => (
+          <TabsContent key={tab} value={tab}>
+            {overviewState === "loading" ? (
+              <div className="flex h-48 items-center justify-center">
+                <Loader2 className="h-5 w-5 animate-spin text-gray-400" />
+              </div>
+            ) : overviewState !== "ready" || !overview ? (
+              <EmptyState>
+                {overviewState === "forbidden" ? "Bu personelin panosunu görme yetkiniz yok." : "Pano yüklenemedi."}
+              </EmptyState>
+            ) : tab === "overview" ? (
+              <StaffOverviewPanel data={overview} />
+            ) : tab === "classes" ? (
+              <StaffClassesPanel data={overview} />
+            ) : tab === "attendance" ? (
+              <StaffAttendancePanel data={overview} />
+            ) : tab === "homework" ? (
+              <StaffHomeworkPanel data={overview} />
+            ) : tab === "comments" ? (
+              <StaffCommentsPanel data={overview} />
+            ) : (
+              <StaffCounselingPanel data={overview} />
+            )}
+          </TabsContent>
+        ))}
+
+        {canViewAudit && (
+          <TabsContent value="history">
+            <AuditLogList filters={{ actorId: staffId }} />
+          </TabsContent>
+        )}
 
         <TabsContent value="schedule">
           <StaffScheduleEditor

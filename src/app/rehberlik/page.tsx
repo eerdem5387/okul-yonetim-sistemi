@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
+import { MyDutiesCard } from "@/components/staff-dashboard/my-duties-card"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { 
@@ -100,6 +101,7 @@ export default function RehberlikPage() {
         {/* Content */}
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           {/* Onay Bekleyen Konular */}
+          <MyDutiesCard />
           <div className="mb-8">
             <div className="flex items-center justify-between mb-4">
               <div>

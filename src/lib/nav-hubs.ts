@@ -58,6 +58,7 @@ export const NAV_HUBS: NavHub[] = [
       { href: "/rehberlik/veli-gorusmeleri", label: "Veli Görüşmeleri" },
       { href: "/yonetim/parent-meetings", label: "Veli Görüşmeleri" },
       { href: "/rehberlik/gorusler", label: "Öğrenci Görüşleri" },
+      { href: "/rehberlik/erken-uyari", label: "Erken Uyarı" },
     ],
   },
   {
@@ -84,6 +85,7 @@ export const NAV_HUBS: NavHub[] = [
     tabs: [
       { href: "/ayarlar", label: "Ayarlar" },
       { href: "/yonetim/yetkilendirme", label: "Yetkilendirme" },
+      { href: "/yonetim/islem-gecmisi", label: "İşlem Geçmişi" },
     ],
   },
 ]

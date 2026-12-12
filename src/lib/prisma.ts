@@ -1,4 +1,5 @@
 import { PrismaClient, type Prisma } from '@prisma/client'
+import { auditExtension } from './audit/extension'
 
 const globalForPrisma = globalThis as unknown as {
     prisma: PrismaClient | undefined
@@ -44,8 +45,8 @@ function createClient(): PrismaClient {
                 groupBy: ({ args, query }) => query(withActive(args)),
             },
         },
-    })
-    // Uzantı yalnızca sorgu davranışını değiştirir; dönen tipler aynıdır.
+    }).$extends(auditExtension(base))
+    // Uzantılar yalnızca sorgu davranışını değiştirir (işlem geçmişi yan etki olarak yazılır); dönen tipler aynıdır.
     return extended as unknown as PrismaClient
 }
 

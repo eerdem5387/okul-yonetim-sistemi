@@ -31,6 +31,8 @@ import {
   Search,
   ChevronDown,
   Archive,
+  History,
+  AlertTriangle,
 } from "lucide-react"
 import { useState, useEffect } from "react"
 import { UnreadBadge } from "@/components/comms/UnreadBadge"
@@ -68,6 +70,8 @@ const allNavigation = [
   { name: "Veli Görüşmeleri", href: "/yonetim/parent-meetings", icon: MessageSquare, roles: ["admin", "principal", "student_affairs"], excludeRoles: ["counselor", "head_counselor"] },
   // Rehberlik: görüşme ekleyip düzenledikleri kendi ekranları
   { name: "Veli Görüşmeleri", href: "/rehberlik/veli-gorusmeleri", icon: MessageSquare, roles: ["counselor", "head_counselor"], strictRoles: true },
+  // Erken uyarı: risk puanı yüksek öğrenciler ve sınıf karşılaştırması
+  { name: "Erken Uyarı", href: "/rehberlik/erken-uyari", icon: AlertTriangle, roles: ["admin", "principal", "counselor", "head_counselor"] },
   // 6. Öğrenci Yönetimi
   // Öğrenci Yönetimi + Öğrenci Panosu tek ekran: liste ve öğrenci kartı (sekmeler yetkiye göre)
   {
@@ -81,6 +85,7 @@ const allNavigation = [
   { name: "Personel Yönetimi", href: "/personel", icon: Briefcase, roles: ["admin", "principal", "student_affairs"] },
   { name: "İK Başvuruları", href: "/ik-basvurular", icon: UserSearch, roles: ["admin", "principal", "student_affairs"] },
   { name: "Yetkilendirme", href: "/yonetim/yetkilendirme", icon: Shield, roles: ["admin"], superAdminOnly: true },
+  { name: "İşlem Geçmişi", href: "/yonetim/islem-gecmisi", icon: History, roles: ["admin", "principal"], permission: "audit_log.view" },
   {
     name: "Ayarlar",
     href: "/ayarlar",

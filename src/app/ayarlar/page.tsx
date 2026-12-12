@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { CalendarDays, ChevronRight, School } from "lucide-react"
+import { CalendarDays, ChevronRight, ClipboardCheck, MessageSquareText, School } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { useMainNavigation } from "@/components/layout/sidebar"
 import { NavOrderSettings } from "@/components/settings/NavOrderSettings"
@@ -38,6 +38,18 @@ export default function AyarlarPage() {
               title: "Akademik takvim",
               hint: "Tatiller ve önemli tarihler",
               icon: CalendarDays,
+            },
+            {
+              href: "/yonetim/sorumluluk-kurallari",
+              title: "Sorumluluk kuralları",
+              hint: "Öğretmen ve rehberlik hatırlatmaları, eşikler, yöneticiye bildirim",
+              icon: ClipboardCheck,
+            },
+            {
+              href: "/yonetim/sms",
+              title: "SMS",
+              hint: "Netgsm bağlantısı, günlük sınır, gönderim kayıtları",
+              icon: MessageSquareText,
             },
           ].map((link) => (
             <Link key={link.href} href={link.href} className="block">

@@ -41,6 +41,7 @@ const GROUP_BY_HREF: Record<string, NavGroupId> = {
   "/yonetim/parent-meetings": "rehberlik",
   "/rehberlik/gorusler": "rehberlik",
   "/rehberlik/veli-gorusmeleri": "rehberlik",
+  "/rehberlik/erken-uyari": "rehberlik",
   "/faaliyet-yonetimi": "etkinlik",
   "/clubs": "etkinlik",
   "/gezi": "etkinlik",
@@ -51,6 +52,7 @@ const GROUP_BY_HREF: Record<string, NavGroupId> = {
   "/finans": "personel",
   "/onay-paneli": "akademik",
   "/yonetim/yetkilendirme": "yonetim",
+  "/yonetim/islem-gecmisi": "yonetim",
   "/ayarlar": "yonetim",
 }
 
@@ -65,6 +67,7 @@ export const PAGE_DESCRIPTIONS: Record<string, string> = {
   "/students": "Öğrencileri arayın; bir öğrencinin profilini, kaydını, sınav, yoklama, ödev ve görüşlerini tek ekranda görün ve düzenleyin.",
   "/rehberlik": "Rehberi olduğunuz sınıfların özeti ve hızlı erişim kısayolları.",
   "/rehberlik/veli-gorusmeleri": "Veli görüşmelerinizi kaydedin ve geçmişini izleyin.",
+  "/rehberlik/erken-uyari": "Devamsızlığı, sınav düşüşü ya da ödevleri nedeniyle desteğe ihtiyacı olabilecek öğrenciler ve sınıf karşılaştırması.",
   "/renewal/list": "Yapılan kayıt yenileme sözleşmelerini listeleyin, indirin ve Excel'e aktarın.",
   "/new-registration": "Yeni öğrenci kaydı ve sözleşmelerini hazırlayın.",
   "/renewal": "Mevcut öğrencilerin bir sonraki yıl kayıt yenilemesini yapın.",
@@ -91,6 +94,7 @@ export const PAGE_DESCRIPTIONS: Record<string, string> = {
   "/finans": "Harcama talepleri, gelir-gider ve finans özetleri.",
   "/onay-paneli": "Onay bekleyen ders programlarını inceleyip onaylayın.",
   "/yonetim/yetkilendirme": "Personelin hangi modülleri görüp düzenleyebileceğini belirleyin.",
+  "/yonetim/islem-gecmisi": "Kimin, ne zaman, hangi kaydı değiştirdiğini görün.",
   "/ayarlar": "Menü düzeni gibi kişisel tercihler ve okul ayarları.",
   "/ogretmen/neredeyiz": "Derslerinizin müfredatta nerede olduğunu haftalık işaretleyin.",
   "/ogretmen/ders-programim": "Haftalık ders programınız.",
