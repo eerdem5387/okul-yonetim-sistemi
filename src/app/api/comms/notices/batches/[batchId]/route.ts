@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { resolveStaffActor } from "@/lib/hr/actor"
 import { loadBatchForActor } from "@/lib/comms/batches"
+import { noticeEmailStatuses } from "@/lib/email/notices"
 
 export const dynamic = "force-dynamic"
 
@@ -19,6 +20,7 @@ export async function GET(request: NextRequest, context: Ctx) {
   if (!allowed) return NextResponse.json({ error: "Yetkisiz" }, { status: 403 })
 
   const first = rows[0]
+  const emails = await noticeEmailStatuses(rows.map((r) => r.id))
   return NextResponse.json({
     batch: {
       batchId,
@@ -38,6 +40,7 @@ export async function GET(request: NextRequest, context: Ctx) {
       seenAt: r.seenAt,
       remindedAt: r.remindedAt,
       remindCount: r.remindCount,
+      email: emails.get(r.id) ?? null,
     })),
   })
 }

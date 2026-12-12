@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server"
+import { NextResponse, after } from "next/server"
 import type { NextRequest } from "next/server"
 import { randomUUID } from "crypto"
 import type { OfficialNoticeType, StaffDepartment } from "@prisma/client"
@@ -15,8 +15,11 @@ import { analyzeTemplate, autoLabel, formatFills, missingAutos, missingFills, re
 import { PERSON_SELECT, readFills, recipientValues, senderValues } from "@/lib/comms/personalize"
 import { NOTICE_TYPE_LABEL } from "@/lib/comms/labels"
 import { notifyStaffComms } from "@/lib/comms/notify"
+import { emailNoticeBatch } from "@/lib/email/notices"
 
 export const dynamic = "force-dynamic"
+// E-posta gönderimi yanıt döndükten sonra sürer
+export const maxDuration = 300
 
 const TYPES: OfficialNoticeType[] = ["IHTAR", "TALIMAT", "PERSONEL_DUYURU"]
 
@@ -151,6 +154,15 @@ export async function POST(request: NextRequest) {
     data: { kind: "comms_notice", tab: "inbox" },
     priority: type === "IHTAR" ? "HIGH" : "NORMAL",
     official: true,
+  })
+
+  // Resmi ileti e-posta ile de tebliğ edilir (yanıtı bekletmez; başarısızlar cron ile yeniden denenir)
+  after(async () => {
+    try {
+      await emailNoticeBatch(batchId, actor.staffId)
+    } catch (e) {
+      console.error("[comms/notices] e-posta gönderimi", e)
+    }
   })
 
   return NextResponse.json({ ok: true, batchId, count: rendered.length }, { status: 201 })

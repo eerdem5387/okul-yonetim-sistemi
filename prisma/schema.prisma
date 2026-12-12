@@ -2743,3 +2743,30 @@ model DutyReminder {
   @@index([sentAt])
   @@map("duty_reminders")
 }
+
+/// Gönderilen e-postaların kaydı (resmi iletilerin e-posta ile tebliği vb.)
+model EmailLog {
+  id          String    @id @default(cuid())
+  toAddress   String
+  toStaffId   String?
+  subject     String
+  purpose     String // resmi_ileti | test
+  /// İlgili kayıt (resmi iletide OfficialNotice.id)
+  relatedId   String?
+  status      String // pending | sent | failed | disabled | no_address
+  attempts    Int       @default(0)
+  /// SMTP sunucusunun verdiği Message-ID (teslim kanıtı)
+  messageId   String?
+  /// Sunucu yanıtı / hata özeti
+  response    String?
+  error       String?
+  sentAt      DateTime?
+  createdById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([relatedId])
+  @@index([status, createdAt])
+  @@index([createdAt])
+  @@map("email_logs")
+}

@@ -40,6 +40,7 @@ const PATH_MODULE_PREFIXES: Array<{ prefix: string; module: string }> = [
   { prefix: "/yonetim/islem-gecmisi", module: "audit_log" },
   { prefix: "/yonetim/sms", module: "settings" },
   { prefix: "/yonetim/mobil-surum", module: "settings" },
+  { prefix: "/yonetim/eposta", module: "settings" },
   { prefix: "/yonetim/sorumluluk-kurallari", module: "duties" },
   { prefix: "/new-registration", module: "registrations" },
   { prefix: "/edit-new-registration", module: "registrations" },

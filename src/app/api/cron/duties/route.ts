@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { timingSafeEqual } from "crypto"
 import { pruneOldRecords, runDuties, type DutyRunMode } from "@/lib/duties/run"
 import { resolveDutyEditor } from "@/lib/duties/access"
+import { retryNoticeEmails } from "@/lib/email/notices"
 
 export const maxDuration = 300
 export const dynamic = "force-dynamic"
@@ -31,7 +32,8 @@ export async function GET(request: NextRequest) {
   try {
     const result = await runDuties({ mode, dryRun })
     const pruned = cron && !dryRun && mode === "evening" ? await pruneOldRecords() : null
-    return NextResponse.json({ ...result, pruned })
+    const emails = cron && !dryRun ? await retryNoticeEmails().catch((e) => ({ error: String(e) })) : null
+    return NextResponse.json({ ...result, pruned, emails })
   } catch (e) {
     console.error("[cron/duties]", e)
     return NextResponse.json({ error: e instanceof Error ? e.message : "Çalıştırılamadı" }, { status: 500 })

@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { CalendarDays, ChevronRight, ClipboardCheck, MessageSquareText, School, Smartphone } from "lucide-react"
+import { CalendarDays, ChevronRight, ClipboardCheck, MessageSquareText, Mail, School, Smartphone } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { useMainNavigation } from "@/components/layout/sidebar"
 import { NavOrderSettings } from "@/components/settings/NavOrderSettings"
@@ -50,6 +50,12 @@ export default function AyarlarPage() {
               title: "Mobil uygulama sürümü",
               hint: "Zorunlu güncelleme, yeni sürüm hatırlatması, App Store ve APK bağlantıları",
               icon: Smartphone,
+            },
+            {
+              href: "/yonetim/eposta",
+              title: "E-posta",
+              hint: "İhtar, talimat ve duyuruların e-posta ile tebliği, SMTP durumu, gönderim kayıtları",
+              icon: Mail,
             },
             {
               href: "/yonetim/sms",

@@ -80,6 +80,8 @@ export type BatchRecipient = {
   seenAt: string | null
   remindedAt: string | null
   remindCount: number
+  /** E-posta teslim durumu (e-posta altyapısından önceki gönderimlerde yok) */
+  email?: { status: string; sentAt: string | null; toAddress: string; error: string | null } | null
 }
 
 export type StaffCommsRequest = {

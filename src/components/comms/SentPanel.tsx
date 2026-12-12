@@ -294,6 +294,7 @@ export function SentPanel({
                       <p className="text-xs text-slate-500">
                         {deptLabel(r.staff.department)}
                         {r.remindCount ? ` · ${r.remindCount} kez hatırlatıldı` : ""}
+                        {r.email ? <EmailState email={r.email} /> : null}
                       </p>
                     </div>
                     {r.seenAt ? (
@@ -358,5 +359,25 @@ function Stat({ label, value, tone }: { label: string; value: number; tone?: str
       <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
       <p className={`mt-1 text-2xl font-bold tabular-nums ${tone || "text-slate-900"}`}>{value}</p>
     </div>
+  )
+}
+
+const EMAIL_STATE: Record<string, { label: string; cls: string }> = {
+  sent: { label: "E-posta gönderildi", cls: "text-emerald-700" },
+  pending: { label: "E-posta sırada", cls: "text-slate-500" },
+  failed: { label: "E-posta gönderilemedi", cls: "text-red-700" },
+  disabled: { label: "E-posta gönderilmedi (SMTP kapalı)", cls: "text-amber-700" },
+  no_address: { label: "E-posta adresi yok", cls: "text-amber-700" },
+}
+
+function EmailState({ email }: { email: NonNullable<BatchRecipient["email"]> }) {
+  const st = EMAIL_STATE[email.status] ?? { label: email.status, cls: "text-slate-500" }
+  const title = [email.toAddress, email.sentAt ? shortTime(email.sentAt) : "", email.error ?? ""].filter(Boolean).join(" · ")
+  return (
+    <span className={st.cls} title={title || undefined}>
+      {" · "}
+      {st.label}
+      {email.status === "sent" && email.sentAt ? ` · ${shortTime(email.sentAt)}` : ""}
+    </span>
   )
 }
