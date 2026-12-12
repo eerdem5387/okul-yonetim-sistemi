@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server"
-import { requireStaffAccess } from "@/lib/auth/api-guard"
+import { requireStaff, requireStaffAccess } from "@/lib/auth/api-guard"
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { normalizeClubGradeLevels } from "@/lib/club-grade-levels"
@@ -9,6 +9,9 @@ export async function GET(
     request: Request,
     context: { params: Promise<{ id: string }> }
 ) {
+    // Üye listesi öğrenci TC'lerini içerir: yalnızca personel
+    const authGuard = await requireStaff(request as unknown as NextRequest)
+    if (!authGuard.ok) return authGuard.response
     try {
         const params = await context.params
         const club = await prisma.club.findUnique({

@@ -1,13 +1,21 @@
-import { requireStaffAccess } from "@/lib/auth/api-guard"
+import { requireStaffAccess, requireStaffOrParent } from "@/lib/auth/api-guard"
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { normalizeClubGradeLevels } from "@/lib/club-grade-levels"
 import { instructorSelect } from "@/lib/clubs/access"
 import { evaluateClubCompatibilityForStudent } from "@/lib/clubs/schedule-compatibility"
 
+/**
+ * GET /api/clubs — personel: tüm kulüpler ve üyeleri.
+ * Veli: yalnızca `?studentId=` ile kendi öğrencisi için; diğer öğrencilerin kimliği gizlenir
+ * (veli ekranları üyeleri yalnızca doluluk için sayar).
+ */
 export async function GET(request: NextRequest) {
+    const studentId = request.nextUrl.searchParams.get("studentId")?.trim() || ""
+    const auth = await requireStaffOrParent(request, studentId || null)
+    if (!auth.ok) return auth.response
+    const isParent = auth.value.kind === "parent"
     try {
-        const studentId = request.nextUrl.searchParams.get("studentId")?.trim() || ""
 
         const clubs = await prisma.club.findMany({
             include: {
@@ -69,6 +77,12 @@ export async function GET(request: NextRequest) {
                     const info = compat.get(c.id)
                     return {
                         ...c,
+                        selections: isParent
+                            ? c.selections.map((sel) => ({
+                                  id: sel.id,
+                                  studentId: sel.studentId === studentId ? sel.studentId : null,
+                              }))
+                            : c.selections,
                         scheduleSummary: info?.scheduleSummary ?? [],
                         scheduleBlocks: info?.scheduleBlocks ?? [],
                         scheduleSelectable: Boolean(info?.selectable),

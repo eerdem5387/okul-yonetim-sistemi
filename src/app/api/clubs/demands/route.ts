@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
+import { requireStaffOrParent } from "@/lib/auth/api-guard"
 import { clubMatchesStudentGrade } from "@/lib/club-grade-levels"
 import { k12GradeWhereClause } from "@/lib/student-grade-level"
 
@@ -34,10 +35,19 @@ async function resolveStudentId(body: Record<string, unknown>): Promise<
   return { studentId: student.id }
 }
 
-/** POST /api/clubs/demands — { clubId, studentId? } veya { clubId, tcNumber } */
+/**
+ * POST /api/clubs/demands — { clubId, studentId? } veya { clubId, tcNumber }
+ * `studentId` ile istek personel ya da öğrencinin velisi oturumu ister. `tcNumber` ile istek
+ * herkese açık kulüp seçimi sayfasının (/kulup-secimi) akışıdır; public-selection ile aynı kural.
+ */
 export async function POST(request: NextRequest) {
   try {
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+    const requestedStudentId = String(body.studentId ?? "").trim()
+    if (requestedStudentId) {
+      const auth = await requireStaffOrParent(request, requestedStudentId)
+      if (!auth.ok) return auth.response
+    }
     const clubId = String(body.clubId ?? "").trim()
     if (!clubId) {
       return NextResponse.json({ error: "Kulüp gerekli" }, { status: 400 })

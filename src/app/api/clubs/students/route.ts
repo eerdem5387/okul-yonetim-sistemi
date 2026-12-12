@@ -1,4 +1,4 @@
-import { requireStaffAccess } from "@/lib/auth/api-guard"
+import { requireStaffAccess, requireStaffOrParent } from "@/lib/auth/api-guard"
 import { resolveStaffActor } from "@/lib/hr/actor"
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
@@ -17,6 +17,10 @@ export async function GET(request: NextRequest) {
         if (!studentId) {
             return NextResponse.json({ error: "studentId is required" }, { status: 400 })
         }
+
+        // Personel ya da öğrencinin velisi
+        const auth = await requireStaffOrParent(request, studentId)
+        if (!auth.ok) return auth.response
 
         const [selections, demands] = await Promise.all([
           prisma.clubSelection.findMany({
@@ -40,18 +44,23 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-    // Veli/öğrenci seçim akışı personel oturumu taşımaz. Personel oturumuyla gelen istek
-    // (ör. kulüp öğretmeni) yalnızca Kulüp Yönetimi düzenleme yetkisiyle kabul edilir.
-    if (await resolveStaffActor(request)) {
-        const authGuard = await requireStaffAccess(request, { module: "clubs", action: "edit" })
-        if (!authGuard.ok) return authGuard.response
-    }
     try {
         const body = await request.json()
         const { studentId, clubSelections } = body
 
         if (!studentId) {
             return NextResponse.json({ error: "studentId is required" }, { status: 400 })
+        }
+
+        // Personel oturumu (ör. kulüp öğretmeni) yalnızca Kulüp Yönetimi düzenleme yetkisiyle;
+        // aksi halde yalnızca öğrencinin velisi kendi öğrencisi için seçim kaydedebilir.
+        // (Oturumsuz TC ile seçim /api/clubs/public-selection üzerinden yapılır.)
+        if (await resolveStaffActor(request)) {
+            const authGuard = await requireStaffAccess(request, { module: "clubs", action: "edit" })
+            if (!authGuard.ok) return authGuard.response
+        } else {
+            const auth = await requireStaffOrParent(request, String(studentId))
+            if (!auth.ok) return auth.response
         }
 
         if (!Array.isArray(clubSelections)) {
