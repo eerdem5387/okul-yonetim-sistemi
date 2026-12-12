@@ -66,6 +66,9 @@ export async function GET(request: NextRequest) {
           },
         },
         assignments: {
+          // Öğrenci için istendiğinde yalnızca o öğrencinin teslim kaydı döner: veli ekranları
+          // `assignments[0]` ile durumu okur ve sınıftaki diğer öğrencilerin bilgisi görünmemeli.
+          ...(studentId ? { where: { studentId } } : {}),
           include: {
             student: {
               select: {

@@ -1,12 +1,12 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { useRouter } from "next/navigation"
-import Link from "next/link"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
-import { ArrowLeft, Loader2 } from "lucide-react"
+import { Loader2 } from "lucide-react"
+import { useVeliStudent } from "@/components/veli/use-veli-student"
+import { VeliPage } from "@/components/veli/veli-ui"
 import {
   StudentAttendancePanel,
   type AttendanceByKind,
@@ -16,7 +16,7 @@ import {
 type Period = "30days" | "thisMonth" | "all"
 
 export default function VeliYoklamaPage() {
-  const router = useRouter()
+  const veli = useVeliStudent()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [studentName, setStudentName] = useState("")
@@ -67,19 +67,16 @@ export default function VeliYoklamaPage() {
   }, [])
 
   useEffect(() => {
-    if (typeof window === "undefined") return
-    const role = localStorage.getItem("auth_role")
-    const studentId = localStorage.getItem("student_id")
-    const savedName = localStorage.getItem("student_name")
-
-    if (role !== "parent" || !studentId) {
-      router.push("/veli-login")
+    if (!veli.activeId) {
+      if (!veli.loading) setLoading(false)
       return
     }
+    void load(veli.activeId, period)
+  }, [veli.activeId, veli.loading, period, load])
 
-    if (savedName) setStudentName(savedName)
-    void load(studentId, period)
-  }, [router, period, load])
+  useEffect(() => {
+    if (veli.active) setStudentName(`${veli.active.firstName} ${veli.active.lastName}`)
+  }, [veli.active])
 
   const visibleAttendances = useMemo(() => {
     if (!selectedDate) return attendances
@@ -155,24 +152,12 @@ export default function VeliYoklamaPage() {
   ])
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="bg-gradient-to-r from-green-600 via-emerald-600 to-teal-600 px-4 py-5 text-white sm:px-6">
-        <div className="mx-auto max-w-3xl">
-          <Link
-            href="/veli/panel"
-            className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-white/90 hover:text-white"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Panele dön
-          </Link>
-          <h1 className="text-2xl font-semibold">Yoklama</h1>
-          <p className="mt-1 text-sm text-white/85">
-            {studentName || "Öğrenci"} — ders, ÖÇG ve kulüp
-          </p>
-        </div>
-      </div>
-
-      <div className="mx-auto max-w-3xl space-y-5 p-4 sm:p-6">
+    <VeliPage
+      title="Yoklama"
+      subtitle={`${studentName || "Öğrenci"} · ders, ÖÇG ve kulüp yoklamaları`}
+      veli={veli}
+      width="max-w-3xl"
+    >
         <Card className="border-0 shadow-sm">
           <CardHeader className="pb-3">
             <CardTitle className="text-base">Filtreler</CardTitle>
@@ -276,7 +261,6 @@ export default function VeliYoklamaPage() {
             </Card>
           </>
         )}
-      </div>
-    </div>
+    </VeliPage>
   )
 }

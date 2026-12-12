@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { readBearerToken, verifySessionToken } from "@/lib/auth/session-token"
 import { forbiddenResponse, unauthorizedResponse } from "@/lib/auth/api-guard"
+import { getParentStudentIds } from "@/lib/auth/parent-students"
 
 /**
  * GET /api/parents/my-students
@@ -23,36 +24,17 @@ export async function GET(request: NextRequest) {
 
     const parentAccount = await prisma.parent.findUnique({
       where: { id: parentId },
-      include: {
+      select: {
+        isActive: true,
+        studentTcNumber: true,
         students: {
-          include: {
-            student: {
-              include: {
-                classAssignments: {
-                  orderBy: { createdAt: "desc" },
-                  include: {
-                    class: {
-                      select: {
-                        id: true,
-                        name: true,
-                        grade: true,
-                        section: true,
-                        academicYear: { select: { isActive: true } },
-                        counselor: {
-                          select: {
-                            id: true,
-                            firstName: true,
-                            lastName: true,
-                            phone: true,
-                            email: true,
-                          },
-                        },
-                      },
-                    },
-                  },
-                },
-              },
-            },
+          select: {
+            studentId: true,
+            parentName: true,
+            parentTcNumber: true,
+            parentPhone: true,
+            parentEmail: true,
+            relation: true,
           },
         },
       },
@@ -65,16 +47,42 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    // Aynı öğrenci anne ve baba için iki satırla bağlı olabilir → öğrenci başına tek kayıt
-    const seen = new Set<string>()
-    const studentsList = parentAccount.students
-      .filter((ps) => {
-        if (!ps.student || seen.has(ps.studentId)) return false
-        seen.add(ps.studentId)
-        return true
-      })
-      .map((ps) => {
-        const student = ps.student
+    // Hesabın kendi öğrencisi (öğrenci TC'si) + bağlantı satırlarındaki öğrenciler, tekrarsız
+    const studentIds = await getParentStudentIds(parentAccount)
+    const studentRows = await prisma.student.findMany({
+      where: { id: { in: studentIds } },
+      include: {
+        classAssignments: {
+          orderBy: { createdAt: "desc" },
+          include: {
+            class: {
+              select: {
+                id: true,
+                name: true,
+                grade: true,
+                section: true,
+                academicYear: { select: { isActive: true } },
+                counselor: {
+                  select: {
+                    id: true,
+                    firstName: true,
+                    lastName: true,
+                    phone: true,
+                    email: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    })
+    const byId = new Map(studentRows.map((s) => [s.id, s]))
+
+    const studentsList = studentIds
+      .map((id) => byId.get(id))
+      .filter((s): s is NonNullable<typeof s> => !!s)
+      .map((student) => {
         // Aktif akademik yıldaki sınıf; yoksa en son atama
         const assignment =
           student.classAssignments.find((a) => a.class.academicYear?.isActive) ??

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { readBearerToken, verifySessionToken } from "@/lib/auth/session-token"
 import { resolveStaffActor, type StaffActor } from "@/lib/hr/actor"
+import { getParentStudentIds } from "@/lib/auth/parent-students"
 import {
   getEffectivePermissionKeys,
   isSuperAdmin,
@@ -90,10 +91,10 @@ export async function resolveParentSession(request: NextRequest): Promise<Parent
   if (!verified) return null
   const parent = await prisma.parent.findUnique({
     where: { id: verified.subjectId },
-    select: { id: true, isActive: true, students: { select: { studentId: true } } },
+    select: { id: true, isActive: true, studentTcNumber: true, students: { select: { studentId: true } } },
   })
   if (!parent || !parent.isActive) return null
-  return { parentId: parent.id, studentIds: new Set(parent.students.map((s) => s.studentId)) }
+  return { parentId: parent.id, studentIds: new Set(await getParentStudentIds(parent)) }
 }
 
 /**

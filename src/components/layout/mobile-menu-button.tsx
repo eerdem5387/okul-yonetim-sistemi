@@ -8,10 +8,13 @@ export function MobileMenuButton({
   open,
   onToggle,
   className,
+  title = "Öğretmen Paneli",
 }: {
   open: boolean
   onToggle: () => void
   className?: string
+  /** Üst çubukta menü düğmesinin yanında görünen başlık */
+  title?: string
 }) {
   useEffect(() => {
     document.body.classList.add("mobile-nav-offset")
@@ -35,7 +38,7 @@ export function MobileMenuButton({
         {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
       </button>
       <span className="ml-3 truncate text-sm font-semibold text-gray-800">
-        Öğretmen Paneli
+        {title}
       </span>
     </div>
   )

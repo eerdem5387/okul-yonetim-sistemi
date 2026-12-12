@@ -1,9 +1,17 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import { useRouter } from "next/navigation"
-import { Card, CardContent } from "@/components/ui/card"
-import { MessageSquare, Calendar, ThumbsUp, ThumbsDown, Loader2, User } from "lucide-react"
+import { useEffect, useState } from "react"
+import { useVeliStudent } from "@/components/veli/use-veli-student"
+import {
+  COMMENT_TYPE_LABELS,
+  departmentLabel,
+  Pill,
+  VeliEmpty,
+  VeliError,
+  VeliLoading,
+  VeliPage,
+  formatDate,
+} from "@/components/veli/veli-ui"
 
 interface StudentComment {
   id: string
@@ -13,202 +21,70 @@ interface StudentComment {
   isPositive: boolean
   createdAt: string
   staff: {
-    id: string
     firstName: string
     lastName: string
     department: string
-    position: string | null
     subject: string | null
   }
 }
 
+/** Veli: öğretmen ve rehberlik ekibinin seçili öğrenci hakkındaki görüşleri. */
 export default function VeliGoruslerPage() {
-  const router = useRouter()
-  const [loading, setLoading] = useState(true)
+  const veli = useVeliStudent()
   const [comments, setComments] = useState<StudentComment[]>([])
-  const [studentName, setStudentName] = useState("")
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState("")
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const role = localStorage.getItem("auth_role")
-      const parentId = localStorage.getItem("parent_id")
-      const savedStudentName = localStorage.getItem("student_name")
-
-      if (role !== "parent" || !parentId) {
-        router.push("/veli-login")
-        return
-      }
-
-      setStudentName(savedStudentName || "Öğrenci")
-      fetchComments(parentId)
+    if (!veli.activeId) {
+      if (!veli.loading) setLoading(false)
+      return
     }
-  }, [router])
-
-  const fetchComments = async (parentId: string) => {
-    try {
-      // Önce öğrenciyi al
-      const studentsResponse = await fetch(`/api/parents/my-students?parentId=${parentId}`)
-      if (studentsResponse.ok) {
-        const studentsData = await studentsResponse.json()
-        const student = studentsData.students[0]
-        
-        if (student) {
-          // Öğrencinin görüşlerini al
-          const commentsResponse = await fetch(`/api/student-comments?studentId=${student.id}`)
-          if (commentsResponse.ok) {
-            const commentsData = await commentsResponse.json()
-            setComments(commentsData.comments || [])
-          }
-        }
-      }
-    } catch (error) {
-      console.error("Error fetching comments:", error)
-    } finally {
-      setLoading(false)
+    let cancelled = false
+    setLoading(true)
+    setError("")
+    fetch(`/api/student-comments?studentId=${encodeURIComponent(veli.activeId)}`, { cache: "no-store" })
+      .then(async (res) => {
+        const body = await res.json().catch(() => ({}))
+        if (!res.ok) throw new Error(body.error || "Görüşler yüklenemedi.")
+        if (!cancelled) setComments(Array.isArray(body.comments) ? body.comments : [])
+      })
+      .catch((e) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : "Görüşler yüklenemedi.")
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
     }
-  }
+  }, [veli.activeId, veli.loading])
 
-  const getCommentTypeLabel = (type: string) => {
-    switch (type) {
-      case "ACADEMIC":
-        return "📚 Akademik"
-      case "BEHAVIORAL":
-        return "🤝 Davranışsal"
-      case "GENERAL":
-        return "💬 Genel"
-      default:
-        return type
-    }
-  }
-
-  const getDepartmentLabel = (department: string) => {
-    switch (department) {
-      case "TEACHER":
-        return "Öğretmen"
-      case "COUNSELOR":
-        return "Rehberlik"
-      case "PRINCIPAL":
-        return "Müdür"
-      case "VICE_PRINCIPAL":
-        return "Müdür Yardımcısı"
-      case "STUDENT_AFFAIRS":
-        return "Öğrenci İşleri"
-      default:
-        return department
-    }
-  }
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <Loader2 className="h-8 w-8 animate-spin text-green-600" />
-      </div>
-    )
-  }
+  const name = veli.active ? `${veli.active.firstName} ${veli.active.lastName}` : "Öğrenci"
 
   return (
-    <div className="min-h-screen bg-gray-50">
-        <div className="container mx-auto p-6 space-y-6">
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900 flex items-center gap-3">
-              <MessageSquare className="h-8 w-8 text-green-600" />
-              {studentName} - Öğretmen Görüşleri
-            </h1>
-            <p className="text-gray-600 mt-1">
-              Öğretmen ve rehberlik ekibinin öğrenciniz hakkındaki görüşleri
-            </p>
-          </div>
-
-          <div className="space-y-4">
-            {comments.length === 0 ? (
-              <Card>
-                <CardContent className="p-12 text-center">
-                  <MessageSquare className="h-16 w-16 text-gray-400 mx-auto mb-4" />
-                  <h3 className="text-xl font-semibold text-gray-900 mb-2">
-                    Henüz görüş bulunmuyor
-                  </h3>
-                  <p className="text-gray-600">
-                    Öğretmen veya rehberlik ekibi görüş eklediğinde burada görüntülenecektir
-                  </p>
-                </CardContent>
-              </Card>
-            ) : (
-              comments.map((comment) => (
-                <Card
-                  key={comment.id}
-                  className={`hover:shadow-lg transition-shadow ${
-                    comment.isPositive ? "border-l-4 border-l-green-500" : "border-l-4 border-l-orange-500"
-                  }`}
-                >
-                  <CardContent className="p-6">
-                    <div className="flex items-start gap-4">
-                      <div
-                        className={`p-3 rounded-full ${
-                          comment.isPositive ? "bg-green-100" : "bg-orange-100"
-                        }`}
-                      >
-                        {comment.isPositive ? (
-                          <ThumbsUp className="h-6 w-6 text-green-600" />
-                        ) : (
-                          <ThumbsDown className="h-6 w-6 text-orange-600" />
-                        )}
-                      </div>
-                      <div className="flex-1">
-                        <div className="flex flex-wrap gap-2 mb-3">
-                          <span className="px-3 py-1 bg-blue-100 text-blue-700 text-sm rounded-full font-medium">
-                            {getCommentTypeLabel(comment.commentType)}
-                          </span>
-                          {comment.category && (
-                            <span className="px-3 py-1 bg-gray-100 text-gray-700 text-sm rounded-full">
-                              {comment.category}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-gray-800 text-lg leading-relaxed mb-4">
-                          {comment.content}
-                        </p>
-                        <div className="flex items-center gap-4 text-sm text-gray-600 border-t pt-3">
-                          <span className="flex items-center gap-1">
-                            <User className="h-4 w-4" />
-                            <strong>{comment.staff.firstName} {comment.staff.lastName}</strong>
-                          </span>
-                          <span className="text-gray-400">•</span>
-                          <span>{getDepartmentLabel(comment.staff.department)}</span>
-                          {comment.staff.subject && (
-                            <>
-                              <span className="text-gray-400">•</span>
-                              <span>{comment.staff.subject}</span>
-                            </>
-                          )}
-                          <span className="text-gray-400">•</span>
-                          <span className="flex items-center gap-1">
-                            <Calendar className="h-4 w-4" />
-                            {new Date(comment.createdAt).toLocaleDateString("tr-TR", {
-                              year: "numeric",
-                              month: "long",
-                              day: "numeric",
-                            })}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))
-            )}
-          </div>
-
-          {comments.length > 0 && (
-            <Card className="bg-blue-50 border-blue-200">
-              <CardContent className="p-4">
-                <p className="text-sm text-blue-800">
-                  💡 <strong>Not:</strong> Bu görüşler öğrencinizin akademik ve sosyal gelişimini takip etmek için öğretmen ve rehberlik ekibi tarafından paylaşılmaktadır. Herhangi bir soru veya görüşünüz için lütfen okul rehberlik servisi ile iletişime geçiniz.
-                </p>
-              </CardContent>
-            </Card>
-          )}
-        </div>
-    </div>
+    <VeliPage title="Öğretmen görüşleri" subtitle={`${name} hakkında öğretmen ve rehberlik ekibinin görüşleri`} veli={veli} width="max-w-3xl">
+      {loading ? <VeliLoading /> : null}
+      {!loading && error ? <VeliError message={error} /> : null}
+      {!loading && !error && comments.length === 0 ? (
+        <VeliEmpty title="Henüz görüş bulunmuyor" message="Öğretmen veya rehberlik ekibi görüş eklediğinde burada görüntülenecektir." />
+      ) : null}
+      {!loading && !error
+        ? comments.map((c) => (
+            <article key={c.id} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+              <div className="flex flex-wrap gap-2">
+                <Pill label={c.isPositive ? "Olumlu" : "Gelişmeli"} tone={c.isPositive ? "green" : "orange"} />
+                <Pill label={COMMENT_TYPE_LABELS[c.commentType] ?? c.commentType} tone="blue" />
+                {c.category ? <Pill label={c.category} /> : null}
+              </div>
+              <p className="whitespace-pre-line text-base leading-relaxed text-slate-800">{c.content}</p>
+              <p className="text-sm text-slate-500">
+                {c.staff.firstName} {c.staff.lastName} · {departmentLabel(c.staff.department)}
+                {c.staff.subject ? ` · ${c.staff.subject}` : ""} · {formatDate(c.createdAt)}
+              </p>
+            </article>
+          ))
+        : null}
+    </VeliPage>
   )
 }
-

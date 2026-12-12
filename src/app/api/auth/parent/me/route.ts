@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { readBearerToken, verifySessionToken } from "@/lib/auth/session-token"
+import { getParentStudentIds } from "@/lib/auth/parent-students"
 
 /**
  * GET /api/auth/parent/me
@@ -60,6 +61,25 @@ export async function GET(request: NextRequest) {
       )
     }
 
+    // Hesabın öğrencisi: öğrenci TC'si ile bulunur (anne/baba bağlantısı olmayan hesaplarda da)
+    const [studentId] = await getParentStudentIds(parent)
+    const student = studentId
+      ? parent.students.find((ps) => ps.studentId === studentId)?.student ??
+        (await prisma.student.findUnique({
+          where: { id: studentId },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            grade: true,
+            tcNumber: true,
+            birthDate: true,
+            phone: true,
+            email: true,
+          },
+        }))
+      : null
+
     // Velilerin bilgileri
     const parentsInfo = parent.students.map((ps) => ({
       name: ps.parentName,
@@ -77,7 +97,7 @@ export async function GET(request: NextRequest) {
         isFirstLogin: parent.isFirstLogin,
         mustChangePassword: parent.mustChangePassword,
         parents: parentsInfo, // Anne, Baba, Vasi bilgileri
-        student: parent.students[0]?.student || null, // Öğrenci bilgisi
+        student, // Öğrenci bilgisi (hesabın kendi öğrencisi)
       },
     })
   } catch (error) {
