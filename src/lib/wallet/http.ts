@@ -3,6 +3,7 @@ import { resolveStaffActor, type StaffActor } from "@/lib/hr/actor"
 import { hasPermission, isSuperAdmin } from "@/lib/permissions"
 import type { PermissionAction } from "@/lib/permissions/constants"
 import { isWalletError, type WalletErrorCode } from "./errors"
+import { resolveTerminal, touchTerminal } from "./pos"
 import type { WalletActor } from "./service"
 import { isWalletEnabled } from "./settings"
 
@@ -91,4 +92,47 @@ export function str(value: unknown, max = 500): string | null {
   if (typeof value !== "string") return null
   const t = value.trim()
   return t ? t.slice(0, max) : null
+}
+
+// ── Kasa (POS) ──────────────────────────────────────────────────────────────
+
+type PosTerminal = NonNullable<Awaited<ReturnType<typeof resolveTerminal>>>
+
+type PosGuardResult =
+  | { ok: true; terminal: PosTerminal; staff: WalletStaff | null }
+  | { ok: false; response: NextResponse }
+
+/**
+ * Kasa uçları: cihaz anahtarı her zaman; `cashier` verilirse kasiyerin personel oturumu ve
+ * o modül.işlem yetkisi de istenir. `write`: modül kapalıyken para hareketi reddedilir.
+ */
+export async function posGuard(
+  request: NextRequest,
+  options?: { cashier?: { module: WalletModule; action: PermissionAction }; write?: boolean }
+): Promise<PosGuardResult> {
+  const terminal = await resolveTerminal(request)
+  if (!terminal) {
+    return { ok: false, response: jsonError("Bu bilgisayar kasa olarak eşleştirilmemiş.", 401, { code: "TERMINAL_UNKNOWN" }) }
+  }
+  void touchTerminal(terminal.id, request.headers.get("x-app-version"))
+  let staff: WalletStaff | null = null
+  if (options?.cashier) {
+    const auth = await walletGuard(request, options.cashier.module, options.cashier.action)
+    if (!auth.ok) {
+      const status = auth.response.status
+      return {
+        ok: false,
+        response: jsonError(
+          status === 401 ? "Kasiyer oturumu sona erdi; yeniden giriş yapın." : "Bu kasiyerin bu işlem için yetkisi yok.",
+          status,
+          { code: status === 401 ? "CASHIER_LOGIN" : "CASHIER_FORBIDDEN" }
+        ),
+      }
+    }
+    staff = auth.staff
+  }
+  if (options?.write && !(await isWalletEnabled())) {
+    return { ok: false, response: jsonError("Kartlı ödeme modülü henüz kullanıma açılmadı.", 403, { code: "WALLET_DISABLED" }) }
+  }
+  return { ok: true, terminal, staff }
 }

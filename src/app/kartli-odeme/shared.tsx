@@ -159,6 +159,7 @@ const TABS: { href: string; label: string; exact?: boolean; show: (o: WalletOver
   { href: "/kartli-odeme/toplu", label: "Excel ile yükleme", show: (_, can) => can("wallet.create") },
   { href: "/kartli-odeme/kapanis", label: "Nakit kapanışı", show: (_, can) => can("wallet.create") || can("wallet.approve") },
   { href: "/kartli-odeme/urunler", label: "Ürünler", show: (_, can) => can("wallet_products.view") },
+  { href: "/kartli-odeme/kasalar", label: "Kasa bilgisayarları", show: (_, can) => can("wallet.approve") },
   { href: "/kartli-odeme/ayarlar", label: "Ayarlar", show: (o) => o.canEditSettings },
 ]
 
