@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { readLoginRoleFromRequest, resolveStaffActor } from "@/lib/hr/actor"
 import { getEffectivePermissionKeys, isSuperAdmin } from "@/lib/permissions"
+import { isWalletEnabled } from "@/lib/wallet/settings"
 
 export const dynamic = "force-dynamic"
 export const revalidate = 0
@@ -13,7 +14,11 @@ export async function GET(request: NextRequest) {
   }
 
   const loginRole = readLoginRoleFromRequest(request)
-  const permissions = await getEffectivePermissionKeys(actor.staffId, actor.department)
+  let permissions = await getEffectivePermissionKeys(actor.staffId, actor.department)
+  // Kartlı ödeme kullanıma açılana kadar menüde yalnızca sistem yöneticisine görünür
+  if (!isSuperAdmin(actor.department, actor.staffId) && !(await isWalletEnabled())) {
+    permissions = permissions.filter((key) => !key.startsWith("wallet"))
+  }
 
   const staff = await prisma.staff.findUnique({
     where: { id: actor.staffId },

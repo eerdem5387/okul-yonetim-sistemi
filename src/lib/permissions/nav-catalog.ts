@@ -6,6 +6,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   Contact,
+  CreditCard,
   FileText,
   Handshake,
   MapPin,
@@ -47,6 +48,8 @@ export const PERMISSION_NAV_CATALOG: PermissionNavItem[] = [
   { module: "parent_meetings", name: "Veli Görüşmeleri", href: "/yonetim/parent-meetings", icon: MessageSquare },
   { module: "approval_panel", name: "Onay Paneli", href: "/onay-paneli", icon: ClipboardList },
   { module: "finance", name: "Finans", href: "/finans", icon: Wallet },
+  { module: "wallet", name: "Kartlı Ödeme", href: "/kartli-odeme", icon: CreditCard },
+  { module: "wallet_products", name: "Kartlı Ödeme", href: "/kartli-odeme/urunler", icon: CreditCard },
   { module: "gezi", name: "Gezi Yönetimi", href: "/gezi", icon: MapPin },
   { module: "clubs", name: "Kulüp Yönetimi", href: "/clubs", icon: Users },
   { module: "activity_events", name: "Faaliyet Yönetimi", href: "/faaliyet-yonetimi", icon: Award },
@@ -65,10 +68,14 @@ export function extraGrantedNavItems(options: {
 }): PermissionNavItem[] {
   const hrefs = new Set(options.existingHrefs ?? [])
   const modules = new Set(options.existingModules ?? [])
+  const names = new Set<string>()
   return PERMISSION_NAV_CATALOG.filter((item) => {
     if (!hasAnyModulePermission(options.permissionKeys, item.module)) return false
     if (hrefs.has(item.href)) return false
     if (modules.has(item.module)) return false
+    // Aynı ekranın iki girişi (ör. Kartlı Ödeme: cüzdan ve ürün yetkisi) menüde bir kez görünür
+    if (names.has(item.name)) return false
+    names.add(item.name)
     return true
   })
 }

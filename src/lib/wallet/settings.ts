@@ -5,6 +5,8 @@ export const WALLET_SETTINGS_KEY = "wallet"
 
 /** Okul yönetiminin ayarlardan değiştirebileceği cüzdan kuralları (TL) */
 export type WalletSettings = {
+  /** Modül kullanıma açık mı. Kapalıyken para hareket ettiren işlemler reddedilir, menü gizlenir. */
+  enabled: boolean
   /** Bu tutarın üstündeki elle yükleme ikinci bir yetkilinin onayına düşer */
   manualTopUpApprovalThreshold: number
   /** Tek elle yüklemede en fazla tutar (yanlış yazıma karşı) */
@@ -14,6 +16,7 @@ export type WalletSettings = {
 }
 
 export const DEFAULT_WALLET_SETTINGS: WalletSettings = {
+  enabled: false,
   manualTopUpApprovalThreshold: 2000,
   manualTopUpMax: 50000,
   offlineDailyCap: 150,
@@ -39,4 +42,14 @@ export async function getWalletSettings(): Promise<WalletSettingsKurus> {
     manualTopUpMaxKurus: safe(s.manualTopUpMax, DEFAULT_WALLET_SETTINGS.manualTopUpMax),
     offlineDailyCapKurus: safe(s.offlineDailyCap, DEFAULT_WALLET_SETTINGS.offlineDailyCap),
   }
+}
+
+/** Ayarların ekranda gösterilen (TL) hali */
+export async function getWalletSettingsRaw(): Promise<WalletSettings> {
+  const s = await getAppSetting<WalletSettings>(WALLET_SETTINGS_KEY, DEFAULT_WALLET_SETTINGS)
+  return { ...s, enabled: s.enabled === true }
+}
+
+export async function isWalletEnabled(): Promise<boolean> {
+  return (await getWalletSettingsRaw()).enabled
 }

@@ -10,6 +10,8 @@ import { requireStaffAccess } from "@/lib/auth/api-guard"
  *            - aktif akademik yıldaki sınıf ataması,
  *            - aktif kulüp grubu ve etüt grubu üyelikleri.
  *          Ayrılan öğrenciler varsayılan olarak tüm öğrenci listelerinden gizlenir (bkz. lib/prisma.ts).
+ *          Kartlı ödeme cüzdanı dondurulur (kart kasada çalışmaz); kalan bakiye yanıtta döner,
+ *          iade "Kartlı Ödeme" ekranından yapılır.
  * DELETE → İşareti geri alır ve mümkünse ayrılırken bulunduğu sınıfa yeniden atar.
  */
 
@@ -59,6 +61,7 @@ export async function POST(request: NextRequest, context: Params) {
             }),
             prisma.clubGroupStudent.deleteMany({ where: { studentId: id, clubGroup: { isActive: true } } }),
             prisma.studyGroupStudent.deleteMany({ where: { studentId: id, studyGroup: { isActive: true } } }),
+            prisma.wallet.updateMany({ where: { studentId: id, status: "ACTIVE" }, data: { status: "FROZEN" } }),
             prisma.student.update({
                 where: { id },
                 data: {
@@ -71,7 +74,9 @@ export async function POST(request: NextRequest, context: Params) {
             }),
         ])
 
-        return NextResponse.json({ success: true })
+        const wallet = await prisma.wallet.findUnique({ where: { studentId: id }, select: { balance: true, status: true } })
+        const walletBalanceKurus = wallet && wallet.status !== "CLOSED" ? Math.round(Number(wallet.balance) * 100) : 0
+        return NextResponse.json({ success: true, walletBalanceKurus })
     } catch (error) {
         console.error("Error marking student as left:", error)
         return NextResponse.json({ error: "Öğrenci ayrıldı olarak işaretlenemedi" }, { status: 500 })
@@ -109,6 +114,9 @@ export async function DELETE(request: NextRequest, context: Params) {
                 sinifaEklendi = true
             }
         }
+
+        // Ayrılırken dondurulan cüzdan yeniden açılır (kapatılmış/iade edilmiş cüzdana dokunulmaz)
+        await prisma.wallet.updateMany({ where: { studentId: id, status: "FROZEN" }, data: { status: "ACTIVE" } })
 
         await prisma.student.update({
             where: { id },

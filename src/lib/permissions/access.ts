@@ -55,6 +55,8 @@ const PATH_MODULE_PREFIXES: Array<{ prefix: string; module: string }> = [
   { prefix: "/veli-gorusmeleri", module: "parent_meetings" },
   { prefix: "/onay-paneli", module: "approval_panel" },
   { prefix: "/finans", module: "finance" },
+  { prefix: "/kartli-odeme/urunler", module: "wallet_products" },
+  { prefix: "/kartli-odeme", module: "wallet" },
   { prefix: "/edit-renewal", module: "registrations" },
   { prefix: "/students", module: "students" },
   // Öğrenciler ekranı Öğrenci Panosu yetkisiyle de açılır (yönetim sekmeleri gizli)

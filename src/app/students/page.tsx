@@ -622,7 +622,13 @@ function StudentManagement() {
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.error || "İşlem başarısız oldu")
-      notify(`${leaveTarget.firstName} ${leaveTarget.lastName} okuldan ayrıldı olarak işaretlendi.`)
+      const kalanKurus = typeof data.walletBalanceKurus === "number" ? data.walletBalanceKurus : 0
+      notify(
+        `${leaveTarget.firstName} ${leaveTarget.lastName} okuldan ayrıldı olarak işaretlendi.` +
+          (kalanKurus > 0
+            ? ` Kartlı ödeme bakiyesi ${(kalanKurus / 100).toLocaleString("tr-TR", { minimumFractionDigits: 2 })} ₺; kart donduruldu. İadeyi Kartlı Ödeme ekranından yapın.`
+            : "")
+      )
       setLeaveTarget(null)
       refreshList()
     } catch (error) {
