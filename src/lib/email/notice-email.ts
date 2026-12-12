@@ -42,7 +42,8 @@ export function buildNoticeEmail(n: NoticeEmailInput): { subject: string; html: 
   const ref = n.noticeId
   const link = `${APP_URL}/mesajlar`
   const subject = `[${label}] ${n.subject}`
-  const sender = n.senderTitle ? `${n.senderName} (${n.senderTitle})` : n.senderName
+  // E-postada gönderenin adı yazılmaz, yalnızca görevi (Kurucu, Müdür, …)
+  const sender = n.senderTitle || "Okul Yönetimi"
   const notice =
     "Bu ileti, Levent Okulları Yönetim Sistemi üzerinden size gönderilen resmi iletinin e-posta ile bildirimidir. " +
     "İletinin aslı sistemde kayıtlıdır; uygulamaya girerek görüntüleyip onaylamanız gerekir."
