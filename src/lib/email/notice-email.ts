@@ -47,12 +47,13 @@ export function buildNoticeEmail(n: NoticeEmailInput): { subject: string; html: 
     "Bu ileti, Levent Okulları Yönetim Sistemi üzerinden size gönderilen resmi iletinin e-posta ile bildirimidir. " +
     "İletinin aslı sistemde kayıtlıdır; uygulamaya girerek görüntüleyip onaylamanız gerekir."
 
+  // Şablon metni zaten hitapla başlıyorsa ikinci kez yazılmaz
+  const hasGreeting = /^\s*(sayın|sevgili|değerli)\b/i.test(n.body)
   const text = [
     SCHOOL_NAME,
     `${label.toLocaleUpperCase("tr-TR")}`,
     "",
-    `Sayın ${n.recipientName},`,
-    "",
+    ...(hasGreeting ? [] : [`Sayın ${n.recipientName},`, ""]),
     `Konu: ${n.subject}`,
     "",
     n.body,
@@ -77,7 +78,7 @@ export function buildNoticeEmail(n: NoticeEmailInput): { subject: string; html: 
 <div style="margin-top:6px;font-size:20px;font-weight:bold;color:${n.type === "IHTAR" ? "#b91c1c" : "#1d4ed8"}">${esc(label.toLocaleUpperCase("tr-TR"))}</div>
 </td></tr>
 <tr><td style="padding:20px 24px;font-size:15px;line-height:1.6">
-<p style="margin:0 0 12px">Sayın ${esc(n.recipientName)},</p>
+${hasGreeting ? "" : `<p style="margin:0 0 12px">Sayın ${esc(n.recipientName)},</p>`}
 <p style="margin:0 0 12px"><strong>Konu:</strong> ${esc(n.subject)}</p>
 <div style="margin:0 0 16px">${bodyHtml}</div>
 <table role="presentation" cellpadding="0" cellspacing="0" style="font-size:13px;color:#475569">
