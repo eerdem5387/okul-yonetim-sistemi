@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { CalendarDays, ChevronRight, ClipboardCheck, MessageSquareText, School } from "lucide-react"
+import { CalendarDays, ChevronRight, ClipboardCheck, MessageSquareText, School, Smartphone } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { useMainNavigation } from "@/components/layout/sidebar"
 import { NavOrderSettings } from "@/components/settings/NavOrderSettings"
@@ -44,6 +44,12 @@ export default function AyarlarPage() {
               title: "Sorumluluk kuralları",
               hint: "Öğretmen ve rehberlik hatırlatmaları, eşikler, yöneticiye bildirim",
               icon: ClipboardCheck,
+            },
+            {
+              href: "/yonetim/mobil-surum",
+              title: "Mobil uygulama sürümü",
+              hint: "Zorunlu güncelleme, yeni sürüm hatırlatması, App Store ve APK bağlantıları",
+              icon: Smartphone,
             },
             {
               href: "/yonetim/sms",

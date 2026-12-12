@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "eslint",
     "test:exams": "tsx src/lib/exams/__tests__/scoring.test.ts && tsx src/lib/exams/__tests__/sekonic-fmt-parser.test.ts && tsx src/lib/exams/__tests__/student-insights.test.ts",
-    "test:audit": "tsx src/lib/audit/__tests__/diff.test.ts && tsx src/lib/sms/__tests__/phone.test.ts",
+    "test:audit": "tsx src/lib/audit/__tests__/diff.test.ts && tsx src/lib/sms/__tests__/phone.test.ts && tsx src/lib/mobile/__tests__/version.test.ts",
     "test:duties": "tsx src/lib/duties/__tests__/pure.test.ts && tsx src/lib/students/__tests__/risk-score.test.ts",
     "test": "npm run test:exams && npm run test:neredeyiz-sync && npm run test:audit && npm run test:duties",
     "typecheck": "tsc --noEmit -p tsconfig.json",
