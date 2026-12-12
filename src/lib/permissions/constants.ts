@@ -99,6 +99,23 @@ export const PERMISSION_MODULES: PermissionModuleDef[] = [
   { id: "duties", label: "Sorumluluk Takibi", group: "İK", actions: ["view", "edit"] },
   // Ayarlar yetkisi akademik takvimi de kapsar (bkz. permissions/index.ts IMPLIED_BY)
   { id: "academic_calendar", label: "Akademik Takvim", group: "Sistem", actions: ["view", "edit"] },
+  // Kartlı ödeme. wallet: create = elle bakiye yükleme; edit = iptal, kart tanımlama/bloke;
+  // approve = onay sınırını aşan yüklemenin onayı, düzeltme, iade, geçmiş günün iptali
+  {
+    id: "wallet",
+    label: "Öğrenci Cüzdanı (bakiye yükleme)",
+    group: "Kartlı Ödeme",
+    actions: ["view", "create", "edit", "approve", "export"],
+  },
+  // Kasa bilgisayarında satış (create) ve son satışı iptal (edit)
+  { id: "wallet_pos", label: "Kasa (satış)", group: "Kartlı Ödeme", actions: ["view", "create", "edit"] },
+  {
+    id: "wallet_products",
+    label: "Kantin Ürünleri",
+    group: "Kartlı Ödeme",
+    actions: ["view", "create", "edit", "delete"],
+  },
+  { id: "wallet_reports", label: "Kartlı Ödeme Raporları", group: "Kartlı Ödeme", actions: ["view", "export"] },
 ]
 
 /** Personel matrisinde devredilemez; yalnızca SUPER_ADMIN bu modüle erişir */

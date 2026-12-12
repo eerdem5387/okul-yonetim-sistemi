@@ -32,10 +32,20 @@ export const AUDITED_MODELS: Record<string, "diff" | "data"> = {
   StudentComment: "diff",
   ParentMeeting: "diff",
   Club: "diff",
+  // Kartlı ödeme: para hareketleri kendi defterinde (WalletEntry, actor bilgisiyle) tutulur;
+  // burada yalnızca ayar niteliğindeki kayıtlar izlenir.
+  Card: "diff",
+  TopUp: "diff",
+  SpendingLimit: "diff",
+  Product: "diff",
+  ProductCategory: "diff",
+  SalePoint: "diff",
+  Terminal: "diff",
+  CashSession: "diff",
 }
 
 /** Hiç yazılmayan alanlar */
-const SECRET_FIELDS = new Set(["password", "token", "passwordHash", "resetToken"])
+const SECRET_FIELDS = new Set(["password", "token", "passwordHash", "resetToken", "deviceKeyHash", "pairingCodeHash"])
 /** Kısmen gizlenen alanlar (TC Kimlik No vb.) */
 const PARTIAL_FIELDS = new Set(["tcNumber", "studentTc", "parentTc", "tc"])
 const SKIP_FIELDS = new Set(["updatedAt", "createdAt"])

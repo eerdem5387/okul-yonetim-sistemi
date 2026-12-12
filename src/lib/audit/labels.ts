@@ -27,6 +27,14 @@ export const AUDIT_MODEL_LABELS: Record<string, string> = {
   StudentComment: "Öğrenci görüşü",
   ParentMeeting: "Veli görüşmesi",
   Club: "Kulüp",
+  Card: "Ödeme kartı",
+  TopUp: "Bakiye yükleme",
+  SpendingLimit: "Harcama limiti",
+  Product: "Kantin ürünü",
+  ProductCategory: "Ürün kategorisi",
+  SalePoint: "Satış alanı",
+  Terminal: "Kasa bilgisayarı",
+  CashSession: "Nakit kapanışı",
 }
 
 export const AUDIT_ACTION_LABELS: Record<string, string> = {

@@ -85,6 +85,23 @@ export const DEFAULT_DEPARTMENT_PERMISSIONS: Partial<Record<StaffDepartment, Def
   KURUCU: [
     { module: "finance", action: "view" },
     { module: "finance", action: "approve" },
+    { module: "wallet_reports", action: "view" },
+    { module: "wallet_reports", action: "export" },
+  ],
+  // Öğrenci işleri: bakiye yükleme, iptal, kart işlemleri. Onay/düzeltme/iade ikinci kişide (approve).
+  OGRENCI_ISLERI: [
+    { module: "wallet", action: "view" },
+    { module: "wallet", action: "create" },
+    { module: "wallet", action: "edit" },
+    { module: "wallet", action: "export" },
+  ],
+  // Muhasebe: yükleme onayı, düzeltme, iade ve raporlar
+  MUHASEBE: [
+    { module: "wallet", action: "view" },
+    { module: "wallet", action: "approve" },
+    { module: "wallet", action: "export" },
+    { module: "wallet_reports", action: "view" },
+    { module: "wallet_reports", action: "export" },
   ],
 }
 

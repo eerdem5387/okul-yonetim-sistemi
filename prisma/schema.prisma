@@ -81,6 +81,8 @@ model Student {
   examResults            ExamResult[] // Sınav sonuçları (FAZ 3)
   examScanBatchItems     ExamScanBatchItem[]
   comments               StudentComment[] // Öğretmen/Rehberlik görüşleri (FAZ 4)
+  wallet                 Wallet? // Kartlı ödeme cüzdanı (ilk para hareketinde açılır)
+  cards                  Card[] // Kartlı ödeme RF kartları
 
   @@index([leftAt])
   @@index([preEnrollment])
@@ -2769,4 +2771,357 @@ model EmailLog {
   @@index([status, createdAt])
   @@index([createdAt])
   @@map("email_logs")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Kartlı ödeme (cüzdan): kantin, kafeterya, oyun salonu
+//
+// Bakiye tek kaynaktan gelir: WalletEntry defteri. Wallet.balance hız için tutulan özettir ve
+// her hareketle aynı veritabanı işleminde güncellenir (bkz. src/lib/wallet). WalletEntry satırları
+// hiçbir zaman güncellenmez ya da silinmez (veritabanı tetikleyicisi engeller); düzeltme ters kayıtla
+// yapılır. Personel ve veli kimlikleri, işlem geçmişindeki gibi düz metin olarak tutulur.
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum WalletStatus {
+  ACTIVE // Kullanımda
+  FROZEN // Geçici olarak durduruldu (harcama ve yükleme yapılamaz)
+  CLOSED // Kalan bakiye iade edildi, cüzdan kapandı
+}
+
+enum WalletEntryType {
+  OPENING // Eski sistemden aktarılan açılış bakiyesi
+  TOPUP // Bakiye yükleme
+  TOPUP_VOID // Yüklemenin iptali
+  SALE // Harcama
+  SALE_VOID // Harcamanın iptali
+  ADJUST // Yetkili düzeltmesi (+/−)
+  REFUND // Kalan bakiyenin veliye iadesi
+  TRANSFER_IN // Kardeşten gelen
+  TRANSFER_OUT // Kardeşe giden
+}
+
+enum WalletChannel {
+  VPOS // Sanal POS (veli uygulaması)
+  CASH // Nakit (öğrenci işleri)
+  BANK_TRANSFER // Havale / EFT (öğrenci işleri)
+  CARD_TERMINAL // Okuldaki fiziksel POS cihazı (öğrenci işleri)
+  OTHER // Diğer (açıklama zorunlu)
+  MIGRATION // Eski sistemden aktarım
+}
+
+enum CardStatus {
+  ACTIVE
+  LOST // Kayıp bildirildi, bloke
+  CANCELLED // İptal (yenisi verildi vb.)
+}
+
+enum SaleStatus {
+  COMPLETED
+  VOIDED
+}
+
+enum TopUpStatus {
+  AWAITING_APPROVAL // Onay sınırını aştı, ikinci kişi onayı bekliyor (bakiyeye geçmedi)
+  PENDING // Sanal POS ödemesi başladı, banka sonucu bekleniyor
+  COMPLETED // Bakiyeye geçti
+  VOIDED // İptal edildi (tamamlanmışsa ters kayıt yazıldı)
+  FAILED // Sanal POS ödemesi başarısız / onaylanmadı
+}
+
+/// Öğrenci başına tek cüzdan
+model Wallet {
+  id          String       @id @default(cuid())
+  studentId   String       @unique
+  /// Defterden türetilen güncel bakiye (TL)
+  balance     Decimal      @default(0) @db.Decimal(12, 2)
+  status      WalletStatus @default(ACTIVE)
+  /// Havale açıklaması ve destek için kısa, değişmez kod (ör. K4821)
+  paymentCode String       @unique
+  closedAt    DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  student Student         @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  entries WalletEntry[]
+  sales   Sale[]
+  topUps  TopUp[]
+  limits  SpendingLimit[]
+
+  @@index([status])
+  @@map("wallets")
+}
+
+/// Değişmez hareket defteri: satırlar yalnızca eklenir
+model WalletEntry {
+  id             String          @id @default(cuid())
+  walletId       String
+  type           WalletEntryType
+  /// İşaretli tutar: bakiyeyi artıran +, azaltan −
+  amount         Decimal         @db.Decimal(12, 2)
+  balanceAfter   Decimal         @db.Decimal(12, 2)
+  channel        WalletChannel?
+  salePointId    String?
+  saleId         String?
+  topUpId        String?
+  /// Ters kayıtta, tersine çevrilen hareket (bir hareket yalnızca bir kez tersine çevrilir)
+  reversesId     String?         @unique
+  /// Aynı işlem iki kez gelirse ikinci kez yazılmaz
+  idempotencyKey String          @unique
+  actorId        String?
+  actorType      String // staff | parent | terminal | system
+  actorName      String?
+  note           String?
+  createdAt      DateTime        @default(now())
+
+  wallet    Wallet       @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  salePoint SalePoint?   @relation(fields: [salePointId], references: [id], onDelete: Restrict)
+  sale      Sale?        @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  topUp     TopUp?       @relation(fields: [topUpId], references: [id], onDelete: Restrict)
+  reverses  WalletEntry? @relation("WalletEntryReversal", fields: [reversesId], references: [id], onDelete: Restrict)
+  reversal  WalletEntry? @relation("WalletEntryReversal")
+
+  @@index([walletId, createdAt])
+  @@index([salePointId, createdAt])
+  @@index([type, createdAt])
+  @@map("wallet_entries")
+}
+
+/// RF kart ↔ öğrenci
+model Card {
+  id           String     @id @default(cuid())
+  /// Okuyucunun verdiği kart numarası (büyük harfe çevrilmiş, boşluksuz)
+  uid          String     @unique
+  studentId    String
+  status       CardStatus @default(ACTIVE)
+  assignedAt   DateTime   @default(now())
+  assignedById String?
+  blockedAt    DateTime?
+  blockedById  String?
+  blockReason  String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  sales   Sale[]
+
+  @@index([studentId])
+  @@map("wallet_cards")
+}
+
+/// Harcama alanı: kantin, kafeterya, oyun salonu
+model SalePoint {
+  id        String   @id @default(cuid())
+  /// KANTIN | KAFETERYA | OYUN_SALONU
+  code      String   @unique
+  name      String
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  terminals  Terminal[]
+  categories ProductCategory[]
+  products   Product[]
+  sales      Sale[]
+  entries    WalletEntry[]
+  limits     SpendingLimit[]
+
+  @@map("sale_points")
+}
+
+/// Bir alana kayıtlı kasa bilgisayarı
+model Terminal {
+  id               String    @id @default(cuid())
+  salePointId      String
+  name             String
+  /// Eşleştirmede bilgisayara verilen anahtarın özeti (anahtarın kendisi saklanmaz)
+  deviceKeyHash    String?   @unique
+  /// Tek kullanımlık eşleştirme kodunun özeti ve son geçerlilik zamanı
+  pairingCodeHash  String?
+  pairingExpiresAt DateTime?
+  pairedAt         DateTime?
+  lastSeenAt       DateTime?
+  appVersion       String?
+  isActive         Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  salePoint SalePoint @relation(fields: [salePointId], references: [id], onDelete: Restrict)
+  sales     Sale[]
+
+  @@index([salePointId])
+  @@map("wallet_terminals")
+}
+
+/// Alan içi ürün kategorisi; KDV oranı kategoriden gelir
+model ProductCategory {
+  id          String   @id @default(cuid())
+  salePointId String
+  name        String
+  /// KDV oranı (yüzde, ör. 10.00)
+  vatRate     Decimal  @default(0) @db.Decimal(5, 2)
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  salePoint SalePoint @relation(fields: [salePointId], references: [id], onDelete: Restrict)
+  products  Product[]
+
+  @@unique([salePointId, name])
+  @@map("wallet_product_categories")
+}
+
+/// Ürün veya oyun (alan bazında)
+model Product {
+  id          String   @id @default(cuid())
+  salePointId String
+  categoryId  String?
+  name        String
+  price       Decimal  @db.Decimal(12, 2)
+  barcode     String?
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  salePoint SalePoint        @relation(fields: [salePointId], references: [id], onDelete: Restrict)
+  category  ProductCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  saleItems SaleItem[]
+
+  @@unique([salePointId, barcode])
+  @@index([salePointId, isActive])
+  @@map("wallet_products")
+}
+
+/// Bir sepet (kasada "Tamamla")
+model Sale {
+  id           String     @id @default(cuid())
+  salePointId  String
+  terminalId   String?
+  walletId     String
+  cardId       String?
+  cashierId    String?
+  total        Decimal    @db.Decimal(12, 2)
+  status       SaleStatus @default(COMPLETED)
+  /// Kasa internet yokken yaptı, sonra gönderdi
+  offline      Boolean    @default(false)
+  /// Kasanın ürettiği tekil numara: aynı satış iki kez gönderilirse ikinci kez düşülmez
+  clientSaleId String     @unique
+  /// Kasadaki satış zamanı (çevrimdışı satışta gönderim zamanından eski olabilir)
+  soldAt       DateTime
+  syncedAt     DateTime   @default(now())
+  voidedAt     DateTime?
+  voidedById   String?
+  voidReason   String?
+
+  salePoint SalePoint     @relation(fields: [salePointId], references: [id], onDelete: Restrict)
+  terminal  Terminal?     @relation(fields: [terminalId], references: [id], onDelete: SetNull)
+  wallet    Wallet        @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  card      Card?         @relation(fields: [cardId], references: [id], onDelete: SetNull)
+  items     SaleItem[]
+  entries   WalletEntry[]
+
+  @@index([walletId, soldAt])
+  @@index([salePointId, soldAt])
+  @@map("wallet_sales")
+}
+
+/// Sepet kalemi; ad, fiyat ve KDV satış anındaki haliyle saklanır
+model SaleItem {
+  id           String  @id @default(cuid())
+  saleId       String
+  productId    String?
+  nameSnapshot String
+  unitPrice    Decimal @db.Decimal(12, 2)
+  quantity     Int
+  lineTotal    Decimal @db.Decimal(12, 2)
+  vatRate      Decimal @default(0) @db.Decimal(5, 2)
+
+  sale    Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([saleId])
+  @@index([productId])
+  @@map("wallet_sale_items")
+}
+
+/// Veli günlük limitleri: salePointId boşsa toplam günlük limit, doluysa o alanın günlük limiti
+model SpendingLimit {
+  id            String   @id @default(cuid())
+  walletId      String
+  salePointId   String?
+  dailyAmount   Decimal  @db.Decimal(12, 2)
+  setByParentId String?
+  setByStaffId  String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  wallet    Wallet     @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  salePoint SalePoint? @relation(fields: [salePointId], references: [id], onDelete: Cascade)
+
+  @@unique([walletId, salePointId])
+  @@map("wallet_spending_limits")
+}
+
+/// Bakiye yükleme kaydı (sanal POS ve öğrenci işleri)
+model TopUp {
+  id              String        @id @default(cuid())
+  walletId        String
+  channel         WalletChannel
+  amount          Decimal       @db.Decimal(12, 2)
+  status          TopUpStatus
+  /// Makbuz numarası (sıralı)
+  receiptNo       Int           @unique @default(autoincrement())
+  /// Dekont / slip numarası (havale ve POS cihazında zorunlu)
+  documentNo      String?
+  /// Paranın bankaya düştüğü / alındığı tarih
+  transactionDate DateTime?
+  note            String?
+  /// Excel ile toplu yüklemede aynı dosyadaki satırlar
+  batchId         String?
+  /// Formun iki kez gönderilmesine karşı istemcinin ürettiği tekil anahtar
+  idempotencyKey  String?       @unique
+  /// Sanal POS
+  vposOrderId     String?       @unique
+  vposAuthCode    String?
+  vposResponse    Json?
+  parentId        String?
+  staffId         String?
+  approvedById    String?
+  approvedAt      DateTime?
+  voidedById      String?
+  voidedAt        DateTime?
+  voidReason      String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  wallet  Wallet        @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  entries WalletEntry[]
+
+  @@index([walletId, createdAt])
+  @@index([status, createdAt])
+  @@index([channel, documentNo])
+  @@index([batchId])
+  @@index([staffId, createdAt])
+  @@map("wallet_topups")
+}
+
+/// Öğrenci işlerinin günlük nakit kasası
+model CashSession {
+  id           String    @id @default(cuid())
+  staffId      String
+  /// Türkiye saatine göre gün (YYYY-AA-GG)
+  date         String
+  closedAt     DateTime?
+  expectedCash Decimal?  @db.Decimal(12, 2)
+  countedCash  Decimal?  @db.Decimal(12, 2)
+  difference   Decimal?  @db.Decimal(12, 2)
+  note         String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([staffId, date])
+  @@map("wallet_cash_sessions")
 }
