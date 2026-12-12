@@ -13,6 +13,7 @@ import {
   CalendarCheck,
   BookOpen,
   MessagesSquare,
+  Wallet,
   X,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -34,12 +35,23 @@ const NAVIGATION = [
   { name: "Kulüpler", href: "/parent", icon: Users, match: ["/parent"] },
 ]
 
+/** Kartlı ödeme açıkken eklenir (mobil: parentWalletItem) */
+const WALLET_ITEM = { name: "Cüzdan", href: "/veli/cuzdan", icon: Wallet, match: ["/veli/cuzdan"] }
+
 export default function VeliSidebar({ className }: VeliSidebarProps) {
   const pathname = usePathname()
   const [isCollapsed, setIsCollapsed] = useState(false)
   const [isMobileOpen, setIsMobileOpen] = useState(false)
   const veli = useVeliStudent()
   const [savedName, setSavedName] = useState("")
+  const [walletOn, setWalletOn] = useState(false)
+
+  useEffect(() => {
+    fetch("/api/parents/wallet/status", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setWalletOn(d?.enabled === true))
+      .catch(() => {})
+  }, [])
 
   useEffect(() => {
     setSavedName(localStorage.getItem("student_name") || "Öğrenci")
@@ -137,7 +149,7 @@ export default function VeliSidebar({ className }: VeliSidebarProps) {
 
         {/* Menü */}
         <nav className="flex-1 space-y-1 overflow-y-auto overscroll-contain p-3">
-          {NAVIGATION.map((item) => {
+          {(walletOn ? [...NAVIGATION, WALLET_ITEM] : NAVIGATION).map((item) => {
             const isActive = item.match.some((m) => pathname === m || pathname?.startsWith(`${m}/`))
             return (
               <Link

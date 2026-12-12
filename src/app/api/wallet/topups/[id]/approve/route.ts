@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { walletErrorResponse, walletGuard } from "@/lib/wallet/http"
 import { approveTopUp } from "@/lib/wallet/service"
+import { notifyTopUp } from "@/lib/wallet/notify"
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -11,6 +12,7 @@ export async function POST(request: NextRequest, context: Params) {
   const { id } = await context.params
   try {
     const result = await approveTopUp({ topUpId: id, actor: auth.staff.actor })
+    notifyTopUp(result.topUp, result.balanceKurus)
     return NextResponse.json({ status: result.topUp.status, balanceKurus: result.balanceKurus })
   } catch (error) {
     return walletErrorResponse(error, "approve topup")

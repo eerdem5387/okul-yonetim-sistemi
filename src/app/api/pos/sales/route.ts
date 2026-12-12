@@ -4,6 +4,7 @@ import { cardSnapshot } from "@/lib/wallet/pos"
 import { toKurus } from "@/lib/wallet/money"
 import { MAX_CART_LINES, normalizeCardUid } from "@/lib/wallet/rules"
 import { chargeSale } from "@/lib/wallet/service"
+import { notifySale } from "@/lib/wallet/notify"
 
 type Body = { clientSaleId: string; cardUid: string; items: { productId: string; quantity: number }[] }
 
@@ -28,6 +29,7 @@ export async function POST(request: NextRequest) {
       items: items.map((i) => ({ productId: typeof i.productId === "string" ? i.productId : null, quantity: Number(i.quantity) })),
       actor: guard.staff!.actor,
     })
+    if (!result.duplicate) notifySale(result.sale, result.balanceKurus)
     const card = await cardSnapshot(normalizeCardUid(str(body.cardUid, 64) ?? ""), guard.terminal.salePointId)
     return NextResponse.json({
       saleId: result.sale.id,

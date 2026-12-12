@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { isWalletError } from "@/lib/wallet/errors"
 import { jsonError, posGuard, readJson, str } from "@/lib/wallet/http"
 import { chargeSale } from "@/lib/wallet/service"
+import { notifySale } from "@/lib/wallet/notify"
 
 const BATCH_MAX = 100
 
@@ -57,6 +58,7 @@ export async function POST(request: NextRequest) {
         soldAt: Number.isNaN(soldAt.getTime()) ? undefined : soldAt,
         actor: { id: guard.terminal.id, type: "terminal", name: `${guard.terminal.name}${cashierId ? ` · ${cashierName.get(cashierId)}` : ""}` },
       })
+      if (!r.duplicate) notifySale(r.sale, r.balanceKurus)
       results.push({ clientSaleId, status: r.duplicate ? "duplicate" : "ok", saleId: r.sale.id })
     } catch (error) {
       if (isWalletError(error) && PERMANENT.has(error.code)) {

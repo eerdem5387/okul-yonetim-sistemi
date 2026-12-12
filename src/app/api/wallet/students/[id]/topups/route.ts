@@ -4,6 +4,7 @@ import { isCashSessionClosed } from "@/lib/wallet/cash"
 import { istanbulDay } from "@/lib/wallet/day"
 import { toKurus } from "@/lib/wallet/money"
 import { createManualTopUp, MANUAL_CHANNELS, type ManualChannel } from "@/lib/wallet/service"
+import { notifyTopUp } from "@/lib/wallet/notify"
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -51,6 +52,7 @@ export async function POST(request: NextRequest, context: Params) {
       actor: auth.staff.actor,
       canApprove: await auth.staff.can("wallet", "approve"),
     })
+    if (!result.duplicate) notifyTopUp(result.topUp, result.balanceKurus)
     return NextResponse.json({
       topUpId: result.topUp.id,
       receiptNo: result.topUp.receiptNo,

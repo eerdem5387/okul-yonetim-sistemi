@@ -13,6 +13,7 @@ import { istanbulDay } from "@/lib/wallet/day"
 import { isWalletError } from "@/lib/wallet/errors"
 import { jsonError, readJson, str, walletGuard } from "@/lib/wallet/http"
 import { createManualTopUp } from "@/lib/wallet/service"
+import { notifyTopUp } from "@/lib/wallet/notify"
 import { getWalletSettings } from "@/lib/wallet/settings"
 
 type Body = { mode: "preview" | "commit"; batchId: string; rows: BulkRowInput[] }
@@ -108,6 +109,7 @@ export async function POST(request: NextRequest) {
         canApprove,
         settings,
       })
+      if (!r.duplicate) notifyTopUp(r.topUp, r.balanceKurus)
       results.push({ index: row.index, ok: true, receiptNo: r.topUp.receiptNo, status: r.topUp.status, duplicate: r.duplicate })
     } catch (error) {
       if (!isWalletError(error)) console.error("[wallet] bulk row", error)
