@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label"
 import Link from "next/link"
 import { ClubGradeLevelField } from "@/components/clubs/club-grade-level-field"
 import { ClubDemandsDialog } from "@/components/clubs/club-demands-dialog"
+import { ClubSelectionToggle } from "@/components/clubs/club-selection-toggle"
 import { CLUB_GRADE_LEVELS, formatClubGradeLevelsCompact } from "@/lib/club-grade-levels"
 import { DAY_LABELS } from "@/lib/schedules/time-conflict"
 import { 
@@ -357,6 +358,8 @@ export function ClubsListPage({ basePath = "/clubs" }: { basePath?: string }) {
           </Button>
         </div>
       </div>
+
+      <ClubSelectionToggle />
 
       <div className="grid gap-2 sm:gap-3 lg:gap-4 grid-cols-2 lg:grid-cols-4">
         <Card className="card-soft border-0">

@@ -31,7 +31,7 @@ const NAVIGATION = [
   { name: "Ödev ve sınav", href: "/veli/odevler", icon: BookOpen, match: ["/veli/odevler", "/veli/sinavlar"] },
   { name: "İç Haberleşme", href: "/veli/mesajlar", icon: MessageSquare, match: ["/veli/mesajlar"] },
   { name: "Görüşler", href: "/veli/gorusler", icon: MessagesSquare, match: ["/veli/gorusler"] },
-  { name: "Kulüp Seçimi", href: "/parent", icon: Users, match: ["/parent"] },
+  { name: "Kulüpler", href: "/parent", icon: Users, match: ["/parent"] },
 ]
 
 export default function VeliSidebar({ className }: VeliSidebarProps) {

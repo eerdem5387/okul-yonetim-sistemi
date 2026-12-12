@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import { blockIfClubSelectionClosed } from "@/lib/clubs/selection-window"
 import { prisma } from "@/lib/prisma"
 import { clubMatchesStudentGrade } from "@/lib/club-grade-levels"
 import { k12GradeWhereClause } from "@/lib/student-grade-level"
@@ -89,6 +90,9 @@ async function clubPayload(studentId: string, studentGrade: string) {
 }
 
 export async function POST(request: NextRequest) {
+  // Oturumsuz TC ile seçim: yalnızca kulüp seçimi açıkken (öğrenci sorgusu dahil)
+  const closed = await blockIfClubSelectionClosed()
+  if (closed) return closed
   try {
     const body = await request.json().catch(() => ({}))
     const tc = normalizeTc(body.tcNumber)

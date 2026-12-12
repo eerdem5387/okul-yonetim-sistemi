@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Check } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -44,6 +44,15 @@ export default function PublicClubSelectionPage() {
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [demandBusyId, setDemandBusyId] = useState<string | null>(null)
+  /** Okul kulüp seçimini kapattıysa (kulüpler işlerken) sayfa yalnızca bilgi gösterir */
+  const [selectionOpen, setSelectionOpen] = useState<boolean | null>(null)
+
+  useEffect(() => {
+    fetch("/api/settings/club-selection", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => setSelectionOpen(data?.settings?.parentSelectionOpen === true))
+      .catch(() => setSelectionOpen(false))
+  }, [])
 
   const quotaUsed = countQuotaSelections(selected, clubs)
 
@@ -173,12 +182,21 @@ export default function PublicClubSelectionPage() {
       <div className="mx-auto max-w-5xl space-y-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Kulüp seçimi</h1>
-          <p className="mt-1 text-sm text-gray-600">
-            Öğrenci TC kimlik numarasıyla giriş yapın. Veli hesabı gerekmez.
-          </p>
+          {selectionOpen ? (
+            <p className="mt-1 text-sm text-gray-600">
+              Öğrenci TC kimlik numarasıyla giriş yapın. Veli hesabı gerekmez.
+            </p>
+          ) : null}
         </div>
 
-        {!student ? (
+        {selectionOpen === false ? (
+          <div role="status" className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-900">
+            <p className="font-semibold">Kulüp seçimi şu anda kapalı</p>
+            <p className="mt-1 text-sm">
+              Kulüpler dönem içinde devam ediyor. Kulüp değişikliği için okul idaresiyle iletişime geçin.
+            </p>
+          </div>
+        ) : selectionOpen === null ? null : !student ? (
           <Card>
             <CardHeader>
               <CardTitle>Öğrenci TC</CardTitle>

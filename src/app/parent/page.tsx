@@ -47,6 +47,15 @@ export default function ParentPage() {
   const [demandBusyId, setDemandBusyId] = useState<string | null>(null)
   const [showConfirmModal, setShowConfirmModal] = useState(false)
   const [showReselectConfirm, setShowReselectConfirm] = useState(false)
+  /** Okul kulüp seçimini kapattıysa (kulüpler işlerken) ekran salt okunur. null: bilinmiyor */
+  const [selectionOpen, setSelectionOpen] = useState<boolean | null>(null)
+
+  useEffect(() => {
+    fetch("/api/settings/club-selection", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => setSelectionOpen(data?.settings?.parentSelectionOpen === true))
+      .catch(() => setSelectionOpen(false))
+  }, [])
 
   // Öğrenci bilgisini localStorage'dan al
   useEffect(() => {
@@ -441,6 +450,57 @@ export default function ParentPage() {
   const handleViewClubProgram = () => {
     // PDF'i yeni sekmede aç
     window.open("/kulup-programi.pdf", "_blank")
+  }
+
+  if (selectionOpen !== true) {
+    return (
+      <div className="min-h-screen bg-slate-50">
+        <div className="mx-auto max-w-3xl space-y-5 px-4 py-6 sm:px-6">
+          <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Kulüpler</h1>
+              {selectedStudent ? (
+                <p className="mt-1 text-sm text-slate-500">
+                  {selectedStudent.firstName} {selectedStudent.lastName}
+                  {selectedStudent.grade ? ` · ${selectedStudent.grade}` : ""}
+                </p>
+              ) : null}
+            </div>
+            <Button variant="outline" onClick={handleViewClubProgram} className="h-10">
+              <FileText className="mr-2 h-4 w-4" />
+              Kulüp Programı
+            </Button>
+          </header>
+
+          {selectionOpen === false ? (
+            <div role="status" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
+              <p className="font-semibold">Kulüp seçimi şu anda kapalı</p>
+              <p className="mt-1 text-sm">
+                Kulüpler dönem içinde devam ediyor. Kulüp değişikliği için okul idaresiyle iletişime geçin.
+              </p>
+            </div>
+          ) : null}
+
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+            <h2 className="mb-3 text-base font-semibold text-slate-900">Öğrencinin kulüpleri</h2>
+            {selectionOpen === null || !selectionReady ? (
+              <p className="text-sm text-slate-500">Yükleniyor…</p>
+            ) : savedClubs.length === 0 ? (
+              <p className="text-sm text-slate-500">Öğrenci henüz bir kulübe kayıtlı değil.</p>
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {savedClubs.map((c) => (
+                  <li key={c.id} className="flex items-center gap-2 py-2.5 first:pt-0 last:pb-0">
+                    <Check className="h-4 w-4 shrink-0 text-emerald-600" />
+                    <span className="font-medium text-slate-900">{c.name}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      </div>
+    )
   }
 
   return (

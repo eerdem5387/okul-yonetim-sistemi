@@ -1,4 +1,5 @@
 import { requireStaffAccess, requireStaffOrParent } from "@/lib/auth/api-guard"
+import { blockIfClubSelectionClosed } from "@/lib/clubs/selection-window"
 import { resolveStaffActor } from "@/lib/hr/actor"
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
@@ -61,6 +62,9 @@ export async function POST(request: NextRequest) {
         } else {
             const auth = await requireStaffOrParent(request, String(studentId))
             if (!auth.ok) return auth.response
+            // Kulüpler işlerken veli seçimi değiştiremez (bkz. lib/clubs/selection-window)
+            const closed = await blockIfClubSelectionClosed()
+            if (closed) return closed
         }
 
         if (!Array.isArray(clubSelections)) {

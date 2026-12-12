@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { requireStaffOrParent } from "@/lib/auth/api-guard"
+import { blockIfClubSelectionClosed } from "@/lib/clubs/selection-window"
 import { clubMatchesStudentGrade } from "@/lib/club-grade-levels"
 import { k12GradeWhereClause } from "@/lib/student-grade-level"
 
@@ -44,9 +45,16 @@ export async function POST(request: NextRequest) {
   try {
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
     const requestedStudentId = String(body.studentId ?? "").trim()
+    let isStaff = false
     if (requestedStudentId) {
       const auth = await requireStaffOrParent(request, requestedStudentId)
       if (!auth.ok) return auth.response
+      isStaff = auth.value.kind === "staff"
+    }
+    // Veli ve herkese açık (TC) talepler yalnızca kulüp seçimi açıkken
+    if (!isStaff) {
+      const closed = await blockIfClubSelectionClosed()
+      if (closed) return closed
     }
     const clubId = String(body.clubId ?? "").trim()
     if (!clubId) {
