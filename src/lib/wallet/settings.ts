@@ -13,6 +13,11 @@ export type WalletSettings = {
   manualTopUpMax: number
   /** Kasa internetsizken öğrenci başına günlük en fazla harcama */
   offlineDailyCap: number
+  /** Veli uygulamasından kartla yükleme: en az / en çok (TL) */
+  vposMin: number
+  vposMax: number
+  /** Uygulamadaki hızlı tutar düğmeleri (TL) */
+  vposQuickAmounts: number[]
 }
 
 export const DEFAULT_WALLET_SETTINGS: WalletSettings = {
@@ -20,12 +25,18 @@ export const DEFAULT_WALLET_SETTINGS: WalletSettings = {
   manualTopUpApprovalThreshold: 2000,
   manualTopUpMax: 50000,
   offlineDailyCap: 150,
+  vposMin: 50,
+  vposMax: 5000,
+  vposQuickAmounts: [100, 250, 500, 1000],
 }
 
 export type WalletSettingsKurus = {
   approvalThresholdKurus: number
   manualTopUpMaxKurus: number
   offlineDailyCapKurus: number
+  vposMinKurus: number
+  vposMaxKurus: number
+  vposQuickKurus: number[]
 }
 
 export async function getWalletSettings(): Promise<WalletSettingsKurus> {
@@ -41,13 +52,19 @@ export async function getWalletSettings(): Promise<WalletSettingsKurus> {
     approvalThresholdKurus: safe(s.manualTopUpApprovalThreshold, DEFAULT_WALLET_SETTINGS.manualTopUpApprovalThreshold),
     manualTopUpMaxKurus: safe(s.manualTopUpMax, DEFAULT_WALLET_SETTINGS.manualTopUpMax),
     offlineDailyCapKurus: safe(s.offlineDailyCap, DEFAULT_WALLET_SETTINGS.offlineDailyCap),
+    vposMinKurus: safe(s.vposMin, DEFAULT_WALLET_SETTINGS.vposMin),
+    vposMaxKurus: safe(s.vposMax, DEFAULT_WALLET_SETTINGS.vposMax),
+    vposQuickKurus: (Array.isArray(s.vposQuickAmounts) ? s.vposQuickAmounts : DEFAULT_WALLET_SETTINGS.vposQuickAmounts)
+      .map((v) => safe(v, 0))
+      .filter((k) => k > 0)
+      .slice(0, 6),
   }
 }
 
 /** Ayarların ekranda gösterilen (TL) hali */
 export async function getWalletSettingsRaw(): Promise<WalletSettings> {
   const s = await getAppSetting<WalletSettings>(WALLET_SETTINGS_KEY, DEFAULT_WALLET_SETTINGS)
-  return { ...s, enabled: s.enabled === true }
+  return { ...DEFAULT_WALLET_SETTINGS, ...s, enabled: s.enabled === true }
 }
 
 export async function isWalletEnabled(): Promise<boolean> {

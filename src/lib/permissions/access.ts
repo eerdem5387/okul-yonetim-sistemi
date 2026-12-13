@@ -56,6 +56,7 @@ const PATH_MODULE_PREFIXES: Array<{ prefix: string; module: string }> = [
   { prefix: "/onay-paneli", module: "approval_panel" },
   { prefix: "/finans", module: "finance" },
   { prefix: "/kartli-odeme/urunler", module: "wallet_products" },
+  { prefix: "/kartli-odeme/raporlar", module: "wallet_reports" },
   { prefix: "/kartli-odeme", module: "wallet" },
   { prefix: "/edit-renewal", module: "registrations" },
   { prefix: "/students", module: "students" },

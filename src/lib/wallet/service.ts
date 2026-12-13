@@ -331,6 +331,99 @@ export async function voidTopUp(input: {
   }, TX_OPTIONS)
 }
 
+// ── Sanal POS (veli uygulaması) ─────────────────────────────────────────────
+
+/**
+ * Banka ödemeyi onayladı: bakiye yüklenir. Aynı sonuç iki kez gelse de (tarayıcı dönüşü + durum sorgusu)
+ * bir kez yazılır. Süresi dolup "başarısız" sayılan ödeme sonradan onaylı çıkarsa yine yüklenir.
+ * Para bankadan çekildiği için cüzdan dondurulmuş olsa da bakiyeye yazılır (harcama zaten engelli).
+ */
+export async function completeVposTopUp(input: {
+  topUpId: string
+  authCode: string | null
+  response: Prisma.InputJsonValue
+}): Promise<TopUpResult> {
+  const found = await prisma.topUp.findUnique({ where: { id: input.topUpId }, select: { walletId: true } })
+  if (!found) throw new WalletError("TOPUP_NOT_FOUND", "Yükleme bulunamadı.")
+  return prisma.$transaction(async (tx) => {
+    const locked = await lockWallet(tx, found.walletId)
+    const topUp = await tx.topUp.findUniqueOrThrow({ where: { id: input.topUpId } })
+    if (topUp.channel !== "VPOS") throw new WalletError("INVALID_CHANNEL", "Bu yükleme sanal POS yüklemesi değil.")
+    if (topUp.status === "COMPLETED" || topUp.status === "VOIDED") {
+      return { topUp, balanceKurus: locked.balanceKurus, duplicate: true }
+    }
+    await appendEntry(tx, locked, {
+      type: "TOPUP",
+      amountKurus: toKurus(topUp.amount),
+      channel: "VPOS",
+      topUpId: topUp.id,
+      idempotencyKey: `topup:${topUp.id}`,
+      actor: { id: topUp.parentId, type: "parent", name: "Veli (kartla)" },
+    })
+    const updated = await tx.topUp.update({
+      where: { id: topUp.id },
+      data: { status: "COMPLETED", vposAuthCode: input.authCode, vposResponse: input.response, approvedAt: new Date() },
+    })
+    return { topUp: updated, balanceKurus: locked.balanceKurus, duplicate: false }
+  }, TX_OPTIONS)
+}
+
+/** Banka ödemeyi onaylamadı (ya da süresi doldu): yükleme kapanır, bakiyeye dokunulmaz */
+export async function failVposTopUp(input: { topUpId: string; response: Prisma.InputJsonValue }): Promise<TopUp | null> {
+  const r = await prisma.topUp.updateMany({
+    where: { id: input.topUpId, channel: "VPOS", status: "PENDING" },
+    data: { status: "FAILED", vposResponse: input.response },
+  })
+  return r.count ? prisma.topUp.findUnique({ where: { id: input.topUpId } }) : null
+}
+
+/**
+ * Banka iadeyi/iptali onayladıktan sonra defterde ters kayıt. Para bankada geri ödendiği için
+ * bakiye o arada harcanmışsa eksiye düşmesine izin verilir (öğrenci işleri düzeltir).
+ */
+export async function reverseVposTopUp(input: {
+  topUpId: string
+  reason: string
+  bankResponse: Prisma.InputJsonValue
+  actor: WalletActor
+}): Promise<TopUpResult> {
+  const reason = requireText(input.reason, "REASON_REQUIRED", "İade gerekçesi zorunlu.")
+  const found = await prisma.topUp.findUnique({ where: { id: input.topUpId }, select: { walletId: true } })
+  if (!found) throw new WalletError("TOPUP_NOT_FOUND", "Yükleme bulunamadı.")
+  return prisma.$transaction(async (tx) => {
+    const locked = await lockWallet(tx, found.walletId)
+    const topUp = await tx.topUp.findUniqueOrThrow({ where: { id: input.topUpId } })
+    if (topUp.status === "VOIDED") return { topUp, balanceKurus: locked.balanceKurus, duplicate: true }
+    if (topUp.channel !== "VPOS" || topUp.status !== "COMPLETED") {
+      throw new WalletError("INVALID_STATUS", "Bu yükleme iade edilemez.")
+    }
+    const original = await tx.walletEntry.findUniqueOrThrow({ where: { idempotencyKey: `topup:${topUp.id}` } })
+    await appendEntry(tx, locked, {
+      type: "TOPUP_VOID",
+      amountKurus: -toKurus(topUp.amount),
+      channel: "VPOS",
+      topUpId: topUp.id,
+      reversesId: original.id,
+      idempotencyKey: `topup-void:${topUp.id}`,
+      actor: input.actor,
+      note: reason,
+      allowNegative: true,
+    })
+    const previous = (topUp.vposResponse ?? {}) as Prisma.JsonObject
+    const updated = await tx.topUp.update({
+      where: { id: topUp.id },
+      data: {
+        status: "VOIDED",
+        voidedById: input.actor.id,
+        voidedAt: new Date(),
+        voidReason: reason,
+        vposResponse: { ...previous, refund: input.bankResponse } as Prisma.InputJsonValue,
+      },
+    })
+    return { topUp: updated, balanceKurus: locked.balanceKurus, duplicate: false }
+  }, TX_OPTIONS)
+}
+
 // ── Satış (kasa) ────────────────────────────────────────────────────────────
 
 export type ChargeItemInput = {

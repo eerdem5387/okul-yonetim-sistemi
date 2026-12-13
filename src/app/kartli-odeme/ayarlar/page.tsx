@@ -24,6 +24,9 @@ function SettingsForm({ overview, onSaved }: { overview: WalletOverview; onSaved
   const [threshold, setThreshold] = useState(String(s.manualTopUpApprovalThreshold))
   const [max, setMax] = useState(String(s.manualTopUpMax))
   const [offline, setOffline] = useState(String(s.offlineDailyCap))
+  const [vposMin, setVposMin] = useState(String(s.vposMin))
+  const [vposMax, setVposMax] = useState(String(s.vposMax))
+  const [quick, setQuick] = useState(s.vposQuickAmounts.join(", "))
   const [busy, setBusy] = useState(false)
 
   const save = async (body: Record<string, unknown>, message: string) => {
@@ -73,11 +76,29 @@ function SettingsForm({ overview, onSaved }: { overview: WalletOverview; onSaved
         <Field label="İnternetsiz kasada öğrenci başına günlük tavan" hint="Kasa bağlantısı koptuğunda öğrenci başına en fazla bu kadar harcanabilir.">
           <input className={inputClass} inputMode="decimal" value={offline} onChange={(e) => setOffline(e.target.value)} />
         </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Kartla yükleme: en az">
+            <input className={inputClass} inputMode="decimal" value={vposMin} onChange={(e) => setVposMin(e.target.value)} />
+          </Field>
+          <Field label="Kartla yükleme: en çok">
+            <input className={inputClass} inputMode="decimal" value={vposMax} onChange={(e) => setVposMax(e.target.value)} />
+          </Field>
+        </div>
+        <Field label="Uygulamadaki hızlı tutarlar" hint="Virgülle ayırın, en fazla 6 tutar (ör. 100, 250, 500, 1000).">
+          <input className={inputClass} value={quick} onChange={(e) => setQuick(e.target.value)} />
+        </Field>
         <Button
           disabled={busy}
           onClick={() =>
             void save(
-              { manualTopUpApprovalThreshold: num(threshold), manualTopUpMax: num(max), offlineDailyCap: num(offline) },
+              {
+                manualTopUpApprovalThreshold: num(threshold),
+                manualTopUpMax: num(max),
+                offlineDailyCap: num(offline),
+                vposMin: num(vposMin),
+                vposMax: num(vposMax),
+                vposQuickAmounts: quick.split(/[,;\s]+/).filter(Boolean).map(Number),
+              },
               "Ayarlar kaydedildi."
             )
           }

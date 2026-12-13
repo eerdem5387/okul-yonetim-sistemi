@@ -50,6 +50,7 @@ export const PERMISSION_NAV_CATALOG: PermissionNavItem[] = [
   { module: "finance", name: "Finans", href: "/finans", icon: Wallet },
   { module: "wallet", name: "Kartlı Ödeme", href: "/kartli-odeme", icon: CreditCard },
   { module: "wallet_products", name: "Kartlı Ödeme", href: "/kartli-odeme/urunler", icon: CreditCard },
+  { module: "wallet_reports", name: "Kartlı Ödeme", href: "/kartli-odeme/raporlar", icon: CreditCard },
   { module: "gezi", name: "Gezi Yönetimi", href: "/gezi", icon: MapPin },
   { module: "clubs", name: "Kulüp Yönetimi", href: "/clubs", icon: Users },
   { module: "activity_events", name: "Faaliyet Yönetimi", href: "/faaliyet-yonetimi", icon: Award },

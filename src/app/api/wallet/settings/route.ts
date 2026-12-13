@@ -16,7 +16,7 @@ export async function PUT(request: NextRequest) {
   const current = await getWalletSettingsRaw()
   const next: WalletSettings = { ...current }
   if (typeof body.enabled === "boolean") next.enabled = body.enabled
-  for (const key of ["manualTopUpApprovalThreshold", "manualTopUpMax", "offlineDailyCap"] as const) {
+  for (const key of ["manualTopUpApprovalThreshold", "manualTopUpMax", "offlineDailyCap", "vposMin", "vposMax"] as const) {
     const v = body[key]
     if (v === undefined) continue
     const n = Number(v)
@@ -24,6 +24,16 @@ export async function PUT(request: NextRequest) {
       return jsonError("Tutarlar 0 ile 1.000.000 arasında, en fazla iki ondalık olmalı.", 400)
     }
     next[key] = n
+  }
+  if (body.vposQuickAmounts !== undefined) {
+    const list = Array.isArray(body.vposQuickAmounts) ? body.vposQuickAmounts.map(Number) : []
+    if (list.length > 6 || list.some((n) => !Number.isInteger(n) || n <= 0 || n > 1_000_000)) {
+      return jsonError("Hızlı tutarlar en fazla 6 tane, tam sayı olmalı.", 400)
+    }
+    next.vposQuickAmounts = list
+  }
+  if (next.vposMin <= 0 || next.vposMin > next.vposMax) {
+    return jsonError("Kartla yükleme alt sınırı sıfırdan büyük ve üst sınırdan küçük olmalı.", 400)
   }
   if (next.manualTopUpApprovalThreshold > next.manualTopUpMax) {
     return jsonError("Onay sınırı, tek yükleme sınırından büyük olamaz.", 400)

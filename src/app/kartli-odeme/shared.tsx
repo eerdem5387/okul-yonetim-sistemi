@@ -17,7 +17,15 @@ export type WalletOverview = {
   superAdmin: boolean
   canEditSettings: boolean
   permissions: string[]
-  settings: { enabled: boolean; manualTopUpApprovalThreshold: number; manualTopUpMax: number; offlineDailyCap: number }
+  settings: {
+    enabled: boolean
+    manualTopUpApprovalThreshold: number
+    manualTopUpMax: number
+    offlineDailyCap: number
+    vposMin: number
+    vposMax: number
+    vposQuickAmounts: number[]
+  }
   salePoints: SalePointDto[]
   pendingApprovals: number
 }
@@ -157,7 +165,9 @@ const TABS: { href: string; label: string; exact?: boolean; show: (o: WalletOver
   { href: "/kartli-odeme/yuklemeler", label: "Yüklemeler", show: (_, can) => can("wallet.view") },
   { href: "/kartli-odeme/onay", label: "Onay bekleyenler", show: (_, can) => can("wallet.approve") },
   { href: "/kartli-odeme/toplu", label: "Excel ile yükleme", show: (_, can) => can("wallet.create") },
+  { href: "/kartli-odeme/sanal-pos", label: "Kartla yüklemeler", show: (_, can) => can("wallet.approve") },
   { href: "/kartli-odeme/kapanis", label: "Nakit kapanışı", show: (_, can) => can("wallet.create") || can("wallet.approve") },
+  { href: "/kartli-odeme/raporlar", label: "Raporlar", show: (_, can) => can("wallet_reports.view") },
   { href: "/kartli-odeme/urunler", label: "Ürünler", show: (_, can) => can("wallet_products.view") },
   { href: "/kartli-odeme/kasalar", label: "Kasa bilgisayarları", show: (_, can) => can("wallet.approve") },
   { href: "/kartli-odeme/ayarlar", label: "Ayarlar", show: (o) => o.canEditSettings },
