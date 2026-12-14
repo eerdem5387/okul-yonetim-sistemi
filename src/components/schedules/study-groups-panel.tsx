@@ -9,6 +9,7 @@ import {
   Clock,
   Download,
   LayoutGrid,
+  ListChecks,
   Loader2,
   MapPin,
   Pencil,
@@ -29,6 +30,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { StudyGroupStudents } from "@/components/schedules/study-group-students"
 import { StudySchedulesPanel } from "@/components/schedules/study-schedules-panel"
+import { StudyTopicsEditor } from "@/components/schedules/study-topics-editor"
 import {
   EmptyState,
   FilterChip,
@@ -204,7 +206,15 @@ export function StudyGroupsPanel({
   editSessionId?: string | null
   onEditSessionHandled?: () => void
 } = {}) {
-  const [view, setView] = useState<"groups" | "week">("groups")
+  const [view, setViewRaw] = useState<"groups" | "week" | "topics">("groups")
+  // Konu girişinde kaydedilmemiş değişiklik varsa görünüm değiştirmeden önce sor
+  const topicsDirty = useRef(false)
+  const setView = (next: "groups" | "week" | "topics") => {
+    if (next === view) return
+    if (view === "topics" && topicsDirty.current && !window.confirm("Kaydedilmemiş konu değişiklikleri kaybolacak. Devam edilsin mi?")) return
+    topicsDirty.current = false
+    setViewRaw(next)
+  }
   const [search, setSearch] = useState("")
   const [levelFilter, setLevelFilter] = useState<number | "all">("all")
   const [statusFilter, setStatusFilter] = useState<"all" | "noStudents" | "noSessions">("all")
@@ -989,6 +999,11 @@ export function StudyGroupsPanel({
                 icon: <CalendarDays className="h-3.5 w-3.5" />,
                 count: groups.reduce((n, g) => n + g.sessions.length, 0),
               },
+              {
+                id: "topics" as const,
+                label: "Konu girişi",
+                icon: <ListChecks className="h-3.5 w-3.5" />,
+              },
             ]}
           />
           <div className="flex items-center gap-2">
@@ -1059,6 +1074,13 @@ export function StudyGroupsPanel({
               Yeniden dene
             </Button>
           }
+        />
+      ) : view === "topics" ? (
+        <StudyTopicsEditor
+          onSaved={() => void load()}
+          onDirtyChange={(d) => {
+            topicsDirty.current = d
+          }}
         />
       ) : view === "week" ? (
         <div className="rounded-2xl bg-white p-3 shadow-sm sm:p-4">

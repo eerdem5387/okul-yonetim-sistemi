@@ -1,5 +1,6 @@
 import { PrismaClient, type Prisma } from '@prisma/client'
 import { auditExtension } from './audit/extension'
+import { etutHistoryExtension } from './schedules/etut-history/extension'
 
 const globalForPrisma = globalThis as unknown as {
     prisma: PrismaClient | undefined
@@ -45,7 +46,9 @@ function createClient(): PrismaClient {
                 groupBy: ({ args, query }) => query(withActive(args)),
             },
         },
-    }).$extends(auditExtension(base))
+    })
+        .$extends(etutHistoryExtension(base))
+        .$extends(auditExtension(base))
     // Uzantılar yalnızca sorgu davranışını değiştirir (işlem geçmişi yan etki olarak yazılır); dönen tipler aynıdır.
     return extended as unknown as PrismaClient
 }

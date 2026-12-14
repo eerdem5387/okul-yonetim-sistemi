@@ -35,6 +35,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { StudentAttendancePanel } from "@/components/students/student-attendance-panel"
 import { StudentWeeklySchedulePanel } from "@/components/students/student-weekly-schedule-panel"
+import { StudentEtutHistoryPanel } from "@/components/students/student-etut-history-panel"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ExamInsightsPanel, ExamOverview } from "@/components/student-dashboard/exam-insights-panel"
 import { StatTile } from "@/components/student-dashboard/primitives"
@@ -211,6 +212,7 @@ const TAB_IDS = [
   "profile",
   "registration",
   "schedule",
+  "etut",
   "homework",
   "attendance",
   "exams",
@@ -536,6 +538,7 @@ export default function StudentDetailDashboardPage() {
             {canSeeTab("profile") && <TabsTrigger value="profile">Profil & Aile</TabsTrigger>}
             {canSeeTab("registration") && <TabsTrigger value="registration">Kayıt & Sözleşmeler</TabsTrigger>}
             {canSeeTab("schedule") && <TabsTrigger value="schedule">Haftalık Program</TabsTrigger>}
+            {canSeeTab("etut") && <TabsTrigger value="etut">Etüt Geçmişi</TabsTrigger>}
             {canSeeTab("homework") && <TabsTrigger value="homework">Ödevler</TabsTrigger>}
             {canSeeTab("attendance") && <TabsTrigger value="attendance">Yoklama</TabsTrigger>}
             {canSeeTab("exams") && <TabsTrigger value="exams">Sınavlar</TabsTrigger>}
@@ -904,6 +907,10 @@ export default function StudentDetailDashboardPage() {
 
           <TabsContent value="schedule" className="space-y-6">
             <StudentWeeklySchedulePanel studentId={studentId} />
+          </TabsContent>
+
+          <TabsContent value="etut" className="space-y-6">
+            <StudentEtutHistoryPanel studentId={studentId} />
           </TabsContent>
 
           {dashboard && (

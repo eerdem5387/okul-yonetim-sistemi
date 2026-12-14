@@ -65,6 +65,7 @@ model Student {
   clubGroupMemberships   ClubGroupStudent[]
   clubScheduleExclusions ClubScheduleExclusion[]
   studyGroupMemberships  StudyGroupStudent[]
+  etutHistory            EtutHistory[]
   newRegistrations       NewRegistration[]
   renewals               Renewal[]
   uniformContracts       UniformContract[]
@@ -1713,6 +1714,54 @@ model ClubGroupStudent {
   @@index([clubGroupId])
   @@index([studentId])
   @@map("club_group_students")
+}
+
+enum EtutHistoryKind {
+  STUDY_GROUP
+  CLUB
+  EXAM
+}
+
+/// Geçmiş etüt kaydı: bir etüt saati bittiği anda öğrencinin o saatteki programının anlık görüntüsü.
+/// ÖÇG / kulüp / deneme programları yerinde değiştirildiği için geçmiş haftalar buradan okunur.
+/// Kaynak kayıt silinse de geçmiş korunur (sourceId yabancı anahtar değildir).
+model EtutHistory {
+  id          String          @id @default(cuid())
+  studentId   String
+  /// Türkiye takvim günü
+  date        DateTime        @db.Date
+  dayOfWeek   Int // 1-7
+  startTime   String
+  endTime     String
+  kind        EtutHistoryKind
+  /// StudyGroupSession / ClubSchedule / GradeEtutExam id'si
+  sourceId    String
+  /// ÖÇG grup adı, kulüp adı ya da deneme başlığı
+  title       String
+  /// Alt başlık: kulüp grubu adı vb.
+  subtitle    String?
+  /// ÖÇG'de işlenen konu
+  topic       String?
+  teacherId   String?
+  teacherName String?
+  room        String?
+  createdAt   DateTime        @default(now())
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, date, kind, sourceId])
+  @@index([studentId, date])
+  @@index([date])
+  @@map("etut_history")
+}
+
+/// Geçmiş etüt kayıtlarının hangi ana kadar işlendiği (tek satır, id = "global")
+model EtutHistorySync {
+  id          String   @id
+  syncedUntil DateTime
+  updatedAt   DateTime @updatedAt
+
+  @@map("etut_history_sync")
 }
 
 /// Sınıf düzeyi etüt deneme bloğu — örn. tüm 12. sınıflar Salı 1.–2. Etüt = Deneme Sınavı

@@ -13,6 +13,7 @@ import {
   CalendarCheck,
   BookOpen,
   MessagesSquare,
+  NotebookPen,
   Wallet,
   X,
 } from "lucide-react"
@@ -29,6 +30,7 @@ interface VeliSidebarProps {
 const NAVIGATION = [
   { name: "Öğrencim", href: "/veli/panel", icon: User, match: ["/veli/panel"] },
   { name: "Yoklama", href: "/veli/yoklama", icon: CalendarCheck, match: ["/veli/yoklama"] },
+  { name: "Etüt geçmişi", href: "/veli/etutler", icon: NotebookPen, match: ["/veli/etutler"] },
   { name: "Ödev ve sınav", href: "/veli/odevler", icon: BookOpen, match: ["/veli/odevler", "/veli/sinavlar"] },
   { name: "İç Haberleşme", href: "/veli/mesajlar", icon: MessageSquare, match: ["/veli/mesajlar"] },
   { name: "Görüşler", href: "/veli/gorusler", icon: MessagesSquare, match: ["/veli/gorusler"] },
