@@ -1,9 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { isWalletError } from "@/lib/wallet/errors"
-import { jsonError, posGuard, readJson, str } from "@/lib/wallet/http"
+import { allSuperAdmins, jsonError, posGuard, readJson, str } from "@/lib/wallet/http"
 import { chargeSale } from "@/lib/wallet/service"
 import { notifySale } from "@/lib/wallet/notify"
+import { isWalletEnabled } from "@/lib/wallet/settings"
 
 const BATCH_MAX = 100
 
@@ -21,12 +22,19 @@ const PERMANENT = new Set(["CARD_NOT_FOUND", "INVALID_CARD_UID", "EMPTY_CART", "
  * Yalnızca cihaz anahtarı istenir: kasiyerin oturumu bağlantı gelene kadar dolmuş olabilir.
  */
 export async function POST(request: NextRequest) {
-  const guard = await posGuard(request, { write: true })
+  const guard = await posGuard(request)
   if (!guard.ok) return guard.response
   const body = await readJson<{ sales: OfflineSale[] }>(request)
   const sales = Array.isArray(body.sales) ? body.sales : []
   if (!sales.length) return NextResponse.json({ results: [] })
   if (sales.length > BATCH_MAX) return jsonError(`Tek pakette en fazla ${BATCH_MAX} satış.`, 400)
+  // Modül kapalıyken yalnızca sistem yöneticisinin kasada yaptığı test satışları aktarılır
+  if (!(await isWalletEnabled())) {
+    const ids = sales.map((s) => s.cashierId)
+    if (ids.some((id) => typeof id !== "string") || !(await allSuperAdmins(ids as string[]))) {
+      return jsonError("Kartlı ödeme modülü henüz kullanıma açılmadı.", 403, { code: "WALLET_DISABLED" })
+    }
+  }
 
   const cashierIds = [...new Set(sales.map((s) => s.cashierId).filter((id): id is string => typeof id === "string"))]
   const cashiers = cashierIds.length

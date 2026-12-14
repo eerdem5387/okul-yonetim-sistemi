@@ -28,6 +28,7 @@ export type WalletOverview = {
   }
   salePoints: SalePointDto[]
   pendingApprovals: number
+  vposConfigured: boolean
 }
 
 export class ApiError extends Error {
@@ -165,7 +166,7 @@ const TABS: { href: string; label: string; exact?: boolean; show: (o: WalletOver
   { href: "/kartli-odeme/yuklemeler", label: "Yüklemeler", show: (_, can) => can("wallet.view") },
   { href: "/kartli-odeme/onay", label: "Onay bekleyenler", show: (_, can) => can("wallet.approve") },
   { href: "/kartli-odeme/toplu", label: "Excel ile yükleme", show: (_, can) => can("wallet.create") },
-  { href: "/kartli-odeme/sanal-pos", label: "Kartla yüklemeler", show: (_, can) => can("wallet.approve") },
+  { href: "/kartli-odeme/sanal-pos", label: "Kartla yüklemeler", show: (o, can) => o.vposConfigured && can("wallet.approve") },
   { href: "/kartli-odeme/kapanis", label: "Nakit kapanışı", show: (_, can) => can("wallet.create") || can("wallet.approve") },
   { href: "/kartli-odeme/raporlar", label: "Raporlar", show: (_, can) => can("wallet_reports.view") },
   { href: "/kartli-odeme/urunler", label: "Ürünler", show: (_, can) => can("wallet_products.view") },
@@ -221,10 +222,18 @@ export function WalletShell({
       {overview && !overview.settings.enabled ? (
         <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          <div>
-            Kartlı ödeme modülü henüz kullanıma açılmadı. Ekranları inceleyebilirsiniz; yükleme, kart tanımlama ve limit
-            gibi işlemler modül açılana kadar kaydedilmez. Menüde yalnızca sistem yöneticisine görünüyor.
-          </div>
+          {overview.superAdmin ? (
+            <div>
+              <strong>Test modu.</strong> Modül diğer personel ve veliler için kapalı; sistem yöneticisi olarak bakiye
+              yükleme, kart tanımlama, limit ve kasa satışı dahil tüm işlemleri yapabilirsiniz. Bu işlemler gerçek kayıt
+              olarak yazılır; testleri deneme öğrencisiyle yapın.
+            </div>
+          ) : (
+            <div>
+              Kartlı ödeme modülü henüz kullanıma açılmadı. Ekranları inceleyebilirsiniz; yükleme, kart tanımlama ve limit
+              gibi işlemler modül açılana kadar kaydedilmez.
+            </div>
+          )}
         </div>
       ) : null}
       {error ? <p className="text-sm text-red-600">{error}</p> : null}

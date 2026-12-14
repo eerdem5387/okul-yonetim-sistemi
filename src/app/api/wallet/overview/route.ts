@@ -4,6 +4,7 @@ import { getEffectivePermissionKeys, isSuperAdmin } from "@/lib/permissions"
 import { prisma } from "@/lib/prisma"
 import { jsonError } from "@/lib/wallet/http"
 import { getWalletSettingsRaw } from "@/lib/wallet/settings"
+import { vposConfig } from "@/lib/wallet/vpos/config"
 
 const MODULES = ["wallet", "wallet_pos", "wallet_products", "wallet_reports"] as const
 
@@ -29,5 +30,7 @@ export async function GET(request: NextRequest) {
     settings,
     salePoints,
     pendingApprovals,
+    // Banka bilgileri tanımlı değilse kartla yükleme kapalı; bakiye yalnızca elle (öğrenci işleri) yüklenir
+    vposConfigured: vposConfig() !== null,
   })
 }

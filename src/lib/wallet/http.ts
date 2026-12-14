@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server"
 import { resolveStaffActor, type StaffActor } from "@/lib/hr/actor"
 import { hasPermission, isSuperAdmin } from "@/lib/permissions"
 import type { PermissionAction } from "@/lib/permissions/constants"
+import { prisma } from "@/lib/prisma"
 import { isWalletError, type WalletErrorCode } from "./errors"
 import { resolveTerminal, touchTerminal } from "./pos"
 import type { WalletActor } from "./service"
@@ -40,7 +41,9 @@ export async function walletGuard(
   if (!(await hasPermission(staff.staffId, staff.department, module, action))) {
     return { ok: false, response: jsonError("Bu işlem için yetkiniz yok.", 403) }
   }
-  if (options?.write && !(await isWalletEnabled())) {
+  const superAdmin = isSuperAdmin(staff.department, staff.staffId)
+  // Modül kapalıyken sistem yöneticisi test işlemi yapabilir; diğer personel ve veliler yapamaz
+  if (options?.write && !superAdmin && !(await isWalletEnabled())) {
     return {
       ok: false,
       response: jsonError("Kartlı ödeme modülü henüz kullanıma açılmadı.", 403, { code: "WALLET_DISABLED" }),
@@ -51,7 +54,7 @@ export async function walletGuard(
     ok: true,
     staff: {
       ...staff,
-      superAdmin: isSuperAdmin(staff.department, staff.staffId),
+      superAdmin,
       actor: { id: staff.staffId, type: "staff", name: `${staff.firstName} ${staff.lastName}`.trim() },
       can: async (m, a) => {
         const key = `${m}.${a}`
@@ -131,8 +134,16 @@ export async function posGuard(
     }
     staff = auth.staff
   }
-  if (options?.write && !(await isWalletEnabled())) {
+  // Modül kapalıyken yalnızca sistem yöneticisi kasiyer olarak test satışı yapabilir
+  if (options?.write && !staff?.superAdmin && !(await isWalletEnabled())) {
     return { ok: false, response: jsonError("Kartlı ödeme modülü henüz kullanıma açılmadı.", 403, { code: "WALLET_DISABLED" }) }
   }
   return { ok: true, terminal, staff }
+}
+
+/** Verilen personelin hepsi sistem yöneticisi mi (modül kapalıyken kasa test satışlarının aktarımı için) */
+export async function allSuperAdmins(staffIds: readonly string[]): Promise<boolean> {
+  if (!staffIds.length) return false
+  const rows = await prisma.staff.findMany({ where: { id: { in: [...staffIds] } }, select: { id: true, department: true } })
+  return rows.length === new Set(staffIds).size && rows.every((r) => isSuperAdmin(r.department, r.id))
 }
