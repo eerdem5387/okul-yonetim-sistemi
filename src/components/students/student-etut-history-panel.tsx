@@ -61,6 +61,9 @@ export function weekRangeLabel(start: string, end: string) {
 
 type Filter = "ALL" | EtutHistoryKind
 
+/** Etüt geçmişinin canlı kaydedilmeye başladığı hafta; öncesi yoklamadan aktarıldı (konusuz). */
+const LIVE_SINCE = "2026-12-14"
+
 /**
  * Öğrencinin geçmiş etüt kayıtları: her etüt saati bittiğinde o saatteki grup, öğretmen ve konu kaydedilir.
  * Personel öğrenci dosyasında ve veli panelinde aynı bileşen kullanılır.
@@ -210,6 +213,12 @@ export function StudentEtutHistoryPanel({ studentId, compactHeader = false }: { 
         </div>
       </div>
 
+      {data && data.weekStart < LIVE_SINCE && (
+        <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+          14 Aralık 2026 öncesi kayıtlar yoklamalardan aktarılmıştır; o haftalar için konu ve derslik bilgisi yoktur.
+        </p>
+      )}
+
       <div className="mt-4">
         {loading && !data ? (
           <div className="flex items-center justify-center gap-2 py-12 text-sm text-slate-500">
@@ -254,7 +263,7 @@ export function StudentEtutHistoryPanel({ studentId, compactHeader = false }: { 
 
 function EntryRow({ e }: { e: EtutHistoryEntry }) {
   const att = e.attendance ? ATTENDANCE[e.attendance] : null
-  const headline = e.topic || (e.kind === "STUDY_GROUP" ? "Konu girilmemiş" : e.title)
+  const headline = e.topic || (e.kind === "STUDY_GROUP" ? "Konu bilgisi yok" : e.title)
   return (
     <li className="flex gap-3 px-3 py-3 sm:gap-4 sm:px-4">
       <div className="w-[68px] shrink-0 pt-0.5 text-xs tabular-nums text-slate-500 sm:w-20">

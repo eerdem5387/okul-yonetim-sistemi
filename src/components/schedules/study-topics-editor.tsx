@@ -1,11 +1,11 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from "react"
-import { AlertCircle, Check, History, Loader2, RotateCcw, Save } from "lucide-react"
+import { AlertCircle, CalendarClock, Check, ChevronDown, History, Keyboard, Loader2, RotateCcw, Save } from "lucide-react"
 import { notify } from "@/lib/notify"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
-import { EmptyState, FilterChip, LoadingState, SearchField, normalizeSearch } from "@/components/schedules/schedule-ui"
+import { EmptyState, LoadingState, SearchField, normalizeSearch } from "@/components/schedules/schedule-ui"
 import { formatClubGradeLevels } from "@/lib/club-grade-levels"
 import { DAY_NAMES } from "@/lib/schedules/lesson-slots"
 
@@ -32,6 +32,39 @@ const hhmm = (t: string) => t.slice(0, 5)
 /** Konu en son işlenenle aynı: etüt yapıldı ama bir sonraki konu henüz girilmedi. */
 function isStale(row: Row, topic: string) {
   return !!row.last?.topic && row.last.topic.trim() === topic.trim()
+}
+
+const LONG_DATE = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long" })
+const DAY_DATE = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "short" })
+const TIME = new Intl.DateTimeFormat("tr-TR", { hour: "2-digit", minute: "2-digit" })
+const minutes = (t: string) => {
+  const [h, m] = t.slice(0, 5).split(":").map(Number)
+  return h * 60 + (m || 0)
+}
+const jsDow = (d: Date) => (d.getDay() === 0 ? 7 : d.getDay())
+const plusDays = (d: Date, n: number) => {
+  const x = new Date(d)
+  x.setDate(x.getDate() + n)
+  return x
+}
+
+/** Bugüne göre satırın durumu: yalnızca bugünün etütleri için. */
+type RowTiming = { state: "upcoming" | "running" | "done" | null; appliesTo: Date }
+
+/**
+ * Satıra yazılan konunun işleneceği gün: haftanın o günü henüz gelmediyse bu hafta, geçtiyse ya da
+ * bugün o etüt bittiyse gelecek hafta.
+ */
+function rowTiming(row: Pick<Row, "dayOfWeek" | "startTime" | "endTime">, now: Date): RowTiming {
+  const today = jsDow(now)
+  const nowMin = now.getHours() * 60 + now.getMinutes()
+  if (row.dayOfWeek === today) {
+    if (nowMin >= minutes(row.endTime)) return { state: "done", appliesTo: plusDays(now, 7) }
+    if (nowMin >= minutes(row.startTime)) return { state: "running", appliesTo: now }
+    return { state: "upcoming", appliesTo: now }
+  }
+  const diff = row.dayOfWeek > today ? row.dayOfWeek - today : row.dayOfWeek - today + 7
+  return { state: null, appliesTo: plusDays(now, diff) }
 }
 
 /**
@@ -62,6 +95,13 @@ export function StudyTopicsEditor({
   const [staleOnly, setStaleOnly] = useState(false)
 
   const topicRefs = useRef(new Map<string, HTMLInputElement>())
+
+  // Gerçek saat: bugünün etütlerinden hangisinin bittiği dakika dakika güncellenir
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(new Date()), 60_000)
+    return () => window.clearInterval(t)
+  }, [])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -300,41 +340,65 @@ export function StudyTopicsEditor({
     )
   if (rows.length === 0) return <EmptyState title="Programa atanmış ÖÇG yok" hint="Önce gruplara gün/saat ataması yapın." />
 
+  const today = jsDow(now)
   const days = [...dayCounts.keys()].sort((a, b) => a - b)
+  /** Gün sekmesinde gösterilen tarih: o günün sıradaki (henüz bitmemiş) etütlerinin tarihi */
+  const dayDate = (d: number) => {
+    const dayRows = rows.filter((r) => r.dayOfWeek === d)
+    const pending = dayRows.find((r) => rowTiming(r, now).state !== "done")
+    return rowTiming(pending ?? dayRows[0], now).appliesTo
+  }
+  const selectedDoneCount =
+    day !== "all" && day === today ? visible.filter((r) => rowTiming(r, now).state === "done").length : 0
 
   return (
     <div className="space-y-3">
-      <div className="space-y-3 rounded-2xl bg-white p-3 shadow-sm sm:p-4">
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Gün">
-          <FilterChip active={day === "all"} onClick={() => setDay("all")}>
-            Tüm günler <span className="opacity-60">{rows.length}</span>
-          </FilterChip>
+      <div className="rounded-2xl bg-white shadow-sm">
+        {/* Bugün bilgisi */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-gray-100 px-4 py-3">
+          <div className="flex items-center gap-2 text-sm text-gray-900">
+            <CalendarClock className="h-4 w-4 text-indigo-600" />
+            <span>
+              Bugün <span className="font-semibold">{LONG_DATE.format(now)} {DAY_NAMES[today % 7]}</span>
+            </span>
+            <span className="rounded-md bg-gray-100 px-1.5 py-0.5 text-xs tabular-nums text-gray-600">{TIME.format(now)}</span>
+          </div>
+          <p className="text-xs text-gray-500">
+            Yazdığınız konu, satırda görünen tarihteki etütte işlenir. Bugün biten etütlere yazılan konu gelecek haftaya geçer.
+          </p>
+        </div>
+
+        {/* Gün sekmeleri */}
+        <div className="grid grid-cols-3 gap-2 p-3 sm:grid-cols-4 lg:grid-cols-7" role="tablist" aria-label="Gün">
+          <DayTab active={day === "all"} onClick={() => setDay("all")} title="Tüm günler" sub="Haftanın tamamı" count={rows.length} />
           {days.map((d) => (
-            <FilterChip key={d} active={day === d} onClick={() => setDay(d)}>
-              {DAY_NAMES[d % 7]} <span className="opacity-60">{dayCounts.get(d)}</span>
-            </FilterChip>
+            <DayTab
+              key={d}
+              active={day === d}
+              onClick={() => setDay(d)}
+              title={DAY_NAMES[d % 7]}
+              sub={DAY_DATE.format(dayDate(d))}
+              count={dayCounts.get(d) ?? 0}
+              isToday={d === today}
+            />
           ))}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <SearchField value={search} onChange={setSearch} placeholder="Grup, öğretmen veya konu ara" className="w-full sm:w-72" />
-          <select
-            aria-label="Öğretmen"
-            className="h-9 !w-auto max-w-[14rem] rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700"
-            value={teacherId}
-            onChange={(e) => setTeacherId(e.target.value)}
-          >
+
+        {/* Filtreler */}
+        <div className="flex flex-wrap items-center gap-2 border-t border-gray-100 px-3 py-3">
+          <SearchField value={search} onChange={setSearch} placeholder="Grup, öğretmen veya konu ara" className="w-full sm:w-64" />
+          <SelectBox label="Öğretmen" value={teacherId} onChange={setTeacherId}>
             <option value="all">Tüm öğretmenler</option>
             {teachers.map((t) => (
               <option key={t.id} value={t.id}>
                 {teacherName(t)}
               </option>
             ))}
-          </select>
-          <select
-            aria-label="Sınıf düzeyi"
-            className="h-9 !w-auto rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700"
+          </SelectBox>
+          <SelectBox
+            label="Sınıf düzeyi"
             value={String(level)}
-            onChange={(e) => setLevel(e.target.value === "all" ? "all" : Number(e.target.value))}
+            onChange={(v) => setLevel(v === "all" ? "all" : Number(v))}
           >
             <option value="all">Tüm düzeyler</option>
             {GRADE_LEVELS.map((g) => (
@@ -342,34 +406,68 @@ export function StudyTopicsEditor({
                 {g}. sınıf
               </option>
             ))}
-          </select>
-          <FilterChip
-            active={staleOnly}
+          </SelectBox>
+          <button
+            type="button"
+            aria-pressed={staleOnly}
             onClick={() => setStaleOnly((v) => !v)}
-            title="Son işlenen konuyla aynı kalan, yani bir sonraki konusu henüz girilmemiş ÖÇG'ler"
+            title="Son işlenen konuyla aynı kalan, yani sıradaki konusu henüz girilmemiş ÖÇG'ler"
+            className={cn(
+              "inline-flex h-10 items-center gap-2 rounded-lg border px-3 text-sm font-medium transition sm:ml-auto",
+              staleOnly
+                ? "border-amber-300 bg-amber-50 text-amber-900"
+                : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
+            )}
           >
-            <AlertCircle className="h-3.5 w-3.5" /> Konusu güncellenmemiş {staleCount}
-          </FilterChip>
+            <AlertCircle className="h-4 w-4" />
+            Sıradaki konusu girilmemiş
+            <span
+              className={cn(
+                "rounded-full px-1.5 text-xs tabular-nums",
+                staleCount > 0 ? "bg-amber-200 text-amber-900" : "bg-gray-100 text-gray-500"
+              )}
+            >
+              {staleCount}
+            </span>
+          </button>
         </div>
-        <p className="text-xs text-gray-500">
-          Konuyu yazıp <kbd className="rounded border px-1">Enter</kbd> ile alttaki satıra geçin; tüm değişiklikleri{" "}
-          <kbd className="rounded border px-1">Ctrl/⌘ S</kbd> ya da Kaydet ile birlikte kaydedin. Excel&apos;den bir sütun
-          yapıştırırsanız alt alta satırlara dağıtılır.
-        </p>
       </div>
 
+      {day !== "all" && visible.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-sm">
+          <span className="font-semibold text-gray-900">
+            {DAY_NAMES[day % 7]}, {LONG_DATE.format(dayDate(day))} etütleri
+          </span>
+          {day === today && (
+            <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700">Bugün</span>
+          )}
+          {selectedDoneCount > 0 && (
+            <span className="text-xs text-gray-500">
+              {selectedDoneCount} etüt bugün tamamlandı; bunlara yazılan konu {LONG_DATE.format(plusDays(now, 7))} için geçerli.
+            </span>
+          )}
+        </div>
+      )}
+
       {visible.length === 0 ? (
-        <EmptyState title={staleOnly ? "Konusu güncellenmemiş ÖÇG yok" : "Filtrelere uyan ÖÇG yok"} />
+        <EmptyState title={staleOnly ? "Sıradaki konusu girilmemiş ÖÇG yok" : "Filtrelere uyan ÖÇG yok"} />
       ) : (
         <div className="overflow-x-auto rounded-2xl bg-white shadow-sm">
-          <table className="w-full min-w-[860px] text-sm">
-            <thead className="sticky top-0 z-10 bg-gray-50 text-left text-xs font-medium text-gray-500">
+          <table className="w-full min-w-[920px] table-fixed text-sm">
+            <colgroup>
+              <col className="w-[8.5rem]" />
+              <col className="w-[13rem]" />
+              <col className="w-[12rem]" />
+              <col />
+              <col className="w-[14rem]" />
+            </colgroup>
+            <thead className="bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
               <tr>
-                <th className="w-24 px-3 py-2">Saat</th>
-                <th className="w-44 px-3 py-2">Grup</th>
-                <th className="w-44 px-3 py-2">Öğretmen</th>
-                <th className="px-3 py-2">Konu</th>
-                <th className="w-44 px-3 py-2">Derslik</th>
+                <th className="px-4 py-2.5">Saat</th>
+                <th className="px-3 py-2.5">Grup</th>
+                <th className="px-3 py-2.5">Öğretmen</th>
+                <th className="px-3 py-2.5">Konu</th>
+                <th className="px-3 py-2.5 pr-4">Derslik</th>
               </tr>
             </thead>
             <tbody>
@@ -378,30 +476,46 @@ export function StudyTopicsEditor({
                 const isChanged = changedIds.has(r.id)
                 const stale = isStale(r, v.topic)
                 const empty = emptyTopicIds.has(r.id)
-                const dayHeader = day === "all" && (i === 0 || visible[i - 1].dayOfWeek !== r.dayOfWeek)
+                const timing = rowTiming(r, now)
+                const dayHeader =
+                  day === "all" && (i === 0 || visible[i - 1].dayOfWeek !== r.dayOfWeek)
+                    ? { name: DAY_NAMES[r.dayOfWeek % 7], date: LONG_DATE.format(dayDate(r.dayOfWeek)), isToday: r.dayOfWeek === today }
+                    : null
+                const roomChanged = v.room.trim() !== (r.room ?? "").trim()
                 return (
-                  <FragmentRow key={r.id} dayHeader={dayHeader ? DAY_NAMES[r.dayOfWeek % 7] : null}>
+                  <FragmentRow key={r.id} dayHeader={dayHeader}>
                     <tr
                       className={cn(
                         "border-t border-gray-100 align-top",
-                        isChanged ? "bg-amber-50/70" : justSaved.has(r.id) ? "bg-emerald-50/60" : "hover:bg-gray-50/60"
+                        isChanged ? "bg-amber-50/60" : justSaved.has(r.id) ? "bg-emerald-50/50" : "hover:bg-gray-50/60"
                       )}
                     >
-                      <td className="px-3 py-2 tabular-nums text-gray-600">
-                        {hhmm(r.startTime)}–{hhmm(r.endTime)}
+                      <td className="px-4 py-3">
+                        <div className="whitespace-nowrap font-medium tabular-nums text-gray-900">
+                          {hhmm(r.startTime)}–{hhmm(r.endTime)}
+                        </div>
+                        {timing.state && <TimingBadge state={timing.state} next={timing.appliesTo} />}
                       </td>
-                      <td className="px-3 py-2">
-                        <div className="font-medium text-gray-900">{r.group.name}</div>
-                        <div className="text-xs text-gray-500">
+                      <td className="px-3 py-3">
+                        <div className="truncate font-medium text-gray-900" title={r.group.name}>
+                          {r.group.name}
+                        </div>
+                        <div className="mt-0.5 text-xs text-gray-500">
                           {r.group.gradeLevels.length ? formatClubGradeLevels(r.group.gradeLevels) : "Tüm düzeyler"} ·{" "}
-                          {r.group.studentCount} öğr.
+                          {r.group.studentCount} öğrenci
                         </div>
                       </td>
-                      <td className="px-3 py-2">
-                        <div className="text-gray-800">{teacherName(r.teacher)}</div>
-                        {r.teacher.subject && <div className="text-xs text-gray-500">{r.teacher.subject}</div>}
+                      <td className="px-3 py-3">
+                        <div className="truncate text-gray-900" title={teacherName(r.teacher)}>
+                          {teacherName(r.teacher)}
+                        </div>
+                        {r.teacher.subject && (
+                          <div className="mt-0.5 truncate text-xs text-gray-500" title={r.teacher.subject}>
+                            {r.teacher.subject}
+                          </div>
+                        )}
                       </td>
-                      <td className="px-3 py-2">
+                      <td className="px-3 py-2.5">
                         <div className="relative">
                           <input
                             ref={(el) => {
@@ -415,56 +529,59 @@ export function StudyTopicsEditor({
                             onKeyDown={(e) => onTopicKey(e, i)}
                             onPaste={(e) => onTopicPaste(e, i)}
                             onFocus={(e) => e.currentTarget.select()}
+                            title={v.topic}
                             className={cn(
-                              "h-9 w-full rounded-lg border bg-white px-2.5 pr-8 text-sm text-gray-900 focus:outline-none focus:ring-2",
+                              "h-10 w-full rounded-lg border bg-white px-3 pr-9 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2",
                               empty
                                 ? "border-rose-300 focus:ring-rose-200"
-                                : isChanged
-                                  ? "border-amber-300 focus:ring-amber-200"
+                                : isChanged && v.topic.trim() !== r.topic.trim()
+                                  ? "border-amber-400 focus:ring-amber-200"
                                   : "border-gray-200 focus:ring-indigo-200"
                             )}
                             placeholder="Konu yazın"
                           />
                           {justSaved.has(r.id) && !isChanged && (
-                            <Check className="absolute right-2.5 top-2.5 h-4 w-4 text-emerald-600" aria-label="Kaydedildi" />
+                            <Check className="absolute right-3 top-3 h-4 w-4 text-emerald-600" aria-label="Kaydedildi" />
                           )}
                         </div>
                         {r.last?.topic && (
-                          <div className="mt-1 flex items-center gap-1 text-xs text-gray-500">
-                            <History className="h-3 w-3 shrink-0" />
-                            <span className="truncate" title={r.last.topic}>
-                              {SHORT_DATE.format(new Date(`${r.last.date}T00:00:00Z`))} işlenen: {r.last.topic}
+                          <div className="mt-1.5 flex min-w-0 items-center gap-1.5 text-xs text-gray-500">
+                            <History className="h-3.5 w-3.5 shrink-0" />
+                            <span className="shrink-0">Son işlenen ({SHORT_DATE.format(new Date(`${r.last.date}T00:00:00Z`))}):</span>
+                            <span className="truncate text-gray-700" title={r.last.topic}>
+                              {r.last.topic}
                             </span>
                             {stale ? (
-                              <span className="ml-1 shrink-0 rounded-full bg-amber-100 px-1.5 py-px text-[10px] font-semibold text-amber-800">
-                                aynı
+                              <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-px text-[11px] font-semibold text-amber-800">
+                                değişmedi
                               </span>
                             ) : v.topic.trim() !== r.last.topic.trim() ? (
                               <button
                                 type="button"
-                                className="ml-1 shrink-0 text-indigo-600 hover:underline"
+                                className="shrink-0 font-medium text-indigo-600 hover:underline"
                                 onClick={() => copyLast(r)}
                                 title="Son işlenen konuyu tekrar yaz"
                               >
-                                tekrarla
+                                Tekrarla
                               </button>
                             ) : null}
                           </div>
                         )}
                       </td>
-                      <td className="px-3 py-2">
+                      <td className="px-3 py-2.5 pr-4">
                         <input
                           aria-label={`${r.group.name} dersliği`}
                           list="study-room-sugg"
                           value={v.room}
                           onChange={(e) => setDraft(r, { room: e.target.value })}
+                          title={v.room}
                           className={cn(
-                            "h-9 w-full rounded-lg border bg-white px-2.5 text-sm text-gray-900 focus:outline-none focus:ring-2",
-                            isChanged && v.room.trim() !== (r.room ?? "").trim()
-                              ? "border-amber-300 focus:ring-amber-200"
+                            "h-10 w-full rounded-lg border bg-white px-3 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2",
+                            isChanged && roomChanged
+                              ? "border-amber-400 focus:ring-amber-200"
                               : "border-gray-200 focus:ring-indigo-200"
                           )}
-                          placeholder="—"
+                          placeholder="Derslik"
                         />
                       </td>
                     </tr>
@@ -473,6 +590,16 @@ export function StudyTopicsEditor({
               })}
             </tbody>
           </table>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-gray-100 px-4 py-2.5 text-xs text-gray-500">
+            <span className="flex items-center gap-1.5 font-medium text-gray-600">
+              <Keyboard className="h-3.5 w-3.5" /> Kısayollar
+            </span>
+            <span><Kbd>Enter</Kbd> alttaki satır</span>
+            <span><Kbd>↑</Kbd> <Kbd>↓</Kbd> satırlar arası</span>
+            <span><Kbd>Esc</Kbd> satırı geri al</span>
+            <span><Kbd>Ctrl/⌘ S</Kbd> kaydet</span>
+            <span>Excel&apos;den kopyalanan sütun alt alta dağıtılır</span>
+          </div>
         </div>
       )}
 
@@ -490,7 +617,7 @@ export function StudyTopicsEditor({
       </datalist>
 
       {dirty && (
-        <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur">
+        <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur">
           <p className="text-sm text-gray-700">
             <span className="font-semibold">{changed.length}</span> ÖÇG&apos;de kaydedilmemiş değişiklik
             {emptyTopicIds.size > 0 && <span className="ml-2 text-rose-700">· {emptyTopicIds.size} satırda konu boş</span>}
@@ -510,13 +637,118 @@ export function StudyTopicsEditor({
   )
 }
 
-function FragmentRow({ dayHeader, children }: { dayHeader: string | null; children: ReactNode }) {
+function Kbd({ children }: { children: ReactNode }) {
+  return (
+    <kbd className="rounded border border-gray-200 bg-gray-50 px-1.5 py-px font-sans text-[11px] text-gray-700">{children}</kbd>
+  )
+}
+
+function DayTab({
+  active,
+  onClick,
+  title,
+  sub,
+  count,
+  isToday,
+}: {
+  active: boolean
+  onClick: () => void
+  title: string
+  sub: string
+  count: number
+  isToday?: boolean
+}) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={cn(
+        "relative flex min-h-[3.75rem] flex-col items-start justify-center rounded-xl border px-3 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500",
+        active ? "border-indigo-500 bg-indigo-50 ring-1 ring-indigo-500" : "border-gray-200 bg-white hover:bg-gray-50"
+      )}
+    >
+      <span className="flex w-full items-center justify-between gap-2">
+        <span className={cn("text-sm font-semibold", active ? "text-indigo-900" : "text-gray-900")}>{title}</span>
+        <span className={cn("text-xs tabular-nums", active ? "text-indigo-700" : "text-gray-400")}>{count}</span>
+      </span>
+      <span className={cn("mt-0.5 flex items-center gap-1.5 text-xs", active ? "text-indigo-700" : "text-gray-500")}>
+        {sub}
+        {isToday && (
+          <span className="rounded-full bg-indigo-600 px-1.5 py-px text-[10px] font-semibold text-white">Bugün</span>
+        )}
+      </span>
+    </button>
+  )
+}
+
+function SelectBox({
+  label,
+  value,
+  onChange,
+  children,
+}: {
+  label: string
+  value: string
+  onChange: (v: string) => void
+  children: ReactNode
+}) {
+  return (
+    <div className="relative">
+      <select
+        aria-label={label}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-10 max-w-[15rem] appearance-none truncate rounded-lg border border-gray-200 bg-white pl-3 pr-9 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+      >
+        {children}
+      </select>
+      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+    </div>
+  )
+}
+
+function TimingBadge({ state, next }: { state: NonNullable<RowTiming["state"]>; next: Date }) {
+  if (state === "running")
+    return (
+      <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" /> Şu an işleniyor
+      </span>
+    )
+  if (state === "done")
+    return (
+      <span
+        className="mt-1 inline-block rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600"
+        title={`Bugünkü etüt bitti; yazılan konu ${LONG_DATE.format(next)} için geçerli`}
+      >
+        Bitti · sıradaki {DAY_DATE.format(next)}
+      </span>
+    )
+  return (
+    <span className="mt-1 inline-block rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
+      Bugün
+    </span>
+  )
+}
+
+function FragmentRow({
+  dayHeader,
+  children,
+}: {
+  dayHeader: { name: string; date: string; isToday: boolean } | null
+  children: ReactNode
+}) {
   return (
     <>
       {dayHeader && (
-        <tr className="border-t border-gray-200 bg-gray-50/80">
-          <td colSpan={5} className="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-gray-600">
-            {dayHeader}
+        <tr className="border-t border-gray-200 bg-gray-50">
+          <td colSpan={5} className="px-4 py-2">
+            <span className="text-sm font-semibold text-gray-900">{dayHeader.name}</span>
+            <span className="ml-2 text-xs text-gray-500">{dayHeader.date}</span>
+            {dayHeader.isToday && (
+              <span className="ml-2 rounded-full bg-indigo-600 px-1.5 py-px text-[10px] font-semibold text-white">Bugün</span>
+            )}
           </td>
         </tr>
       )}

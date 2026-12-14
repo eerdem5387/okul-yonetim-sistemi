@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
     const [lastRecorded, usedTopics] = await Promise.all([
       ids.length
         ? prisma.etutHistory.findMany({
-            where: { kind: "STUDY_GROUP", sourceId: { in: ids } },
+            where: { kind: "STUDY_GROUP", sourceId: { in: ids }, topic: { not: null } },
             orderBy: [{ date: "desc" }],
             distinct: ["sourceId"],
             select: { sourceId: true, topic: true, room: true, date: true },
