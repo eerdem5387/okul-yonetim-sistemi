@@ -107,8 +107,12 @@ export default function FinansTaleplerPage() {
   }, [load])
 
   async function decide(id: string, action: "approve" | "reject") {
-    const reason =
-      action === "reject" ? window.prompt("Red gerekçesi (opsiyonel):") ?? "" : undefined
+    let reason: string | undefined
+    if (action === "reject") {
+      const input = window.prompt("Red gerekçesi (opsiyonel):")
+      if (input === null) return // İptal: talep reddedilmez
+      reason = input.trim() || undefined
+    }
     setBusyId(id)
     setError(null)
     setNotice(null)
