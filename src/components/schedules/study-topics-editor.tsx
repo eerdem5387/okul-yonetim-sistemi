@@ -248,7 +248,7 @@ export function StudyTopicsEditor({
         body: JSON.stringify({ updates: changed }),
       })
       const data = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(data.error || "Konular kaydedilemedi")
+      if (!res.ok) throw new Error([data.error || `Konular kaydedilemedi (${res.status})`, data.detail].filter(Boolean).join(": "))
       const ids = new Set(changed.map((c) => c.id))
       setRows((prev) =>
         prev.map((r) => {

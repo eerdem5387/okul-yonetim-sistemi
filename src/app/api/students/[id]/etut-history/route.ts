@@ -2,9 +2,11 @@ import { NextRequest, NextResponse } from "next/server"
 import { requireStudentDashboardReader } from "@/lib/auth/api-guard"
 import { prisma } from "@/lib/prisma"
 import { isoDateTR } from "@/lib/dates"
-import { isoDayOfWeek, syncEtutHistory, trInstant } from "@/lib/schedules/etut-history/sync"
+import { isoDayOfWeek, trInstant } from "@/lib/schedules/etut-history/sync"
+import { syncEtutHistoryBeforeWrite } from "@/lib/schedules/etut-history/extension"
 
 export const dynamic = "force-dynamic"
+export const maxDuration = 60
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -30,7 +32,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
   try {
     // Biten etüt saatleri anında görünsün
-    await syncEtutHistory(prisma).catch((e) => console.error("[etut-history] senkron başarısız", e))
+    // (en fazla birkaç saniye bekler; gecikirse kayıtlar bir sonraki açılışta görünür)
+    await syncEtutHistoryBeforeWrite(prisma)
 
     const weekParam = request.nextUrl.searchParams.get("week") ?? ""
     const today = isoDateTR()

@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from "next/server"
 import { requireStaffAccess } from "@/lib/auth/api-guard"
 import { requireSchoolScheduleRead } from "@/lib/schedules/read-access"
 import { prisma } from "@/lib/prisma"
+import { runWithoutEtutSync, syncEtutHistoryBeforeWrite } from "@/lib/schedules/etut-history/extension"
 
 export const dynamic = "force-dynamic"
+export const maxDuration = 60
 
 const SUGGESTION_DAYS = 120
 const MAX_UPDATES = 1000
@@ -138,17 +140,22 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: "Bazı atamalar bulunamadı; sayfayı yenileyin" }, { status: 404 })
     }
 
-    await prisma.$transaction(
-      async (tx) => {
-        for (const u of updates) {
-          await tx.studyGroupSession.update({ where: { id: u.id }, data: u.data })
-        }
-      },
-      { timeout: 30_000 }
+    // Biten etütleri eski konuyla geçmişe yaz; sonra konuları işlem içinde (senkronu tekrarlamadan) güncelle
+    await syncEtutHistoryBeforeWrite(prisma)
+    await runWithoutEtutSync(() =>
+      prisma.$transaction(
+        async (tx) => {
+          for (const u of updates) {
+            await tx.studyGroupSession.update({ where: { id: u.id }, data: u.data })
+          }
+        },
+        { maxWait: 10_000, timeout: 30_000 }
+      )
     )
     return NextResponse.json({ success: true, updated: updates.length })
   } catch (error) {
     console.error("[study-groups topics PATCH]", error)
-    return NextResponse.json({ error: "Konular kaydedilemedi" }, { status: 500 })
+    const detail = error instanceof Error ? error.message.split("\n").filter(Boolean).slice(-1)[0]?.slice(0, 200) : undefined
+    return NextResponse.json({ error: "Konular kaydedilemedi", detail }, { status: 500 })
   }
 }
