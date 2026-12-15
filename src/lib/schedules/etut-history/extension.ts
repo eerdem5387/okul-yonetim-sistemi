@@ -5,7 +5,6 @@
  *
  * Senkron hata verirse ya da gecikirse asıl yazma işlemi engellenmez (yalnızca günlüğe yazılır).
  */
-import { AsyncLocalStorage } from "node:async_hooks"
 import { Prisma, type PrismaClient } from "@prisma/client"
 import { syncEtutHistory } from "./sync"
 
@@ -45,13 +44,6 @@ const WAIT_BUDGET_MS = 3_000
 /** Bu süreden eski, bitmemiş senkron (ör. dondurulan sunucusuz örnekte kalmış) yok sayılır. */
 const STALE_MS = 30_000
 
-/** Bu blok içindeki yazmalar senkron çalıştırmaz (çağıran senkronu kendisi önceden yapmıştır). */
-const skipSync = new AsyncLocalStorage<boolean>()
-
-export function runWithoutEtutSync<T>(fn: () => Promise<T>): Promise<T> {
-  return skipSync.run(true, fn)
-}
-
 /**
  * Biten etüt saatlerini kaydeder; en fazla WAIT_BUDGET_MS bekler. Hata ya da gecikme yazmayı engellemez.
  * Toplu kayıt gibi işlemlerde işlemden (transaction) ÖNCE çağrılmalı.
@@ -69,11 +61,15 @@ export async function syncEtutHistoryBeforeWrite(client: PrismaClient): Promise<
       })
     inflight = { promise, startedAt: now }
   }
+  // Bekleme payı senkron başına bir kez harcanır: aynı senkronu bekleyen sonraki yazmalar (ör. toplu
+  // kayıttaki diğer satırlar) pay dolduysa hiç beklemez.
+  const remaining = WAIT_BUDGET_MS - (Date.now() - inflight.startedAt)
+  if (remaining <= 0) return
   let timer: ReturnType<typeof setTimeout> | undefined
   const timedOut = await Promise.race([
     inflight.promise.then(() => false),
     new Promise<boolean>((resolve) => {
-      timer = setTimeout(() => resolve(true), WAIT_BUDGET_MS)
+      timer = setTimeout(() => resolve(true), remaining)
     }),
   ])
   if (timer) clearTimeout(timer)
@@ -86,7 +82,7 @@ export function etutHistoryExtension(base: PrismaClient) {
     query: {
       $allModels: {
         async $allOperations({ model, operation, args, query }) {
-          if (model && WATCHED_MODELS.has(model) && WRITE_OPERATIONS.has(operation) && !skipSync.getStore()) {
+          if (model && WATCHED_MODELS.has(model) && WRITE_OPERATIONS.has(operation)) {
             await syncEtutHistoryBeforeWrite(base)
           }
           return query(args)
