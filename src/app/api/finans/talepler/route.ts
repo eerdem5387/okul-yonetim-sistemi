@@ -96,7 +96,7 @@ export async function POST(request: NextRequest) {
     const title = body.title?.trim() ?? ""
     const notes = body.notes?.trim() ?? ""
     if (title.length < 3) {
-      return NextResponse.json({ error: "Başlık en az 3 karakter olmalı." }, { status: 400 })
+      return NextResponse.json({ error: "Talep konusu en az 3 karakter olmalı." }, { status: 400 })
     }
     if (notes.length < 2) {
       return NextResponse.json({ error: "Açıklama en az 2 karakter olmalı." }, { status: 400 })

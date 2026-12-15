@@ -36,9 +36,11 @@ export async function upsertFinanceExpenseRequest(
   const payload = {
     muhasebeTenantId: tenantId,
     title: String(data.title ?? ""),
+    expenseItem: data.expenseItem == null || data.expenseItem === "" ? null : String(data.expenseItem),
     total: totalRaw == null || totalRaw === "" ? null : asDecimal(totalRaw),
     requesterName: String(data.requesterName ?? ""),
     channel: String(data.channel ?? "BANK"),
+    bankName: data.bankName == null || data.bankName === "" ? null : String(data.bankName),
     status: asStatus(data.status),
     notes: data.notes == null ? null : String(data.notes),
     createdById: data.createdById == null ? null : String(data.createdById),
@@ -112,6 +114,7 @@ export async function upsertFinanceCashbookEntry(
         ? null
         : Number(data.checkInstallments),
     incomeCategory: data.incomeCategory == null ? null : String(data.incomeCategory),
+    incomeItem: data.incomeItem == null || data.incomeItem === "" ? null : String(data.incomeItem),
     payerFirstName: data.payerFirstName == null ? null : String(data.payerFirstName),
     payerLastName: data.payerLastName == null ? null : String(data.payerLastName),
     payerIdentityNo: data.payerIdentityNo == null ? null : String(data.payerIdentityNo),

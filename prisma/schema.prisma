@@ -2599,10 +2599,14 @@ enum FinanceRequestStatus {
 model FinanceExpenseRequest {
   id                      String               @id // muhasebe ExpenseRequest.id
   muhasebeTenantId        String
+  /// Talep konusu (serbest metin)
   title                   String
+  /// Muhasebe formunda seçilen harcama kanalı (sabit kalem, ör. "Akbank - Pos Geliri"); eski taleplerde boş
+  expenseItem             String?
   total                   Decimal?             @db.Decimal(18, 2)
   requesterName           String
   channel                 String
+  bankName                String?
   status                  FinanceRequestStatus @default(PENDING)
   notes                   String?
   createdById             String?
@@ -2644,6 +2648,8 @@ model FinanceCashbookEntry {
   bankName          String?
   checkInstallments Int?
   incomeCategory    String?
+  /// Gelir formunda seçilen sabit kalem (ör. "Ziraat Bankası - EFT/Havale"); eski kayıtlarda boş
+  incomeItem        String?
   payerFirstName    String?
   payerLastName     String?
   payerIdentityNo   String?

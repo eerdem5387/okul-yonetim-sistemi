@@ -15,6 +15,8 @@ type Entry = {
   channel: string
   bankName: string | null
   incomeCategory: string | null
+  /** Muhasebe gelir formunda seçilen kalem (ör. "Akbank - Pos Geliri") */
+  incomeItem?: string | null
   payerFirstName: string | null
   payerLastName: string | null
   expenseTitle: string | null
@@ -29,6 +31,22 @@ const INCOME_TR: Record<string, string> = {
   TRIP: "Gezi",
   FOOD: "Yemek",
   OTHER: "Diğer",
+}
+
+const CHANNEL_TR: Record<string, string> = {
+  BANK: "Banka",
+  CHECK: "Çek",
+  CREDIT_CARD: "Kredi kartı / POS",
+  CASH: "Nakit",
+  PROMISSORY: "Senet",
+  TRANSFER: "Banka",
+}
+
+/** Kanal (+ kalem adında yoksa banka) */
+function channelText(e: Entry) {
+  const channel = CHANNEL_TR[e.channel] ?? e.channel
+  const bank = e.bankName && !e.incomeItem?.includes(e.bankName) ? e.bankName : null
+  return [channel, bank].filter(Boolean).join(" · ")
 }
 
 const AYLAR_TR = [
@@ -163,7 +181,9 @@ export default function FinansGelirGiderPage() {
 
   function title(e: Entry) {
     if (e.side === "INCOME") {
-      const cat = e.incomeCategory ? INCOME_TR[e.incomeCategory] ?? e.incomeCategory : "Gelir"
+      const cat =
+        e.incomeItem ||
+        (e.incomeCategory ? INCOME_TR[e.incomeCategory] ?? e.incomeCategory : "Gelir")
       const name = [e.payerFirstName, e.payerLastName].filter(Boolean).join(" ")
       return name ? `${cat} · ${name}` : cat
     }
@@ -201,8 +221,7 @@ export default function FinansGelirGiderPage() {
                     <div>
                       <p className="font-medium text-slate-800">{title(e)}</p>
                       <p className="text-xs text-slate-500">
-                        {e.channel}
-                        {e.bankName ? ` · ${e.bankName}` : ""} ·{" "}
+                        {channelText(e)} ·{" "}
                         {new Date(e.occurredAt).toLocaleDateString("tr-TR")}
                       </p>
                     </div>
@@ -225,7 +244,7 @@ export default function FinansGelirGiderPage() {
                     <div>
                       <p className="font-medium text-slate-800">{title(e)}</p>
                       <p className="text-xs text-slate-500">
-                        {e.channel}
+                        {channelText(e)}
                         {e.invoiceNo ? ` · Fatura: ${e.invoiceNo}` : ""} ·{" "}
                         {new Date(e.occurredAt).toLocaleDateString("tr-TR")}
                       </p>

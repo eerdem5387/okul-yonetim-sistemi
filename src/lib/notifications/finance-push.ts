@@ -26,12 +26,16 @@ function formatTry(total: FinanceExpenseRequest["total"]): string | null {
   }).format(n)
 }
 
-function buildBody(row: Pick<FinanceExpenseRequest, "title" | "requesterName" | "channel" | "total" | "notes">): string {
+function buildBody(
+  row: Pick<FinanceExpenseRequest, "title" | "requesterName" | "channel" | "total" | "notes"> & {
+    expenseItem?: string | null
+  },
+): string {
   const parts = [
     row.requesterName?.trim() || null,
     row.title?.trim() || null,
     formatTry(row.total),
-    channelLabel(row.channel),
+    row.expenseItem?.trim() || channelLabel(row.channel),
   ].filter(Boolean) as string[]
 
   let body = parts.join(" · ")
@@ -49,6 +53,7 @@ type PushRow = Pick<
   FinanceExpenseRequest,
   "id" | "title" | "requesterName" | "channel" | "total" | "notes" | "status"
 > & {
+  expenseItem?: string | null
   founderApprovedByName?: string | null
   principalApprovedByName?: string | null
 }

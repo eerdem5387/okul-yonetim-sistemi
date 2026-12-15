@@ -32,11 +32,19 @@ function channelLabel(channel: string) {
   return CHANNEL_TR[channel] ?? channel
 }
 
+/** Muhasebede seçilen harcama kanalı (kalem); eski taleplerde kanal + banka. */
+function requestChannelText(r: Pick<RequestRow, "expenseItem" | "channel" | "bankName">) {
+  if (r.expenseItem) return r.expenseItem
+  return [channelLabel(r.channel), r.bankName].filter(Boolean).join(" · ")
+}
+
 type RequestRow = {
   id: string
   title: string
+  expenseItem?: string | null
   requesterName: string
   channel: string
+  bankName?: string | null
   status: "PENDING" | "APPROVED" | "COMPLETED" | "REJECTED"
   total: string | number | null
   notes: string | null
@@ -131,7 +139,7 @@ export default function FinansTaleplerPage() {
     if (!editing) return
     const title = editTitle.trim()
     const notes = editNotes.trim()
-    if (title.length < 3) return setEditError("Başlık en az 3 karakter olmalı.")
+    if (title.length < 3) return setEditError("Talep konusu en az 3 karakter olmalı.")
     if (notes.length < 2) return setEditError("Açıklama en az 2 karakter olmalı.")
     setSavingEdit(true)
     setEditError(null)
@@ -182,7 +190,7 @@ export default function FinansTaleplerPage() {
                   <div>
                     <h2 className="font-semibold text-slate-900">{r.title}</h2>
                     <p className="text-sm text-slate-500">
-                      {r.requesterName} · {channelLabel(r.channel)}
+                      {r.requesterName} · {requestChannelText(r)}
                     </p>
                     {r.notes ? <p className="mt-1 text-sm text-slate-600">{r.notes}</p> : null}
                   </div>
@@ -259,12 +267,12 @@ export default function FinansTaleplerPage() {
           <DialogHeader>
             <DialogTitle>Talebi düzenle</DialogTitle>
             <DialogDescription>
-              Başlık veya açıklamadaki hatayı onaydan önce düzeltin. Değişiklik muhasebeye de yansır.
+              Talep konusu veya açıklamadaki hatayı onaydan önce düzeltin. Değişiklik muhasebeye de yansır.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="talep-baslik">Başlık</Label>
+              <Label htmlFor="talep-baslik">Talep konusu</Label>
               <Input
                 id="talep-baslik"
                 value={editTitle}
