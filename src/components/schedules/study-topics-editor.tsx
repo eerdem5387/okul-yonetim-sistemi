@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from "react"
-import { AlertCircle, CalendarClock, Check, ChevronDown, History, Keyboard, Loader2, RotateCcw, Save } from "lucide-react"
+import { AlertCircle, CalendarClock, Check, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, CopyCheck, History, Keyboard, Loader2, RotateCcw, Save } from "lucide-react"
 import { notify } from "@/lib/notify"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -41,6 +41,7 @@ const minutes = (t: string) => {
   const [h, m] = t.slice(0, 5).split(":").map(Number)
   return h * 60 + (m || 0)
 }
+const blockKey = (r: Pick<Row, "dayOfWeek" | "group">) => `${r.dayOfWeek}|${r.group.id}`
 const jsDow = (d: Date) => (d.getDay() === 0 ? 7 : d.getDay())
 const plusDays = (d: Date, n: number) => {
   const x = new Date(d)
@@ -213,25 +214,59 @@ export function StudyTopicsEditor({
         .sort(
           (a, b) =>
             a.dayOfWeek - b.dayOfWeek ||
-            a.startTime.localeCompare(b.startTime) ||
-            a.group.name.localeCompare(b.group.name, "tr", { numeric: true })
+            a.group.name.localeCompare(b.group.name, "tr", { numeric: true }) ||
+            a.group.id.localeCompare(b.group.id) ||
+            a.startTime.localeCompare(b.startTime)
         ),
     [baseFiltered, day, staleOnly, valueOf, changedIds]
   )
+
+  // ÖÇG blokları: aynı gün + aynı grup (genelde iki etüt saati) tek açılır satırda
+  const [open, setOpen] = useState<Set<string>>(new Set())
+  // Arama ya da "girilmemiş" filtresi açıkken eşleşen bloklar kendiliğinden açık
+  const forceOpen = !!search.trim() || staleOnly
+  const isOpen = (key: string) => forceOpen || open.has(key)
+  const blocks = useMemo(() => {
+    const out: { key: string; rows: Row[]; first: number }[] = []
+    visible.forEach((r, i) => {
+      const key = blockKey(r)
+      const last = out[out.length - 1]
+      if (last && last.key === key) last.rows.push(r)
+      else out.push({ key, rows: [r], first: i })
+    })
+    return out
+  }, [visible])
+  const toggle = (key: string) =>
+    setOpen((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  const allOpen = blocks.length > 0 && blocks.every((b) => open.has(b.key))
 
   const setDraft = (r: Row, patch: Partial<Draft>) => {
     setJustSaved((s) => (s.has(r.id) ? new Set([...s].filter((x) => x !== r.id)) : s))
     setDrafts((prev) => ({ ...prev, [r.id]: { ...valueOf(r), ...patch } }))
   }
 
+  /** Satırın konu kutusuna geç; satır kapalı bir ÖÇG'deyse önce o ÖÇG'yi aç. */
   const focusRow = (index: number) => {
     const target = visible[index]
     if (!target) return
-    const el = topicRefs.current.get(target.id)
-    if (el) {
-      el.focus()
-      el.select()
+    const focus = () => {
+      const el = topicRefs.current.get(target.id)
+      if (el) {
+        el.focus()
+        el.select()
+        el.scrollIntoView({ block: "nearest" })
+      }
     }
+    const key = blockKey(target)
+    if (!isOpen(key)) {
+      setOpen((prev) => new Set(prev).add(key))
+      requestAnimationFrame(() => requestAnimationFrame(focus))
+    } else focus()
   }
 
   const save = useCallback(async () => {
@@ -453,10 +488,26 @@ export function StudyTopicsEditor({
         <EmptyState title={staleOnly ? "Sıradaki konusu girilmemiş ÖÇG yok" : "Filtrelere uyan ÖÇG yok"} />
       ) : (
         <div className="overflow-x-auto rounded-2xl bg-white shadow-sm">
-          <table className="w-full min-w-[920px] table-fixed text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-2.5">
+            <p className="text-xs text-gray-500">
+              <span className="font-semibold text-gray-700">{blocks.length}</span> ÖÇG ·{" "}
+              <span className="font-semibold text-gray-700">{visible.length}</span> etüt saati
+              {forceOpen && " · filtre açıkken eşleşen ÖÇG'ler açık gösterilir"}
+            </p>
+            {!forceOpen && (
+              <button
+                type="button"
+                onClick={() => setOpen(allOpen ? new Set() : new Set(blocks.map((b) => b.key)))}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-gray-200 px-2.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+              >
+                {allOpen ? <ChevronsDownUp className="h-3.5 w-3.5" /> : <ChevronsUpDown className="h-3.5 w-3.5" />}
+                {allOpen ? "Tümünü kapat" : "Tümünü aç"}
+              </button>
+            )}
+          </div>
+          <table className="w-full min-w-[860px] table-fixed text-sm">
             <colgroup>
               <col className="w-[8.5rem]" />
-              <col className="w-[13rem]" />
               <col className="w-[12rem]" />
               <col />
               <col className="w-[14rem]" />
@@ -464,127 +515,214 @@ export function StudyTopicsEditor({
             <thead className="bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
               <tr>
                 <th className="px-4 py-2.5">Saat</th>
-                <th className="px-3 py-2.5">Grup</th>
                 <th className="px-3 py-2.5">Öğretmen</th>
                 <th className="px-3 py-2.5">Konu</th>
                 <th className="px-3 py-2.5 pr-4">Derslik</th>
               </tr>
             </thead>
             <tbody>
-              {visible.map((r, i) => {
-                const v = valueOf(r)
-                const isChanged = changedIds.has(r.id)
-                const stale = isStale(r, v.topic)
-                const empty = emptyTopicIds.has(r.id)
-                const timing = rowTiming(r, now)
+              {blocks.map((b, bi) => {
+                const g = b.rows[0].group
+                const opened = isOpen(b.key)
                 const dayHeader =
-                  day === "all" && (i === 0 || visible[i - 1].dayOfWeek !== r.dayOfWeek)
-                    ? { name: DAY_NAMES[r.dayOfWeek % 7], date: LONG_DATE.format(dayDate(r.dayOfWeek)), isToday: r.dayOfWeek === today }
+                  day === "all" && (bi === 0 || blocks[bi - 1].rows[0].dayOfWeek !== b.rows[0].dayOfWeek)
+                    ? {
+                        name: DAY_NAMES[b.rows[0].dayOfWeek % 7],
+                        date: LONG_DATE.format(dayDate(b.rows[0].dayOfWeek)),
+                        isToday: b.rows[0].dayOfWeek === today,
+                      }
                     : null
-                const roomChanged = v.room.trim() !== (r.room ?? "").trim()
+                const teachersInBlock = [...new Set(b.rows.map((r) => teacherName(r.teacher)))]
+                const blockChanged = b.rows.filter((r) => changedIds.has(r.id)).length
+                const blockStale = b.rows.filter((r) => isStale(r, valueOf(r).topic)).length
+                const blockEmpty = b.rows.some((r) => emptyTopicIds.has(r.id))
+                const blockSaved = b.rows.some((r) => justSaved.has(r.id)) && blockChanged === 0
+                const running = b.rows.some((r) => rowTiming(r, now).state === "running")
                 return (
-                  <FragmentRow key={r.id} dayHeader={dayHeader}>
-                    <tr
-                      className={cn(
-                        "border-t border-gray-100 align-top",
-                        isChanged ? "bg-amber-50/60" : justSaved.has(r.id) ? "bg-emerald-50/50" : "hover:bg-gray-50/60"
-                      )}
-                    >
-                      <td className="px-4 py-3">
-                        <div className="whitespace-nowrap font-medium tabular-nums text-gray-900">
-                          {hhmm(r.startTime)}–{hhmm(r.endTime)}
-                        </div>
-                        {timing.state && <TimingBadge state={timing.state} next={timing.appliesTo} />}
-                      </td>
-                      <td className="px-3 py-3">
-                        <div className="truncate font-medium text-gray-900" title={r.group.name}>
-                          {r.group.name}
-                        </div>
-                        <div className="mt-0.5 text-xs text-gray-500">
-                          {r.group.gradeLevels.length ? formatClubGradeLevels(r.group.gradeLevels) : "Tüm düzeyler"} ·{" "}
-                          {r.group.studentCount} öğrenci
-                        </div>
-                      </td>
-                      <td className="px-3 py-3">
-                        <div className="truncate text-gray-900" title={teacherName(r.teacher)}>
-                          {teacherName(r.teacher)}
-                        </div>
-                        {r.teacher.subject && (
-                          <div className="mt-0.5 truncate text-xs text-gray-500" title={r.teacher.subject}>
-                            {r.teacher.subject}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="relative">
-                          <input
-                            ref={(el) => {
-                              if (el) topicRefs.current.set(r.id, el)
-                              else topicRefs.current.delete(r.id)
-                            }}
-                            aria-label={`${r.group.name} ${DAY_NAMES[r.dayOfWeek % 7]} ${hhmm(r.startTime)} konusu`}
-                            list={`topic-sugg-${r.teacher.id}`}
-                            value={v.topic}
-                            onChange={(e) => setDraft(r, { topic: e.target.value })}
-                            onKeyDown={(e) => onTopicKey(e, i)}
-                            onPaste={(e) => onTopicPaste(e, i)}
-                            onFocus={(e) => e.currentTarget.select()}
-                            title={v.topic}
-                            className={cn(
-                              "h-10 w-full rounded-lg border bg-white px-3 pr-9 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2",
-                              empty
-                                ? "border-rose-300 focus:ring-rose-200"
-                                : isChanged && v.topic.trim() !== r.topic.trim()
-                                  ? "border-amber-400 focus:ring-amber-200"
-                                  : "border-gray-200 focus:ring-indigo-200"
-                            )}
-                            placeholder="Konu yazın"
+                  <FragmentRow key={b.key} dayHeader={dayHeader}>
+                    <tr className={cn("border-t border-gray-200", opened ? "bg-indigo-50/40" : "hover:bg-gray-50")}>
+                      <td colSpan={4} className="p-0">
+                        <button
+                          type="button"
+                          aria-expanded={opened}
+                          onClick={() => !forceOpen && toggle(b.key)}
+                          className="flex w-full items-center gap-3 px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
+                        >
+                          <ChevronRight
+                            className={cn("h-4 w-4 shrink-0 text-gray-400 transition-transform", opened && "rotate-90 text-indigo-600")}
                           />
-                          {justSaved.has(r.id) && !isChanged && (
-                            <Check className="absolute right-3 top-3 h-4 w-4 text-emerald-600" aria-label="Kaydedildi" />
-                          )}
-                        </div>
-                        {r.last?.topic && (
-                          <div className="mt-1.5 flex min-w-0 items-center gap-1.5 text-xs text-gray-500">
-                            <History className="h-3.5 w-3.5 shrink-0" />
-                            <span className="shrink-0">Son işlenen ({SHORT_DATE.format(new Date(`${r.last.date}T00:00:00Z`))}):</span>
-                            <span className="truncate text-gray-700" title={r.last.topic}>
-                              {r.last.topic}
-                            </span>
-                            {stale ? (
-                              <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-px text-[11px] font-semibold text-amber-800">
-                                değişmedi
+                          <span className="min-w-0 flex-1">
+                            <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                              <span className="font-semibold text-gray-900">{g.name}</span>
+                              <span className="text-xs text-gray-500">
+                                {g.gradeLevels.length ? formatClubGradeLevels(g.gradeLevels) : "Tüm düzeyler"} · {g.studentCount} öğrenci
                               </span>
-                            ) : v.topic.trim() !== r.last.topic.trim() ? (
-                              <button
-                                type="button"
-                                className="shrink-0 font-medium text-indigo-600 hover:underline"
-                                onClick={() => copyLast(r)}
-                                title="Son işlenen konuyu tekrar yaz"
-                              >
-                                Tekrarla
-                              </button>
-                            ) : null}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-3 py-2.5 pr-4">
-                        <input
-                          aria-label={`${r.group.name} dersliği`}
-                          list="study-room-sugg"
-                          value={v.room}
-                          onChange={(e) => setDraft(r, { room: e.target.value })}
-                          title={v.room}
-                          className={cn(
-                            "h-10 w-full rounded-lg border bg-white px-3 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2",
-                            isChanged && roomChanged
-                              ? "border-amber-400 focus:ring-amber-200"
-                              : "border-gray-200 focus:ring-indigo-200"
-                          )}
-                          placeholder="Derslik"
-                        />
+                              <span className="text-xs text-gray-500">· {teachersInBlock.join(", ")}</span>
+                            </span>
+                            {!opened && (
+                              <span className="mt-1 flex flex-col gap-0.5 text-xs text-gray-600">
+                                {b.rows.map((r) => (
+                                  <span key={r.id} className="flex min-w-0 gap-2">
+                                    <span className="shrink-0 tabular-nums text-gray-400">{hhmm(r.startTime)}</span>
+                                    <span className={cn("truncate", changedIds.has(r.id) && "font-medium text-amber-800")}>
+                                      {valueOf(r).topic || "—"}
+                                    </span>
+                                  </span>
+                                ))}
+                              </span>
+                            )}
+                          </span>
+                          <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                            {running && (
+                              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                                Şu an işleniyor
+                              </span>
+                            )}
+                            {blockEmpty && (
+                              <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700">Konu boş</span>
+                            )}
+                            {blockChanged > 0 && (
+                              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                                {blockChanged} değişiklik
+                              </span>
+                            )}
+                            {blockSaved && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                                <Check className="h-3 w-3" /> Kaydedildi
+                              </span>
+                            )}
+                            {blockStale > 0 && blockChanged === 0 && (
+                              <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600">
+                                {blockStale} konu değişmedi
+                              </span>
+                            )}
+                            <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-gray-500 ring-1 ring-inset ring-gray-200">
+                              {b.rows.length} saat
+                            </span>
+                          </span>
+                        </button>
                       </td>
                     </tr>
+                    {opened &&
+                      b.rows.map((r, ri) => {
+                        const i = b.first + ri
+                        const v = valueOf(r)
+                        const isChanged = changedIds.has(r.id)
+                        const stale = isStale(r, v.topic)
+                        const empty = emptyTopicIds.has(r.id)
+                        const timing = rowTiming(r, now)
+                        const roomChanged = v.room.trim() !== (r.room ?? "").trim()
+                        const prev = ri > 0 ? valueOf(b.rows[ri - 1]) : null
+                        return (
+                          <tr
+                            key={r.id}
+                            className={cn(
+                              "align-top",
+                              isChanged ? "bg-amber-50/60" : justSaved.has(r.id) ? "bg-emerald-50/50" : "bg-white"
+                            )}
+                          >
+                            <td className="py-3 pl-11 pr-2">
+                              <div className="whitespace-nowrap font-medium tabular-nums text-gray-900">
+                                {hhmm(r.startTime)}–{hhmm(r.endTime)}
+                              </div>
+                              {timing.state && <TimingBadge state={timing.state} next={timing.appliesTo} />}
+                            </td>
+                            <td className="px-3 py-3">
+                              <div className="truncate text-gray-900" title={teacherName(r.teacher)}>
+                                {teacherName(r.teacher)}
+                              </div>
+                              {r.teacher.subject && (
+                                <div className="mt-0.5 truncate text-xs text-gray-500" title={r.teacher.subject}>
+                                  {r.teacher.subject}
+                                </div>
+                              )}
+                            </td>
+                            <td className="px-3 py-2.5">
+                              <div className="relative">
+                                <input
+                                  ref={(el) => {
+                                    if (el) topicRefs.current.set(r.id, el)
+                                    else topicRefs.current.delete(r.id)
+                                  }}
+                                  aria-label={`${g.name} ${DAY_NAMES[r.dayOfWeek % 7]} ${hhmm(r.startTime)} konusu`}
+                                  list={`topic-sugg-${r.teacher.id}`}
+                                  value={v.topic}
+                                  onChange={(e) => setDraft(r, { topic: e.target.value })}
+                                  onKeyDown={(e) => onTopicKey(e, i)}
+                                  onPaste={(e) => onTopicPaste(e, i)}
+                                  onFocus={(e) => e.currentTarget.select()}
+                                  title={v.topic}
+                                  className={cn(
+                                    "h-10 w-full rounded-lg border bg-white px-3 pr-9 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2",
+                                    empty
+                                      ? "border-rose-300 focus:ring-rose-200"
+                                      : isChanged && v.topic.trim() !== r.topic.trim()
+                                        ? "border-amber-400 focus:ring-amber-200"
+                                        : "border-gray-200 focus:ring-indigo-200"
+                                  )}
+                                  placeholder="Konu yazın"
+                                />
+                                {justSaved.has(r.id) && !isChanged && (
+                                  <Check className="absolute right-3 top-3 h-4 w-4 text-emerald-600" aria-label="Kaydedildi" />
+                                )}
+                              </div>
+                              <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
+                                {prev && prev.topic.trim() && prev.topic.trim() !== v.topic.trim() && (
+                                  <button
+                                    type="button"
+                                    className="inline-flex shrink-0 items-center gap-1 font-medium text-indigo-600 hover:underline"
+                                    onClick={() => setDraft(r, { topic: prev.topic })}
+                                    title={`Üstteki saatin konusu: ${prev.topic}`}
+                                  >
+                                    <CopyCheck className="h-3.5 w-3.5" /> Üst saatle aynı yap
+                                  </button>
+                                )}
+                                {r.last?.topic && (
+                                  <span className="flex min-w-0 items-center gap-1.5">
+                                    <History className="h-3.5 w-3.5 shrink-0" />
+                                    <span className="shrink-0">
+                                      Son işlenen ({SHORT_DATE.format(new Date(`${r.last.date}T00:00:00Z`))}):
+                                    </span>
+                                    <span className="truncate text-gray-700" title={r.last.topic}>
+                                      {r.last.topic}
+                                    </span>
+                                    {stale ? (
+                                      <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-px text-[11px] font-semibold text-amber-800">
+                                        değişmedi
+                                      </span>
+                                    ) : v.topic.trim() !== r.last.topic.trim() ? (
+                                      <button
+                                        type="button"
+                                        className="shrink-0 font-medium text-indigo-600 hover:underline"
+                                        onClick={() => copyLast(r)}
+                                        title="Son işlenen konuyu tekrar yaz"
+                                      >
+                                        Tekrarla
+                                      </button>
+                                    ) : null}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-3 py-2.5 pr-4">
+                              <input
+                                aria-label={`${g.name} ${hhmm(r.startTime)} dersliği`}
+                                list="study-room-sugg"
+                                value={v.room}
+                                onChange={(e) => setDraft(r, { room: e.target.value })}
+                                title={v.room}
+                                className={cn(
+                                  "h-10 w-full rounded-lg border bg-white px-3 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2",
+                                  isChanged && roomChanged
+                                    ? "border-amber-400 focus:ring-amber-200"
+                                    : "border-gray-200 focus:ring-indigo-200"
+                                )}
+                                placeholder="Derslik"
+                              />
+                            </td>
+                          </tr>
+                        )
+                      })}
                   </FragmentRow>
                 )
               })}
@@ -594,7 +732,7 @@ export function StudyTopicsEditor({
             <span className="flex items-center gap-1.5 font-medium text-gray-600">
               <Keyboard className="h-3.5 w-3.5" /> Kısayollar
             </span>
-            <span><Kbd>Enter</Kbd> alttaki satır</span>
+            <span><Kbd>Enter</Kbd> sonraki saat (sonraki ÖÇG kendiliğinden açılır)</span>
             <span><Kbd>↑</Kbd> <Kbd>↓</Kbd> satırlar arası</span>
             <span><Kbd>Esc</Kbd> satırı geri al</span>
             <span><Kbd>Ctrl/⌘ S</Kbd> kaydet</span>
@@ -743,7 +881,7 @@ function FragmentRow({
     <>
       {dayHeader && (
         <tr className="border-t border-gray-200 bg-gray-50">
-          <td colSpan={5} className="px-4 py-2">
+          <td colSpan={4} className="px-4 py-2">
             <span className="text-sm font-semibold text-gray-900">{dayHeader.name}</span>
             <span className="ml-2 text-xs text-gray-500">{dayHeader.date}</span>
             {dayHeader.isToday && (
