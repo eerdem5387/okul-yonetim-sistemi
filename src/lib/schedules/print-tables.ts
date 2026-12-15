@@ -1,3 +1,5 @@
+import { desktopBridge } from "@/lib/desktop"
+
 function escapeHtml(text: string): string {
   return text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!)
 }
@@ -83,6 +85,15 @@ export function printTables(root: ParentNode | null, title: string): boolean {
     const win = frame.contentWindow
     if (!win) return
     fitSections(frame.contentDocument!)
+    // Masaüstü uygulaması: iframe içinden yazdırma desteklenmez, hazırlanan sayfa uygulamanın
+    // yazdırma penceresinde açılır
+    const desktop = desktopBridge()
+    if (desktop) {
+      const page = `<!doctype html>${frame.contentDocument!.documentElement.outerHTML}`
+      frame.remove()
+      desktop.printHtml(page, title).catch(() => {})
+      return
+    }
     win.onafterprint = () => frame.remove()
     win.focus()
     win.print()
