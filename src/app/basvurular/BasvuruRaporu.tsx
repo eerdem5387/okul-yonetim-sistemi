@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { BarChart3, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { AKTIF_BURSLULUK_DONEM, AKTIF_OTURUMLAR, donemEtiketi, sinavOturumuEtiketi } from "@/lib/bursluluk"
+import { SinifOkulSutunGrafigi } from "./SinifOkulSutunGrafigi"
 
 /** Raporun ihtiyaç duyduğu başvuru alanları */
 export type RaporBasvuru = {
@@ -51,7 +52,7 @@ const gunEtiketi = (k: string) => {
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("tr-TR", { day: "numeric", month: "short", timeZone: "UTC" })
 }
 
-type Ipucu = { x: number; y: number; baslik: string; satirlar: string[] } | null
+type Ipucu = { x: number; y: number; alt: number; baslik: string; satirlar: string[] } | null
 
 export function RaporButonu({ onClick }: { onClick: () => void }) {
   return (
@@ -166,7 +167,7 @@ export function BasvuruRaporu({
 
   const goster = (e: React.MouseEvent | React.FocusEvent, baslik: string, satirlar: string[]) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    setIpucu({ x: r.left + r.width / 2, y: r.top, baslik, satirlar })
+    setIpucu({ x: r.left + r.width / 2, y: r.top, alt: r.bottom, baslik, satirlar })
   }
   const gizle = () => setIpucu(null)
 
@@ -211,6 +212,9 @@ export function BasvuruRaporu({
         </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
+          {/* 0) Sütun grafik: okul × sınıf düzeyi */}
+          {secili.length > 0 ? <SinifOkulSutunGrafigi okullar={okullar} siniflar={sutunlar} goster={goster} gizle={gizle} /> : null}
+
           {/* Özet */}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {[
@@ -403,8 +407,16 @@ export function BasvuruRaporu({
       {ipucu ? (
         <div
           role="tooltip"
-          className="pointer-events-none fixed z-[90] max-w-[260px] -translate-x-1/2 -translate-y-full rounded-lg bg-gray-900 px-3 py-2 text-xs text-white shadow-lg"
-          style={{ left: Math.min(Math.max(ipucu.x, 140), window.innerWidth - 140), top: ipucu.y - 6 }}
+          className={`pointer-events-none fixed z-[90] max-w-[260px] -translate-x-1/2 rounded-lg bg-gray-900 px-3 py-2 text-xs text-white shadow-lg ${
+            ipucu.y > 40 + 18 * (ipucu.satirlar.length + 1) ? "-translate-y-full" : ""
+          }`}
+          style={{
+            left: Math.min(Math.max(ipucu.x, 140), window.innerWidth - 140),
+            top:
+              ipucu.y > 40 + 18 * (ipucu.satirlar.length + 1)
+                ? ipucu.y - 6
+                : Math.min(ipucu.alt + 6, window.innerHeight - 40 - 18 * (ipucu.satirlar.length + 1)),
+          }}
         >
           <p className="font-semibold">{ipucu.baslik}</p>
           {ipucu.satirlar.map((s) => <p key={s} className="text-gray-200">{s}</p>)}
