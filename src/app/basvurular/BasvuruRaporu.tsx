@@ -1,10 +1,11 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import { BarChart3, X } from "lucide-react"
+import { BarChart3, Download, FileSpreadsheet, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { AKTIF_BURSLULUK_DONEM, AKTIF_OTURUMLAR, donemEtiketi, sinavOturumuEtiketi } from "@/lib/bursluluk"
 import { SinifOkulSutunGrafigi } from "./SinifOkulSutunGrafigi"
+import { araliktakiler, bugunAnahtari, gunAnahtari, okulParcala, raporExceliIndir } from "./raporExcel"
 
 /** Raporun ihtiyaç duyduğu başvuru alanları */
 export type RaporBasvuru = {
@@ -29,24 +30,12 @@ const KADEMELER = [
 const RAMPA = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]
 const MAVI = "#257de0"
 
-/** "Rize - Merkez - Kurtuluş İlkokulu" → { ilce: "Merkez", ad: "Kurtuluş İlkokulu" } */
-function okulParcala(okul: string): { ilce: string; ad: string } {
-  const p = okul.split(" - ")
-  if (p.length >= 3) return { ilce: p[1], ad: p.slice(2).join(" - ") }
-  return { ilce: "Diğer", ad: okul || "Belirtilmedi" }
-}
-
 function rampaRengi(deger: number, enBuyuk: number): { bg: string; fg: string } {
   if (deger <= 0) return { bg: "transparent", fg: "#9ca3af" }
   const i = enBuyuk <= 1 ? 3 : Math.min(RAMPA.length - 1, Math.floor(((deger - 1) / (enBuyuk - 1)) * (RAMPA.length - 1) + 0.0001))
   return { bg: RAMPA[i], fg: i >= 3 ? "#ffffff" : "#0e3d7e" }
 }
 
-const gunAnahtari = (iso: string) => {
-  const d = new Date(iso)
-  const tr = new Date(d.getTime() + 3 * 3600 * 1000)
-  return tr.toISOString().slice(0, 10)
-}
 const gunEtiketi = (k: string) => {
   const [y, m, d] = k.split("-").map(Number)
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("tr-TR", { day: "numeric", month: "short", timeZone: "UTC" })
@@ -174,6 +163,52 @@ export function BasvuruRaporu({
   const filtreVar = Boolean(ilce || oturum || sinif)
   const enCokOkul = okullar[0]
 
+  // Excel: varsayılan aralık ilk başvuru gününden bugüne
+  const bugun = bugunAnahtari()
+  const ilkGun = useMemo(
+    () => basvurular.reduce((en, b) => { const g = gunAnahtari(b.createdAt); return !en || g < en ? g : en }, "") || bugun,
+    [basvurular, bugun]
+  )
+  const [excelAcik, setExcelAcik] = useState(false)
+  const [excelBas, setExcelBas] = useState("")
+  const [excelBit, setExcelBit] = useState("")
+  const [excelHazirlaniyor, setExcelHazirlaniyor] = useState(false)
+  const [excelHata, setExcelHata] = useState("")
+  useEffect(() => {
+    if (excelAcik) {
+      setExcelBas(ilkGun)
+      setExcelBit(bugun)
+      setExcelHata("")
+    }
+  }, [excelAcik, ilkGun, bugun])
+  const excelSayisi = excelBas && excelBit ? araliktakiler(secili, excelBas, excelBit).length : 0
+
+  const excelIndir = async () => {
+    setExcelHazirlaniyor(true)
+    setExcelHata("")
+    try {
+      const o = oturum ? AKTIF_OTURUMLAR.find((x) => x.key === oturum) : undefined
+      const filtreler = [
+        ilce ? `İlçe: ${ilce}` : "",
+        o ? `Oturum: ${sinavOturumuEtiketi(o.gun, o.oturum)}` : "",
+        sinif ? `Sınıf: ${sinif}` : "",
+      ].filter(Boolean)
+      await raporExceliIndir({
+        basvurular: secili,
+        siniflar: sutunlar,
+        donemEtiket: donemEtiketi(donem),
+        baslangic: excelBas,
+        bitis: excelBit,
+        filtreAciklama: filtreler.length ? filtreler.join(" · ") : "Tüm ilçe, oturum ve sınıflar",
+      })
+    } catch (e) {
+      console.error("Excel oluşturulamadı", e)
+      setExcelHata("Excel dosyası oluşturulamadı. Lütfen tekrar deneyin.")
+    } finally {
+      setExcelHazirlaniyor(false)
+    }
+  }
+
   return (
     <div className="fixed inset-0 z-[80] flex items-stretch justify-center bg-black/50 sm:p-4" role="dialog" aria-modal="true" aria-label="Detaylı başvuru raporu">
       <div className="flex h-full w-full max-w-[1400px] flex-col overflow-hidden bg-slate-50 sm:rounded-xl sm:shadow-2xl">
@@ -183,10 +218,79 @@ export function BasvuruRaporu({
             <h2 className="text-lg font-bold text-gray-900 sm:text-xl">Detaylı Başvuru Raporu</h2>
             <p className="text-xs text-gray-500 sm:text-sm">{donemEtiketi(donem)} dönemi · {basvurular.length} başvuru</p>
           </div>
-          <Button ref={kapatRef} type="button" variant="outline" size="sm" onClick={onClose} aria-label="Raporu kapat">
-            <X className="h-4 w-4" />
-          </Button>
+          <div className="flex shrink-0 items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setExcelAcik((v) => !v)}
+              aria-expanded={excelAcik}
+              className="border-green-600 text-green-700 hover:bg-green-50"
+            >
+              <FileSpreadsheet className="mr-1.5 h-4 w-4" />
+              Excel İndir
+            </Button>
+            <Button ref={kapatRef} type="button" variant="outline" size="sm" onClick={onClose} aria-label="Raporu kapat">
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
         </div>
+
+        {/* Excel: tarih aralığı seçimi */}
+        {excelAcik ? (
+          <div className="border-b bg-green-50/60 px-4 py-3 sm:px-6">
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="text-xs font-medium text-gray-700">
+                Başlangıç
+                <input
+                  type="date"
+                  value={excelBas}
+                  min={ilkGun}
+                  max={excelBit}
+                  onChange={(e) => setExcelBas(e.target.value)}
+                  className="mt-1 block h-9 w-auto rounded-lg border border-gray-300 bg-white px-3 text-sm"
+                />
+              </label>
+              <label className="text-xs font-medium text-gray-700">
+                Bitiş
+                <input
+                  type="date"
+                  value={excelBit}
+                  min={excelBas}
+                  max={bugun}
+                  onChange={(e) => setExcelBit(e.target.value)}
+                  className="mt-1 block h-9 w-auto rounded-lg border border-gray-300 bg-white px-3 text-sm"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  setExcelBas(ilkGun)
+                  setExcelBit(bugun)
+                }}
+                className="h-9 rounded-lg px-3 text-sm text-blue-700 hover:bg-blue-50"
+              >
+                Başvuru başlangıcından bugüne
+              </button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={excelHazirlaniyor || !excelBas || !excelBit || excelBas > excelBit || excelSayisi === 0}
+                onClick={excelIndir}
+                className="h-9 bg-green-600 text-white hover:bg-green-700"
+              >
+                <Download className="mr-1.5 h-4 w-4" />
+                {excelHazirlaniyor ? "Hazırlanıyor…" : `İndir (${excelSayisi} başvuru)`}
+              </Button>
+            </div>
+            <p className="mt-2 text-xs text-gray-600">
+              Tablo, seçilen tarihler arasında yapılan başvurularla oluşturulur (iki gün de dahil).
+              {filtreVar ? " Yukarıda seçili ilçe / oturum / sınıf filtreleri de uygulanır." : ""} Dosyada okul × sınıf tablosu ile sınıf, ilçe ve
+              günlük özet sayfaları bulunur.
+            </p>
+            {excelHata ? <p className="mt-1 text-xs text-red-600">{excelHata}</p> : null}
+          </div>
+        ) : null}
 
         {/* Filtreler: tek satır */}
         <div className="flex flex-wrap items-center gap-2 border-b bg-white px-4 py-2.5 sm:px-6">
