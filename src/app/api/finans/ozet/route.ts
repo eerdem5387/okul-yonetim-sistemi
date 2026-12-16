@@ -3,7 +3,8 @@ import type { NextRequest } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { resolveStaffActor } from "@/lib/hr/actor"
 import { canViewFinance } from "@/lib/finance/access"
-import { approvalSlotFor, canAccessExpenseRequests } from "@/lib/finance/expense-approval"
+import { canAccessExpenseRequests } from "@/lib/finance/expense-approval"
+import { resolveApprovalSlot } from "@/lib/finance/expense-approval-server"
 import { fetchMuhasebeFinanceSummary } from "@/lib/finance/muhasebe-sync"
 
 function monthKey(d: Date) {
@@ -164,6 +165,6 @@ export async function GET(request: NextRequest) {
           requests: showRequests ? live.requests : null,
         }
       : { available: false },
-    canApprove: approvalSlotFor(actor.department) !== null,
+    canApprove: (await resolveApprovalSlot(actor)) !== null,
   })
 }

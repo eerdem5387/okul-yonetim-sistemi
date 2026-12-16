@@ -2,6 +2,7 @@ import type { FinanceExpenseRequest, StaffDepartment } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { sendExpoPush } from "./expo-push"
 import { requiresDualApproval, type ApprovalSlot } from "@/lib/finance/expense-approval"
+import { expenseViewOnlyStaffIds } from "@/lib/finance/expense-approval-server"
 
 const CHANNEL_TR: Record<string, string> = {
   BANK: "Banka",
@@ -28,14 +29,14 @@ function formatTry(total: FinanceExpenseRequest["total"]): string | null {
 
 function buildBody(
   row: Pick<FinanceExpenseRequest, "title" | "requesterName" | "channel" | "total" | "notes"> & {
-    expenseItem?: string | null
+    bankName?: string | null
   },
 ): string {
   const parts = [
     row.requesterName?.trim() || null,
     row.title?.trim() || null,
     formatTry(row.total),
-    row.expenseItem?.trim() || channelLabel(row.channel),
+    [channelLabel(row.channel), row.bankName?.trim()].filter(Boolean).join(" · "),
   ].filter(Boolean) as string[]
 
   let body = parts.join(" · ")
@@ -53,7 +54,7 @@ type PushRow = Pick<
   FinanceExpenseRequest,
   "id" | "title" | "requesterName" | "channel" | "total" | "notes" | "status"
 > & {
-  expenseItem?: string | null
+  bankName?: string | null
   founderApprovedByName?: string | null
   principalApprovedByName?: string | null
 }
@@ -63,11 +64,19 @@ const DEPARTMENTS_BY_SLOT: Record<ApprovalSlot, StaffDepartment[]> = {
   principal: ["MUDUR"],
 }
 
-async function tokensForDepartments(departments: StaffDepartment[]): Promise<string[]> {
-  const staff = await prisma.staff.findMany({
+async function tokensForDepartments(
+  departments: StaffDepartment[],
+  options?: { approversOnly?: boolean },
+): Promise<string[]> {
+  let staff = await prisma.staff.findMany({
     where: { isActive: true, department: { in: departments } },
     select: { id: true },
   })
+  if (options?.approversOnly) {
+    // Onay yetkisi kapatılmış (salt görüntüleyen) kişiye "onayınız bekleniyor" gitmez.
+    const viewOnly = await expenseViewOnlyStaffIds(staff.map((s) => s.id))
+    staff = staff.filter((s) => !viewOnly.has(s.id))
+  }
   if (staff.length === 0) return []
   const devices = await prisma.staffPushDevice.findMany({
     where: { staffId: { in: staff.map((s) => s.id) } },
@@ -110,7 +119,7 @@ export async function notifyApproversPendingExpenseRequest(row: PushRow): Promis
 export async function notifyAwaitingSecondApproval(row: PushRow, approvedSlot: ApprovalSlot): Promise<void> {
   if (row.status !== "PENDING") return
   const waitingSlot: ApprovalSlot = approvedSlot === "founder" ? "principal" : "founder"
-  const tokens = await tokensForDepartments(DEPARTMENTS_BY_SLOT[waitingSlot])
+  const tokens = await tokensForDepartments(DEPARTMENTS_BY_SLOT[waitingSlot], { approversOnly: true })
   const approverName =
     (approvedSlot === "founder" ? row.founderApprovedByName : row.principalApprovedByName)?.trim() ||
     (approvedSlot === "founder" ? "Kurucu" : "Müdür")

@@ -32,9 +32,8 @@ function channelLabel(channel: string) {
   return CHANNEL_TR[channel] ?? channel
 }
 
-/** Muhasebede seçilen harcama kanalı (kalem); eski taleplerde kanal + banka. */
-function requestChannelText(r: Pick<RequestRow, "expenseItem" | "channel" | "bankName">) {
-  if (r.expenseItem) return r.expenseItem
+/** Harcama kanalı + seçilen banka hesabı (ör. "Banka · Akbank - Pos Geliri"). */
+function requestChannelText(r: Pick<RequestRow, "channel" | "bankName">) {
   return [channelLabel(r.channel), r.bankName].filter(Boolean).join(" · ")
 }
 
@@ -143,7 +142,7 @@ export default function FinansTaleplerPage() {
     if (!editing) return
     const title = editTitle.trim()
     const notes = editNotes.trim()
-    if (title.length < 3) return setEditError("Talep konusu en az 3 karakter olmalı.")
+    if (title.length < 3) return setEditError("Harcama kalemi en az 3 karakter olmalı.")
     if (notes.length < 2) return setEditError("Açıklama en az 2 karakter olmalı.")
     setSavingEdit(true)
     setEditError(null)
@@ -271,12 +270,12 @@ export default function FinansTaleplerPage() {
           <DialogHeader>
             <DialogTitle>Talebi düzenle</DialogTitle>
             <DialogDescription>
-              Talep konusu veya açıklamadaki hatayı onaydan önce düzeltin. Değişiklik muhasebeye de yansır.
+              Harcama kalemi veya açıklamadaki hatayı onaydan önce düzeltin. Değişiklik muhasebeye de yansır.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="talep-baslik">Talep konusu</Label>
+              <Label htmlFor="talep-baslik">Harcama kalemi</Label>
               <Input
                 id="talep-baslik"
                 value={editTitle}

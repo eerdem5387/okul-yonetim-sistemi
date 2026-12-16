@@ -8,9 +8,9 @@ export async function canViewFinance(staffId: string, department: StaffDepartmen
   return hasPermission(staffId, department, "finance", "view")
 }
 
+/** Kurucuda varsayılan açık; yetkilendirmede kapatılmışsa (salt görüntüleme) false. */
 export async function canApproveFinance(staffId: string, department: StaffDepartment) {
   if (isSuperAdmin(department, staffId)) return true
-  if (department === "KURUCU") return true
   return hasPermission(staffId, department, "finance", "approve")
 }
 

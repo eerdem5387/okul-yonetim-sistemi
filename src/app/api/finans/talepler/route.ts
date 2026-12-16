@@ -7,6 +7,7 @@ import {
   canAccessExpenseRequests,
   describeApproval,
 } from "@/lib/finance/expense-approval"
+import { resolveApprovalSlot } from "@/lib/finance/expense-approval-server"
 import {
   callMuhasebeExpenseDecision,
   callMuhasebeExpenseEdit,
@@ -23,7 +24,7 @@ export async function GET(request: NextRequest) {
       { status: 403 },
     )
   }
-  const viewerSlot = approvalSlotFor(actor.department)
+  const viewerSlot = await resolveApprovalSlot(actor)
 
   const status = request.nextUrl.searchParams.get("status")
   const rows = await prisma.financeExpenseRequest.findMany({
@@ -74,10 +75,14 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  const slot = approvalSlotFor(actor.department)
+  const slot = await resolveApprovalSlot(actor)
   if (!slot) {
     return NextResponse.json(
-      { error: "Harcama taleplerini yalnızca kurucu ve müdür onaylayabilir." },
+      {
+        error: approvalSlotFor(actor.department)
+          ? "Harcama taleplerini yalnızca görüntüleyebilirsiniz; onay yetkiniz yok."
+          : "Harcama taleplerini yalnızca kurucu ve müdür onaylayabilir.",
+      },
       { status: 403 },
     )
   }
@@ -96,7 +101,7 @@ export async function POST(request: NextRequest) {
     const title = body.title?.trim() ?? ""
     const notes = body.notes?.trim() ?? ""
     if (title.length < 3) {
-      return NextResponse.json({ error: "Talep konusu en az 3 karakter olmalı." }, { status: 400 })
+      return NextResponse.json({ error: "Harcama kalemi en az 3 karakter olmalı." }, { status: 400 })
     }
     if (notes.length < 2) {
       return NextResponse.json({ error: "Açıklama en az 2 karakter olmalı." }, { status: 400 })

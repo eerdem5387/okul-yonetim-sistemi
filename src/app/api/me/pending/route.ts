@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { requireStaff, requireStaffAccess } from "@/lib/auth/api-guard"
-import { approvalSlotFor } from "@/lib/finance/expense-approval"
+import { resolveApprovalSlot } from "@/lib/finance/expense-approval-server"
 
 type PendingItem = { key: string; label: string; count: number; href: string }
 
@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
   const actor = authGuard.value
   const items: PendingItem[] = []
 
-  const slot = approvalSlotFor(actor.department)
+  const slot = await resolveApprovalSlot(actor)
   const [panel, clubs] = await Promise.all([
     requireStaffAccess(request, { module: "approval_panel", action: "view" }),
     requireStaffAccess(request, { module: "clubs", action: "edit" }),
