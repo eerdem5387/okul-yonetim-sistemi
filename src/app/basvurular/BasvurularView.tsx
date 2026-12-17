@@ -19,6 +19,7 @@ import {
   History,
   ArrowLeft,
   Pencil,
+  Printer,
 } from "lucide-react"
 import { BasvuruDuzenle } from "./BasvuruDuzenle"
 import { BasvuruRaporu, RaporButonu } from "./BasvuruRaporu"
@@ -547,6 +548,12 @@ export default function BasvurularView({ arsiv = false }: { arsiv?: boolean }) {
                 </Link>
             )}
             <RaporButonu onClick={() => setRaporAcik(true)} />
+            {!arsiv && (
+              <Link href="/basvurular/optik-baski" className={`${buttonVariants({ variant: "outline", size: "sm" })} border-violet-300 text-violet-700 hover:bg-violet-50 text-xs sm:text-sm w-full sm:w-auto justify-center`}>
+                <Printer className="h-3 w-3 sm:h-4 sm:w-4 mr-2" />
+                Optik Form Baskısı
+              </Link>
+            )}
             {!arsiv && (
             <Button
               onClick={handleSync}

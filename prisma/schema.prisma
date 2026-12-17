@@ -3204,3 +3204,74 @@ model CashSession {
   @@unique([staffId, date])
   @@map("wallet_cash_sessions")
 }
+
+// ─── Optik forma öğrenci bilgisi basma (bursluluk) ───
+
+/// Optik form baskı şablonu: alan konumları milimetre (A4 sayfa sol üst köşesine göre)
+model OptikFormSablonu {
+  id               String   @id @default(cuid())
+  /// Hazır şablonlar için sabit anahtar (ör. "eyotek-turtek-201")
+  anahtar          String   @unique
+  ad               String
+  aciklama         String?
+  kagitGenislikMm  Float    @default(210)
+  kagitYukseklikMm Float    @default(297)
+  /// Boş formun taranmış görüntüsü (önizleme ve deneme baskısı arka planı)
+  taramaUrl        String?
+  /// Taramadaki eğiklik: x kayması / y (önizlemede taramayı düzeltmek için)
+  taramaEgimi      Float    @default(0)
+  /// OptikAlan[] (src/lib/optik-baski/tipler.ts)
+  alanlar          Json
+  aktif            Boolean  @default(true)
+  /// Koddan gelen hazır şablon
+  sistem           Boolean  @default(false)
+  olusturan        String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@map("optik_form_sablonlari")
+}
+
+/// Yazıcıya özel kaydırma / ölçek düzeltmesi
+model OptikYaziciProfili {
+  id          String   @id @default(cuid())
+  ad          String
+  kaydirmaXMm Float    @default(0)
+  kaydirmaYMm Float    @default(0)
+  olcekX      Float    @default(1)
+  olcekY      Float    @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("optik_yazici_profilleri")
+}
+
+/// Sınava özel baskı ayarı (form eşleme, kitapçık, sınav no, salon/sıra, açık alanlar)
+model OptikBaskiAyari {
+  id        String   @id @default(cuid())
+  ad        String
+  donem     String
+  /// BaskiAyarlari (src/lib/optik-baski/tipler.ts)
+  ayarlar   Json
+  olusturan String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([donem])
+  @@map("optik_baski_ayarlari")
+}
+
+/// Alınan baskıların kaydı
+model OptikBaskiKaydi {
+  id            String   @id @default(cuid())
+  ayarId        String?
+  ayarAdi       String
+  donem         String
+  ogrenciSayisi Int
+  ozet          Json
+  basan         String?
+  createdAt     DateTime @default(now())
+
+  @@index([donem])
+  @@map("optik_baski_kayitlari")
+}

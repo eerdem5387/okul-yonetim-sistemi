@@ -1,0 +1,114 @@
+import { EYOTEK_TURTEK_201, OZDEBIR_LGS_5_8 } from "../hazir-sablonlar"
+import { alanIcerigi, kodlanacakDizi } from "../isaretler"
+import { baskiPlani } from "../plan"
+import { VARSAYILAN_AYARLAR, type BaloncukAlani, type BaskiBasvurusu, type OptikSablon } from "../tipler"
+import { adSoyadAyir, ogrenciDegerleri, sinifNo, telefon10 } from "../veri"
+
+function assert(cond: unknown, msg: string) {
+  if (!cond) throw new Error(msg)
+}
+const esit = (a: unknown, b: unknown, msg: string) =>
+  assert(JSON.stringify(a) === JSON.stringify(b), `${msg}: ${JSON.stringify(a)} != ${JSON.stringify(b)}`)
+
+const sablonlar: OptikSablon[] = [EYOTEK_TURTEK_201, OZDEBIR_LGS_5_8].map((s, i) => ({ ...s, id: `s${i}`, aktif: true, sistem: true }))
+const alan = (s: OptikSablon, id: string) => s.alanlar.find((a) => a.id === id) as BaloncukAlani
+
+function basvuru(i: number, ek: Partial<BaskiBasvurusu> = {}): BaskiBasvurusu {
+  return {
+    id: `b${i}`,
+    ogrenciAdSoyad: `Öğrenci${String.fromCharCode(65 + i)} Yılmaz`,
+    ogrenciTc: `1000000000${i % 10}`,
+    okul: "Rize - Merkez - Atatürk Ortaokulu",
+    ogrenciSinifi: "5. Sınıf",
+    ogrenciSube: "A",
+    sinavGunu: "9 Ocak - Cumartesi",
+    oturum: "1. Oturum - 09.30",
+    babaCepTel: "0532 111 22 33",
+    ...ek,
+  }
+}
+
+// veri
+esit(adSoyadAyir("  ali   kemal  yılmaz "), { ad: "ali kemal", soyad: "yılmaz" }, "ad soyad ayır")
+esit(adSoyadAyir("Ayşe"), { ad: "Ayşe", soyad: "" }, "tek kelime")
+esit(sinifNo("4. Sınıf"), "4", "sınıf no")
+esit(sinifNo("11. Sınıf"), "11", "sınıf 11")
+esit(telefon10("+90 (532) 111 22 33"), "5321112233", "telefon 90")
+esit(telefon10("05321112233"), "5321112233", "telefon 0")
+esit(telefon10("123"), "", "kısa telefon")
+const d = ogrenciDegerleri(basvuru(0, { ogrenciAdSoyad: "şule irem çiçek", ogrenciSube: "Belirtilmedi" }))
+esit([d.ad, d.soyad, d.soyadAd, d.sube, d.ilceIl, d.okul], ["ŞULE İREM", "ÇİÇEK", "ÇİÇEK ŞULE İREM", "", "Merkez / Rize", "Atatürk Ortaokulu"], "değerler")
+
+// kodlama
+const ad = alan(sablonlar[0]!, "ad")
+esit(kodlanacakDizi(ad, "ŞULE İREM").karakterler.join(""), "ŞULE İREM", "boşluklu ad")
+const uzun = kodlanacakDizi(ad, "MUHAMMED EMİN")
+assert(uzun.karakterler.length === 10 && uzun.uyarilar.length === 1, "uzun ad kesilir ve uyarılır")
+const no = alan(sablonlar[0]!, "ogrenciNo")
+esit(kodlanacakDizi(no, "42").karakterler.join(""), "00042", "sağa yaslı, sıfır dolgulu")
+const sube = alan(sablonlar[1]!, "sube")
+const gsube = kodlanacakDizi(sube, "Ğ")
+esit(gsube.karakterler, ["G"], "Ğ yerine G")
+assert(gsube.uyarilar.length === 1, "yedek harf uyarısı")
+const q = kodlanacakDizi(ad, "QUEEN")
+esit(q.karakterler.join(""), "KUEEN", "Q yerine K")
+
+// konum: TC'nin 3. hanesi 7 → ilk + 2·karakter + 7·seçenek
+const tc = alan(sablonlar[0]!, "tc")
+const tcd = alanIcerigi(tc, "12745678901").daireler
+assert(tcd.length === 11, "11 daire")
+assert(Math.abs(tcd[2]!.x - (tc.ilk.x + 2 * tc.karakterAdim.x)) < 1e-9, "x konumu")
+assert(Math.abs(tcd[2]!.y - (tc.ilk.y + 7 * tc.secenekAdim.y)) < 1e-9, "y konumu")
+const kit = alanIcerigi(alan(sablonlar[0]!, "kitapcik"), "C").daireler
+assert(Math.abs(kit[0]!.x - (118.65 + 2 * 4.242)) < 1e-9 && kit[0]!.y === 66.04, "kitapçık yatay")
+// tüm daireler sayfa içinde
+for (const s of sablonlar)
+  for (const a of s.alanlar)
+    if (a.tur === "baloncuk") {
+      const son = { x: a.ilk.x + a.karakterAdim.x * (a.karakterSayisi - 1) + a.secenekAdim.x * (Array.from(a.secenekler).length - 1), y: a.ilk.y + a.karakterAdim.y * (a.karakterSayisi - 1) + a.secenekAdim.y * (Array.from(a.secenekler).length - 1) }
+      assert(son.x > 5 && son.x < 205 && son.y > 5 && son.y < 292, `${s.anahtar}/${a.id} sayfa dışında`)
+    }
+
+// plan
+const liste = [
+  basvuru(0),
+  basvuru(1, { ogrenciSinifi: "4. Sınıf" }),
+  basvuru(2, { ogrenciSinifi: "10. Sınıf" }),
+  basvuru(3, { okul: "Rize - Merkez - Ziya Gökalp Ortaokulu" }),
+  basvuru(4, { oturum: "2. Oturum - 13.30" }),
+  basvuru(5),
+]
+const ayar = {
+  ...VARSAYILAN_AYARLAR,
+  sinifSablon: { "4": EYOTEK_TURTEK_201.anahtar, "5": OZDEBIR_LGS_5_8.anahtar },
+  kitapcik: { tur: "donusumlu" as const, sabit: "A", liste: "AB" },
+  sinavNo: { tur: "sirali" as const, baslangic: 101 },
+  salon: { aktif: true, salonlar: [{ ad: "S1", kapasite: 2 }, { ad: "S2", kapasite: 1 }] },
+}
+const plan = baskiPlani(liste, ayar, sablonlar)
+esit(
+  plan.basilamayanlar.map((b) => [b.basvuru.id, b.neden]),
+  [
+    ["b2", "10. sınıf için form seçilmedi"],
+    ["b3", "Salon kapasitesi yetmedi"],
+  ],
+  "basılamayanlar"
+)
+esit(plan.sayfalar.map((s) => s.basvuru.id), ["b0", "b1", "b5", "b4"], "sıra: oturum → okul → isim")
+esit(plan.sayfalar.map((s) => s.degerler.salonSira), ["S1 / 1", "S1 / 2", "S2 / 1", "S1 / 1"], "salon / sıra (oturum başına sıfırlanır)")
+esit(plan.sayfalar.map((s) => s.degerler.sinavNo), ["101", "102", "103", "104"], "sınav no")
+esit(plan.sayfalar.map((s) => s.degerler.kitapcik), ["A", "B", "A", "A"], "kitapçık salon içinde dönüşümlü")
+esit(plan.sayfalar.map((s) => s.sablon.anahtar), ["ozdebir-lgs-5-8", "eyotek-turtek-201", "ozdebir-lgs-5-8", "ozdebir-lgs-5-8"], "sınıfa göre form")
+esit(plan.sayfalar[0]!.icerik.uyarilar, [], "uyarı yok")
+
+// aynı girdi → aynı plan
+const plan2 = baskiPlani([...liste].reverse(), ayar, sablonlar)
+esit(plan2.sayfalar.map((s) => [s.basvuru.id, s.degerler.sinavNo]), plan.sayfalar.map((s) => [s.basvuru.id, s.degerler.sinavNo]), "deterministik")
+
+// kapalı alan: cinsiyet varsayılan kapalı, kitapçık ayardan kapatılabilir
+const kapali = baskiPlani([basvuru(0)], { ...ayar, salon: { aktif: false, salonlar: [] }, kapaliAlanlar: { "ozdebir-lgs-5-8": ["kitapcik", "soyadAd"] } }, sablonlar)
+const daireSayisi = kapali.sayfalar[0]!.icerik.daireler.length
+const tam = baskiPlani([basvuru(0)], { ...ayar, salon: { aktif: false, salonlar: [] } }, sablonlar).sayfalar[0]!.icerik.daireler.length
+assert(tam - daireSayisi === 1 + "YILMAZ ÖĞRENCİA".replace(/ /g, "").length, `kapalı alanlar: ${tam} - ${daireSayisi}`)
+
+console.log("optik-baski testleri geçti")
