@@ -89,6 +89,8 @@ export function StudyTopicsEditor({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [saving, setSaving] = useState(false)
+  /** Tek satır "Konuyu işle" ile kaydediliyor */
+  const [savingRow, setSavingRow] = useState<string | null>(null)
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [justSaved, setJustSaved] = useState<Set<string>>(new Set())
 
@@ -127,6 +129,24 @@ export function StudyTopicsEditor({
   useEffect(() => {
     void load()
   }, [load])
+
+  /** Kayıttan sonra yalnızca "konuyu giren" bilgisini sunucudan al (taslaklar ve diğer alanlar korunur) */
+  const refreshAuthors = useCallback(async () => {
+    try {
+      const res = await fetch("/api/study-groups/topics", { cache: "no-store" })
+      if (!res.ok) return
+      const data = (await res.json().catch(() => ({}))) as { rows?: Row[] }
+      const byId = new Map((data.rows ?? []).map((r) => [r.id, r]))
+      setRows((prev) =>
+        prev.map((r) => {
+          const fresh = byId.get(r.id)
+          return fresh ? { ...r, topicSetByName: fresh.topicSetByName, topicSetAt: fresh.topicSetAt } : r
+        })
+      )
+    } catch {
+      // bilgi amaçlı; sessizce geç
+    }
+  }, [])
 
   // İlk açılışta bugünün gününü seç (hafta sonu ise tümü)
   const initDay = useRef(false)
@@ -272,25 +292,29 @@ export function StudyTopicsEditor({
     } else focus()
   }
 
-  const save = useCallback(async () => {
-    if (!dirty || saving) return
-    if (emptyTopicIds.size > 0) {
-      notify("Konu boş bırakılamaz. Kırmızı işaretli satırlara konu yazın.")
+  /** onlyId verilirse yalnızca o satır ("Konuyu işle"), yoksa tüm değişiklikler kaydedilir. */
+  const save = useCallback(async (onlyId?: string) => {
+    if (!dirty || saving || savingRow) return
+    const list = onlyId ? changed.filter((c) => c.id === onlyId) : changed
+    if (list.length === 0) return
+    if (list.some((c) => emptyTopicIds.has(c.id))) {
+      notify(onlyId ? "Konu boş bırakılamaz." : "Konu boş bırakılamaz. Kırmızı işaretli satırlara konu yazın.")
       return
     }
-    setSaving(true)
+    if (onlyId) setSavingRow(onlyId)
+    else setSaving(true)
     try {
       const res = await fetch("/api/study-groups/topics", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ updates: changed }),
+        body: JSON.stringify({ updates: list }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error([data.error || `Konular kaydedilemedi (${res.status})`, data.detail].filter(Boolean).join(": "))
-      const ids = new Set(changed.map((c) => c.id))
+      const ids = new Set(list.map((c) => c.id))
       setRows((prev) =>
         prev.map((r) => {
-          const c = changed.find((x) => x.id === r.id)
+          const c = list.find((x) => x.id === r.id)
           if (!c) return r
           return {
             ...r,
@@ -299,16 +323,24 @@ export function StudyTopicsEditor({
           }
         })
       )
-      setDrafts({})
-      setJustSaved(ids)
-      notify(`${ids.size} ÖÇG güncellendi`)
+      setDrafts((prev) => {
+        if (!onlyId) return {}
+        const next = { ...prev }
+        delete next[onlyId]
+        return next
+      })
+      setJustSaved((prev) => (onlyId ? new Set([...prev, onlyId]) : ids))
+      if (!onlyId) notify(`${ids.size} ÖÇG güncellendi`)
+      // Konuyu giren kişi ve saat için listeyi tazele (taslaklar korunur)
+      void refreshAuthors()
       onSaved?.()
     } catch (e) {
       notify(e instanceof Error ? e.message : "Konular kaydedilemedi")
     } finally {
       setSaving(false)
+      setSavingRow(null)
     }
-  }, [dirty, saving, emptyTopicIds, changed, onSaved])
+  }, [dirty, saving, savingRow, emptyTopicIds, changed, onSaved, refreshAuthors])
 
   useEffect(() => {
     const h = (e: globalThis.KeyboardEvent) => {
@@ -641,7 +673,8 @@ export function StudyTopicsEditor({
                               )}
                             </td>
                             <td className="px-3 py-2.5">
-                              <div className="relative">
+                              <div className="flex items-start gap-2">
+                              <div className="relative min-w-0 flex-1">
                                 <input
                                   ref={(el) => {
                                     if (el) topicRefs.current.set(r.id, el)
@@ -668,6 +701,19 @@ export function StudyTopicsEditor({
                                 {justSaved.has(r.id) && !isChanged && (
                                   <Check className="absolute right-3 top-3 h-4 w-4 text-emerald-600" aria-label="Kaydedildi" />
                                 )}
+                              </div>
+                              {isChanged && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  className="h-10 shrink-0 bg-amber-500 text-white hover:bg-amber-600"
+                                  disabled={empty || saving || savingRow !== null}
+                                  onClick={() => void save(r.id)}
+                                  title="Yalnızca bu satırı hemen kaydeder"
+                                >
+                                  {savingRow === r.id ? <Loader2 className="h-4 w-4 animate-spin" /> : "Konuyu işle"}
+                                </Button>
+                              )}
                               </div>
                               <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
                                 {prev && prev.topic.trim() && prev.topic.trim() !== v.topic.trim() && (
@@ -768,7 +814,7 @@ export function StudyTopicsEditor({
       {dirty && (
         <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur">
           <p className="text-sm text-gray-700">
-            <span className="font-semibold">{changed.length}</span> ÖÇG&apos;de kaydedilmemiş değişiklik
+            <span className="font-semibold">{changed.length}</span> satırda işlenmemiş değişiklik
             {emptyTopicIds.size > 0 && <span className="ml-2 text-rose-700">· {emptyTopicIds.size} satırda konu boş</span>}
           </p>
           <div className="flex items-center gap-2">
@@ -777,7 +823,7 @@ export function StudyTopicsEditor({
             </Button>
             <Button size="sm" disabled={saving} onClick={() => void save()}>
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-              Kaydet
+              {changed.length > 1 ? "Tümünü işle" : "Konuyu işle"}
             </Button>
           </div>
         </div>
