@@ -5,8 +5,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   CalendarDays,
   CalendarPlus,
+  Check,
   ChevronDown,
   Clock,
+  History,
   Download,
   LayoutGrid,
   ListChecks,
@@ -31,6 +33,7 @@ import { Label } from "@/components/ui/label"
 import { StudyGroupStudents } from "@/components/schedules/study-group-students"
 import { StudySchedulesPanel } from "@/components/schedules/study-schedules-panel"
 import { StudyTopicsEditor } from "@/components/schedules/study-topics-editor"
+import { StudyTopicHistory } from "@/components/schedules/study-topic-history"
 import {
   EmptyState,
   FilterChip,
@@ -206,10 +209,10 @@ export function StudyGroupsPanel({
   editSessionId?: string | null
   onEditSessionHandled?: () => void
 } = {}) {
-  const [view, setViewRaw] = useState<"groups" | "week" | "topics">("groups")
+  const [view, setViewRaw] = useState<"groups" | "week" | "topics" | "history">("groups")
   // Konu girişinde kaydedilmemiş değişiklik varsa görünüm değiştirmeden önce sor
   const topicsDirty = useRef(false)
-  const setView = (next: "groups" | "week" | "topics") => {
+  const setView = (next: "groups" | "week" | "topics" | "history") => {
     if (next === view) return
     if (view === "topics" && topicsDirty.current && !window.confirm("Kaydedilmemiş konu değişiklikleri kaybolacak. Devam edilsin mi?")) return
     topicsDirty.current = false
@@ -246,6 +249,13 @@ export function StudyGroupsPanel({
   const [sessionModalOpen, setSessionModalOpen] = useState(false)
   const [sessionGroup, setSessionGroup] = useState<StudyGroup | null>(null)
   const [editingSession, setEditingSession] = useState<StudySession | null>(null)
+  /** Düzenlenen atamanın kayıtlı (işlenmiş) konusu; farklıysa pencere kapanmaz */
+  const [committedTopic, setCommittedTopic] = useState("")
+  const [topicSaving, setTopicSaving] = useState(false)
+  const [topicJustSaved, setTopicJustSaved] = useState(false)
+  /** Kapatma, işlenmemiş konu yüzünden engellendi */
+  const [topicNudge, setTopicNudge] = useState(false)
+  const topicInputRef = useRef<HTMLInputElement>(null)
   const [sessionForm, setSessionForm] = useState<SessionForm>(() => emptySessionForm())
   const [selectedSlots, setSelectedSlots] = useState<SessionSlotPick[]>([])
   const [teacherBusy, setTeacherBusy] = useState<BusyBlock[]>([])
@@ -661,6 +671,9 @@ export function StudyGroupsPanel({
       topic: session.topic,
       notes: session.notes || "",
     })
+    setCommittedTopic(session.topic)
+    setTopicJustSaved(false)
+    setTopicNudge(false)
     setSessionModalOpen(true)
   }
 
@@ -681,7 +694,52 @@ export function StudyGroupsPanel({
     onEditSessionHandled?.()
   }, [editSessionId, loading, openSessionById, onEditSessionHandled])
 
+  const topicDirty = !!editingSession && sessionForm.topic.trim() !== committedTopic.trim()
+
+  /** Yalnızca konuyu kaydeder (gün/saat/öğretmen değişmez). */
+  const commitTopic = async () => {
+    if (!editingSession || topicSaving) return
+    const topic = sessionForm.topic.trim()
+    if (!topic) {
+      notify("Konu boş bırakılamaz.")
+      topicInputRef.current?.focus()
+      return
+    }
+    setTopicSaving(true)
+    try {
+      const res = await fetch("/api/study-groups/topics", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ updates: [{ id: editingSession.id, topic }] }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        notify((data as { error?: string }).error || "Konu kaydedilemedi")
+        return
+      }
+      setCommittedTopic(topic)
+      setSessionForm((f) => ({ ...f, topic }))
+      setTopicJustSaved(true)
+      setTopicNudge(false)
+      void load()
+    } catch {
+      notify("Konu kaydedilemedi")
+    } finally {
+      setTopicSaving(false)
+    }
+  }
+
+  const discardTopic = () => {
+    setSessionForm((f) => ({ ...f, topic: committedTopic }))
+    setTopicNudge(false)
+  }
+
   const closeSessionModal = () => {
+    if (topicDirty) {
+      setTopicNudge(true)
+      topicInputRef.current?.focus()
+      return
+    }
     if (
       selectedSlots.length > 0 &&
       !confirm(`${selectedSlots.length} kaydedilmemiş seçim var. Kapatılsın mı?`)
@@ -1004,19 +1062,26 @@ export function StudyGroupsPanel({
                 label: "Konu girişi",
                 icon: <ListChecks className="h-3.5 w-3.5" />,
               },
+              {
+                id: "history" as const,
+                label: "Konu geçmişi",
+                icon: <History className="h-3.5 w-3.5" />,
+              },
             ]}
           />
           <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={groups.length === 0}
-              onClick={() => setExportOpen(true)}
-              title="Gün seçerek ÖÇG programını Excel olarak indir"
-            >
-              <Download className="h-4 w-4" />
-              Excel
-            </Button>
+            {view !== "history" && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={groups.length === 0}
+                onClick={() => setExportOpen(true)}
+                title="Gün seçerek ÖÇG programını Excel olarak indir"
+              >
+                <Download className="h-4 w-4" />
+                Excel
+              </Button>
+            )}
             <Button size="sm" onClick={openCreateGroup}>
               <Plus className="h-4 w-4" />
               Yeni grup
@@ -1075,6 +1140,8 @@ export function StudyGroupsPanel({
             </Button>
           }
         />
+      ) : view === "history" ? (
+        <StudyTopicHistory />
       ) : view === "topics" ? (
         <StudyTopicsEditor
           onSaved={() => void load()}
@@ -1480,14 +1547,74 @@ export function StudyGroupsPanel({
               </div>
               <div>
                 <Label>Konu *</Label>
-                <Input
-                  className="mt-1.5"
-                  value={sessionForm.topic}
-                  list="ocg-topics"
-                  autoComplete="off"
-                  onChange={(e) => setSessionForm({ ...sessionForm, topic: e.target.value })}
-                  placeholder="Öğretmenin göreceği konu"
-                />
+                <div className="mt-1.5 flex gap-2">
+                  <Input
+                    ref={topicInputRef}
+                    className={
+                      topicNudge
+                        ? "border-amber-400 ring-2 ring-amber-200"
+                        : topicDirty
+                          ? "border-amber-300"
+                          : undefined
+                    }
+                    value={sessionForm.topic}
+                    list="ocg-topics"
+                    autoComplete="off"
+                    onChange={(e) => {
+                      setSessionForm({ ...sessionForm, topic: e.target.value })
+                      setTopicJustSaved(false)
+                    }}
+                    onKeyDown={(e) => {
+                      if (editingSession && e.key === "Enter" && !e.ctrlKey && !e.metaKey && topicDirty) {
+                        e.preventDefault()
+                        void commitTopic()
+                      }
+                    }}
+                    placeholder="Öğretmenin göreceği konu"
+                  />
+                  {editingSession && (
+                    <Button
+                      type="button"
+                      className={
+                        topicDirty
+                          ? "shrink-0 bg-amber-500 text-white hover:bg-amber-600"
+                          : "shrink-0"
+                      }
+                      variant={topicDirty ? "default" : "outline"}
+                      disabled={!topicDirty || topicSaving || busy}
+                      onClick={() => void commitTopic()}
+                      title="Konuyu hemen kaydeder"
+                    >
+                      {topicSaving ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : topicDirty ? (
+                        "Konuyu işle"
+                      ) : (
+                        <>
+                          <Check className="h-4 w-4" />
+                          İşlendi
+                        </>
+                      )}
+                    </Button>
+                  )}
+                </div>
+                {editingSession && topicDirty ? (
+                  <p
+                    role="alert"
+                    className={
+                      topicNudge
+                        ? "mt-1.5 rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800"
+                        : "mt-1.5 text-xs text-amber-700"
+                    }
+                  >
+                    Konu değişti ama henüz işlenmedi. “Konuyu işle”ye basmadan pencere kapanmaz.{" "}
+                    <button type="button" className="underline underline-offset-2" onClick={discardTopic}>
+                      Değişikliği geri al
+                    </button>
+                  </p>
+                ) : editingSession && topicJustSaved ? (
+                  <p className="mt-1.5 text-xs text-emerald-700">Konu kaydedildi.</p>
+                ) : null}
                 <datalist id="ocg-topics">
                   {[...new Set(groups.flatMap((g) => g.sessions.map((s) => s.topic)))].map((t) => (
                     <option key={t} value={t} />

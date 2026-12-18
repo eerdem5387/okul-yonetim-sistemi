@@ -202,7 +202,7 @@ async function loadSlots(db: Client): Promise<Slot[]> {
 }
 
 /** Gün okul günü mü: aktif öğretim yılı içinde ve konu işlenemeyen tatile denk gelmiyor. */
-async function loadDayFilter(db: Client, fromIso: string, toIso: string) {
+export async function loadDayFilter(db: Client, fromIso: string, toIso: string) {
   const [year, holidays] = await Promise.all([
     db.academicYear.findFirst({ where: { isActive: true }, select: { startDate: true, endDate: true } }),
     db.holiday.findMany({
