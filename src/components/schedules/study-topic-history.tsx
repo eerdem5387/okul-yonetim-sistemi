@@ -402,6 +402,7 @@ export function StudyTopicHistory() {
       ) : (
         <div className={cn("transition-opacity", loading && "opacity-60")}>
           <WeekBoard
+            key={weekStart}
             weekStart={weekStart}
             today={today}
             entries={visibleEntries}
@@ -468,7 +469,7 @@ function Meta({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   )
 }
 
-/** Haftalık tablo: satırlar ÖÇG'ler, sütunlar günler */
+/** Haftalık görünüm: gün seçici + gün gün sıkı tablo (her ÖÇG bir blok, her etüt saati bir satır) */
 function WeekBoard({
   weekStart,
   today,
@@ -483,127 +484,189 @@ function WeekBoard({
   onOpenGroup: (key: string) => void
 }) {
   const days = useMemo(() => {
-    const base = [1, 2, 3, 4, 5]
-    if (entries.some((e) => e.dayOfWeek === 6)) base.push(6)
-    if (entries.some((e) => e.dayOfWeek === 7)) base.push(7)
-    return base.map((dow) => ({ dow, date: addDays(weekStart, dow - 1) }))
+    const list = [1, 2, 3, 4, 5, 6, 7].map((dow) => {
+      const date = addDays(weekStart, dow - 1)
+      return { dow, date, count: entries.filter((e) => e.date === date).length }
+    })
+    // Hafta sonu yalnızca etüt varsa
+    return list.filter((d) => d.dow <= 5 || d.count > 0)
   }, [entries, weekStart])
+  // Seçim yapılana kadar: bu haftaysa ve bugün etüt varsa bugün, yoksa tüm hafta
+  const [picked, setDay] = useState<string | null>(null)
+  const day = picked ?? (days.some((d) => d.date === today && d.count > 0) ? today : "all")
 
-  const rows = useMemo(() => {
-    const map = new Map<string, Entry[]>()
-    for (const e of entries) {
-      const list = map.get(e.groupKey) ?? []
-      list.push(e)
-      map.set(e.groupKey, list)
-    }
-    return [...map.entries()]
-      .map(([key, list]) => ({ key, group: groupByKey.get(key), list }))
-      .sort((a, b) =>
-        (a.group?.name ?? a.key).localeCompare(b.group?.name ?? b.key, "tr", { numeric: true })
-      )
-  }, [entries, groupByKey])
+  const sections = useMemo(() => {
+    const groupName = (k: string) => groupByKey.get(k)?.name ?? k.replace(/^t:/, "")
+    return days
+      .filter((d) => day === "all" || d.date === day)
+      .map((d) => {
+        const byGroup = new Map<string, Entry[]>()
+        for (const e of entries) {
+          if (e.date !== d.date) continue
+          byGroup.set(e.groupKey, [...(byGroup.get(e.groupKey) ?? []), e])
+        }
+        const blocks = [...byGroup.entries()]
+          .map(([key, list]) => ({ key, list: list.sort((a, b) => a.startTime.localeCompare(b.startTime)) }))
+          .sort(
+            (a, b) =>
+              a.list[0].startTime.localeCompare(b.list[0].startTime) ||
+              groupName(a.key).localeCompare(groupName(b.key), "tr", { numeric: true })
+          )
+        return { ...d, blocks }
+      })
+      .filter((d) => d.blocks.length > 0)
+  }, [days, day, entries, groupByKey])
 
   const done = entries.filter((e) => !e.planned)
   const topics = new Set(done.map((e) => e.topic).filter(Boolean))
 
-  if (rows.length === 0) {
-    return <EmptyState title="Bu haftada kayıt yok" hint="Önceki haftalara oklarla geçebilirsiniz." />
-  }
-
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2 text-sm">
-        <Stat label="Grup" value={rows.length} />
+        <Stat label="Grup" value={new Set(entries.map((e) => e.groupKey)).size} />
         <Stat label="İşlenen etüt" value={done.length} />
         <Stat label="Farklı konu" value={topics.size} />
         {entries.length > done.length && <Stat label="Planlanan" value={entries.length - done.length} muted />}
       </div>
-      <div className="overflow-x-auto rounded-2xl bg-white shadow-sm">
-        <table className="w-full min-w-[1100px] border-separate border-spacing-0 text-sm">
-          <thead>
-            <tr>
-              <th className="sticky left-0 z-10 w-32 border-b bg-gray-50 px-3 sm:w-56 py-2.5 text-left font-semibold text-gray-700">
-                Grup
-              </th>
-              {days.map((d) => (
-                <th
-                  key={d.dow}
-                  className={cn(
-                    "border-b bg-gray-50 px-3 py-2.5 text-left font-semibold text-gray-700",
-                    d.date === today && "bg-blue-50 text-blue-800"
-                  )}
-                >
-                  {dayName(d.dow)}
-                  <span className="ml-1.5 text-xs font-normal text-gray-500">{fmt(d.date)}</span>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(({ key, group, list }) => (
-              <tr key={key} className="align-top">
-                <td className="sticky left-0 z-10 max-w-32 border-b bg-white px-2 py-2.5 sm:max-w-none sm:px-3">
-                  <button
-                    type="button"
-                    className="text-left font-semibold text-gray-900 hover:text-blue-700 hover:underline"
-                    onClick={() => onOpenGroup(key)}
-                    title="Grubun tüm konu geçmişini aç"
-                  >
-                    {group?.name ?? key.replace(/^t:/, "")}
-                  </button>
-                  <div className="mt-0.5 text-xs text-gray-500">
-                    {group ? formatClubGradeLevels(group.gradeLevels) : "Silinmiş grup"}
-                    {group && !group.active && " · pasif"}
-                  </div>
-                </td>
-                {days.map((d) => {
-                  const cell = list.filter((e) => e.date === d.date)
+
+      <div role="tablist" aria-label="Gün" className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+        <DayChip active={day === "all"} onClick={() => setDay("all")} title="Tüm hafta" sub={`${fmt(weekStart)} – ${fmt(addDays(weekStart, 6))}`} count={entries.length} />
+        {days.map((d) => (
+          <DayChip
+            key={d.date}
+            active={day === d.date}
+            onClick={() => setDay(d.date)}
+            title={dayName(d.dow)}
+            sub={fmt(d.date)}
+            count={d.count}
+            isToday={d.date === today}
+            disabled={d.count === 0}
+          />
+        ))}
+      </div>
+
+      {sections.length === 0 ? (
+        <EmptyState title="Bu haftada kayıt yok" hint="Önceki haftalara oklarla geçebilirsiniz." />
+      ) : (
+        sections.map((s) => (
+          <section key={s.date} className="overflow-hidden rounded-2xl bg-white shadow-sm">
+            <header className="flex flex-wrap items-center gap-2 border-b bg-gray-50 px-4 py-2.5">
+              <h3 className={cn("text-sm font-semibold", s.date === today ? "text-indigo-800" : "text-gray-900")}>
+                {dayName(s.dow)}, {fmtLong(s.date)}
+              </h3>
+              {s.date === today && (
+                <span className="rounded-full bg-indigo-600 px-1.5 py-px text-[10px] font-semibold text-white">Bugün</span>
+              )}
+              <span className="text-xs text-gray-500">
+                {s.blocks.length} ÖÇG · {s.blocks.reduce((n, b) => n + b.list.length, 0)} etüt saati
+              </span>
+            </header>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[860px] table-fixed text-sm">
+                <thead>
+                  <tr className="text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+                    <th className="w-[22%] px-4 py-2">Grup</th>
+                    <th className="w-16 px-2 py-2">Saat</th>
+                    <th className="px-2 py-2">Konu</th>
+                    <th className="w-[15%] px-2 py-2">Öğretmen</th>
+                    <th className="w-[13%] px-2 py-2">Derslik</th>
+                    <th className="w-[13%] px-2 py-2">Konuyu giren</th>
+                    <th className="w-28 px-4 py-2 text-right">Yoklama</th>
+                  </tr>
+                </thead>
+                {s.blocks.map((b) => {
+                  const g = groupByKey.get(b.key)
                   return (
-                    <td key={d.dow} className={cn("border-b border-l border-gray-100 px-2 py-2", d.date === today && "bg-blue-50/30")}>
-                      <div className="space-y-1.5">
-                        {cell.map((e) => (
-                          <EntryCard key={`${e.sourceId}|${e.date}`} e={e} />
-                        ))}
-                      </div>
-                    </td>
+                    <tbody key={b.key} className="border-t border-gray-100">
+                      {b.list.map((e, i) => (
+                        <tr key={e.sourceId} className={cn("align-top", e.planned && "bg-gray-50/70 text-gray-500")}>
+                          {i === 0 && (
+                            <td rowSpan={b.list.length} className="px-4 py-2.5">
+                              <button
+                                type="button"
+                                className="text-left font-semibold text-gray-900 hover:text-indigo-700 hover:underline"
+                                onClick={() => onOpenGroup(b.key)}
+                                title="Grubun tüm konu geçmişini aç"
+                              >
+                                {g?.name ?? b.key.replace(/^t:/, "")}
+                              </button>
+                              <div className="mt-0.5 text-xs text-gray-500">
+                                {g ? `${formatClubGradeLevels(g.gradeLevels)} · ${g.studentCount} öğrenci` : "Silinmiş grup"}
+                              </div>
+                            </td>
+                          )}
+                          <td className="whitespace-nowrap px-2 py-2.5 tabular-nums text-gray-500">{e.startTime}</td>
+                          <td className="px-2 py-2.5">
+                            <span className={cn("font-medium", e.planned ? "text-gray-500" : "text-gray-900")}>
+                              {e.topic ?? <span className="italic text-gray-400">Konu girilmemiş</span>}
+                            </span>
+                          </td>
+                          <td className="px-2 py-2.5 text-gray-600">{e.teacherName ?? "—"}</td>
+                          <td className="px-2 py-2.5 text-gray-600">{e.room ?? "—"}</td>
+                          <td className="px-2 py-2.5 text-gray-600">
+                            {e.topicSetByName ?? <span className="text-gray-300">—</span>}
+                          </td>
+                          <td className="px-4 py-2.5 text-right">
+                            {e.planned ? (
+                              <span className="rounded bg-gray-200 px-1.5 py-0.5 text-[11px] font-medium text-gray-600">Planlanan</span>
+                            ) : e.attendance ? (
+                              <AttendancePill a={e.attendance} />
+                            ) : (
+                              <span className="text-xs text-gray-300">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
                   )
                 })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+              </table>
+            </div>
+          </section>
+        ))
+      )}
     </div>
   )
 }
 
-function EntryCard({ e }: { e: Entry }) {
+function DayChip({
+  active,
+  onClick,
+  title,
+  sub,
+  count,
+  isToday,
+  disabled,
+}: {
+  active: boolean
+  onClick: () => void
+  title: string
+  sub: string
+  count: number
+  isToday?: boolean
+  disabled?: boolean
+}) {
   return (
-    <div
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      disabled={disabled}
+      onClick={onClick}
       className={cn(
-        "rounded-lg border px-2 py-1.5",
-        e.planned ? "border-dashed border-gray-300 bg-gray-50/60" : "border-gray-200 bg-white"
+        "flex min-h-[3.5rem] flex-col items-start justify-center rounded-xl border px-3 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50",
+        active ? "border-indigo-500 bg-indigo-50 ring-1 ring-indigo-500" : "border-gray-200 bg-white hover:bg-gray-50"
       )}
     >
-      <div className="flex items-center justify-between gap-1 text-[11px] text-gray-500">
-        <span className="whitespace-nowrap tabular-nums">
-          {e.startTime}–{e.endTime}
-        </span>
-        {e.planned ? (
-          <span className="rounded bg-gray-200 px-1 text-[10px] font-medium text-gray-600">Planlanan</span>
-        ) : (
-          <AttendancePill a={e.attendance} />
-        )}
-      </div>
-      <div className={cn("mt-0.5 font-medium leading-snug", e.planned ? "text-gray-600" : "text-gray-900")}>
-        {e.topic ?? <span className="italic text-gray-400">Konu girilmemiş</span>}
-      </div>
-      <div className="mt-0.5 flex flex-wrap gap-x-2 text-[11px] text-gray-500">
-        {e.teacherName && <Meta icon={<UserRound className="h-3 w-3" />}>{e.teacherName}</Meta>}
-        {e.room && <Meta icon={<MapPin className="h-3 w-3" />}>{e.room}</Meta>}
-      </div>
-      {e.topicSetByName && <TopicAuthor name={e.topicSetByName} />}
-    </div>
+      <span className="flex w-full items-center justify-between gap-2">
+        <span className={cn("text-sm font-semibold", active ? "text-indigo-900" : "text-gray-900")}>{title}</span>
+        <span className={cn("text-xs tabular-nums", active ? "text-indigo-700" : "text-gray-400")}>{count}</span>
+      </span>
+      <span className={cn("mt-0.5 flex items-center gap-1.5 text-xs", active ? "text-indigo-700" : "text-gray-500")}>
+        {sub}
+        {isToday && <span className="rounded-full bg-indigo-600 px-1.5 py-px text-[10px] font-semibold text-white">Bugün</span>}
+      </span>
+    </button>
   )
 }
 
