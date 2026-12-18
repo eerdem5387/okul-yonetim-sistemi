@@ -86,6 +86,9 @@ type StudySession = {
   endTime: string
   room: string | null
   topic: string
+  /** Konuyu en son giren personel */
+  topicSetByName?: string | null
+  topicSetAt?: string | null
   notes: string | null
   teacher: Teacher
 }
@@ -695,6 +698,11 @@ export function StudyGroupsPanel({
   }, [editSessionId, loading, openSessionById, onEditSessionHandled])
 
   const topicDirty = !!editingSession && sessionForm.topic.trim() !== committedTopic.trim()
+  /** Pencere açıkken yenilenen listeden atamanın güncel hâli (konuyu kimin girdiği için) */
+  const liveSession = useMemo(
+    () => (editingSession ? groups.flatMap((g) => g.sessions).find((x) => x.id === editingSession.id) ?? editingSession : null),
+    [groups, editingSession]
+  )
 
   /** Yalnızca konuyu kaydeder (gün/saat/öğretmen değişmez). */
   const commitTopic = async () => {
@@ -1614,6 +1622,19 @@ export function StudyGroupsPanel({
                   </p>
                 ) : editingSession && topicJustSaved ? (
                   <p className="mt-1.5 text-xs text-emerald-700">Konu kaydedildi.</p>
+                ) : liveSession?.topicSetByName ? (
+                  <p className="mt-1.5 text-xs text-gray-500">
+                    Konuyu giren: <span className="font-medium text-gray-700">{liveSession.topicSetByName}</span>
+                    {liveSession.topicSetAt
+                      ? ` · ${new Date(liveSession.topicSetAt).toLocaleString("tr-TR", {
+                          day: "numeric",
+                          month: "short",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          timeZone: "Europe/Istanbul",
+                        })}`
+                      : ""}
+                  </p>
                 ) : null}
                 <datalist id="ocg-topics">
                   {[...new Set(groups.flatMap((g) => g.sessions.map((s) => s.topic)))].map((t) => (

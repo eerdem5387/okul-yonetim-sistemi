@@ -3,6 +3,7 @@ import { requireStaffAccess } from "@/lib/auth/api-guard"
 import { requireSchoolScheduleRead } from "@/lib/schedules/read-access"
 import { prisma } from "@/lib/prisma"
 import { syncEtutHistoryBeforeWrite } from "@/lib/schedules/etut-history/extension"
+import { topicAuthor } from "@/lib/schedules/topic-author"
 
 export const dynamic = "force-dynamic"
 export const maxDuration = 60
@@ -28,6 +29,8 @@ export async function GET(request: NextRequest) {
         endTime: true,
         room: true,
         topic: true,
+        topicSetByName: true,
+        topicSetAt: true,
         updatedAt: true,
         teacher: { select: { id: true, firstName: true, lastName: true, subject: true } },
         studyGroup: { select: { id: true, name: true, gradeLevels: true, _count: { select: { students: true } } } },
@@ -81,6 +84,8 @@ export async function GET(request: NextRequest) {
           endTime: s.endTime,
           room: s.room,
           topic: s.topic,
+          topicSetByName: s.topicSetByName,
+          topicSetAt: s.topicSetAt,
           updatedAt: s.updatedAt,
           teacher: s.teacher,
           group: {
@@ -135,18 +140,25 @@ export async function PATCH(request: NextRequest) {
     }
     if (updates.length === 0) return NextResponse.json({ error: "Değişiklik yok" }, { status: 400 })
 
-    const found = await prisma.studyGroupSession.count({ where: { id: { in: updates.map((u) => u.id) } } })
-    if (found !== new Set(updates.map((u) => u.id)).size) {
+    const current = await prisma.studyGroupSession.findMany({
+      where: { id: { in: updates.map((u) => u.id) } },
+      select: { id: true, topic: true },
+    })
+    if (current.length !== new Set(updates.map((u) => u.id)).size) {
       return NextResponse.json({ error: "Bazı atamalar bulunamadı; sayfayı yenileyin" }, { status: 404 })
     }
 
     // Biten etütleri eski konuyla geçmişe yaz (işlem açılmadan önce); işlem içindeki yazmalar bu
     // senkronu yeniden kullanır ya da en fazla kalan bekleme payı kadar bekler.
+    const currentTopic = new Map(current.map((c) => [c.id, c.topic.trim()]))
+    const author = topicAuthor(auth.value)
     await syncEtutHistoryBeforeWrite(prisma)
     await prisma.$transaction(
       async (tx) => {
         for (const u of updates) {
-          await tx.studyGroupSession.update({ where: { id: u.id }, data: u.data })
+          // Konu değiştiyse kimin değiştirdiği kaydedilir (yalnızca derslik değişiminde dokunulmaz)
+          const topicChanged = u.data.topic !== undefined && u.data.topic !== currentTopic.get(u.id)
+          await tx.studyGroupSession.update({ where: { id: u.id }, data: topicChanged ? { ...u.data, ...author } : u.data })
         }
       },
       { maxWait: 10_000, timeout: 30_000 }

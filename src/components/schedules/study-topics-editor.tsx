@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from "react"
-import { AlertCircle, CalendarClock, Check, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, CopyCheck, History, Keyboard, Loader2, RotateCcw, Save } from "lucide-react"
+import { AlertCircle, CalendarClock, Check, UserPen, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, CopyCheck, History, Keyboard, Loader2, RotateCcw, Save } from "lucide-react"
 import { notify } from "@/lib/notify"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -16,6 +16,9 @@ type Row = {
   endTime: string
   room: string | null
   topic: string
+  /** Konuyu en son giren personel */
+  topicSetByName?: string | null
+  topicSetAt?: string | null
   teacher: { id: string; firstName: string; lastName: string; subject?: string | null }
   group: { id: string; name: string; gradeLevels: number[]; studentCount: number }
   /** Etüt geçmişine en son yazılan (işlenmiş) konu */
@@ -676,6 +679,14 @@ export function StudyTopicsEditor({
                                   >
                                     <CopyCheck className="h-3.5 w-3.5" /> Üst saatle aynı yap
                                   </button>
+                                )}
+                                {r.topicSetByName && !isChanged && (
+                                  <span
+                                    className="inline-flex shrink-0 items-center gap-1 text-gray-600"
+                                    title={r.topicSetAt ? `Giriş: ${new Date(r.topicSetAt).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul" })}` : undefined}
+                                  >
+                                    <UserPen className="h-3.5 w-3.5" /> {r.topicSetByName}
+                                  </span>
                                 )}
                                 {r.last?.topic && (
                                   <span className="flex min-w-0 items-center gap-1.5">

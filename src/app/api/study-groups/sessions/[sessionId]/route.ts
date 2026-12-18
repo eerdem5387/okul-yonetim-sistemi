@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { requireStaffAccess } from "@/lib/auth/api-guard"
+import { topicAuthor } from "@/lib/schedules/topic-author"
 import { prisma } from "@/lib/prisma"
 import {
   assertStudentsFreeForStudySession,
@@ -111,7 +112,17 @@ export async function PUT(
 
     const session = await prisma.studyGroupSession.update({
       where: { id: sessionId },
-      data: { teacherId, dayOfWeek, startTime, endTime, room, topic, notes },
+      data: {
+        teacherId,
+        dayOfWeek,
+        startTime,
+        endTime,
+        room,
+        topic,
+        notes,
+        // Konu değiştiyse kimin değiştirdiği kaydedilir
+        ...(topic !== existing.topic.trim() ? topicAuthor(authGuard.value) : {}),
+      },
       include: sessionInclude,
     })
 

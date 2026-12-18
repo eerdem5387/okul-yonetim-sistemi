@@ -74,6 +74,8 @@ type Slot = {
   title: string
   subtitle: string | null
   topic: string | null
+  /** ÖÇG konusunu programa giren personel */
+  topicSetByName?: string | null
   teacherId: string | null
   teacherName: string | null
   room: string | null
@@ -101,6 +103,7 @@ async function loadSlots(db: Client): Promise<Slot[]> {
         endTime: true,
         room: true,
         topic: true,
+        topicSetByName: true,
         teacherId: true,
         teacher: { select: { firstName: true, lastName: true } },
         studyGroup: { select: { name: true } },
@@ -156,6 +159,7 @@ async function loadSlots(db: Client): Promise<Slot[]> {
       title: s.studyGroup.name,
       subtitle: null,
       topic: s.topic?.trim() || null,
+      topicSetByName: s.topicSetByName?.trim() || null,
       teacherId: s.teacherId,
       teacherName: name(s.teacher),
       room: s.room?.trim() || null,
@@ -361,6 +365,7 @@ export async function syncEtutHistory(db: Client, now: Date = new Date()): Promi
         title: slot.title,
         subtitle: slot.subtitle,
         topic: slot.topic,
+        topicSetByName: slot.topicSetByName ?? null,
         teacherId: slot.teacherId,
         teacherName: slot.teacherName,
         room: slot.room,

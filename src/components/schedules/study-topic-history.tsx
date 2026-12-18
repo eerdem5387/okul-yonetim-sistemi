@@ -10,6 +10,7 @@ import {
   Download,
   Loader2,
   MapPin,
+  UserPen,
   UserRound,
   Users,
 } from "lucide-react"
@@ -30,6 +31,8 @@ type Entry = {
   sourceId: string
   groupKey: string
   topic: string | null
+  /** Konuyu programa giren personel */
+  topicSetByName: string | null
   teacherName: string | null
   room: string | null
   studentCount: number
@@ -171,7 +174,7 @@ export function StudyTopicHistory() {
       const g = groupByKey.get(e.groupKey)
       if (mode === "week" && !levelOk(g)) return false
       if (!q) return true
-      return normalizeSearch([g?.name, e.topic, e.teacherName, e.room].filter(Boolean).join(" ")).includes(q)
+      return normalizeSearch([g?.name, e.topic, e.teacherName, e.room, e.topicSetByName].filter(Boolean).join(" ")).includes(q)
     })
   }, [data, search, showPlanned, groupByKey, levelOk, mode])
 
@@ -190,6 +193,7 @@ export function StudyTopicHistory() {
         { header: "Grup", key: "group", width: 32 },
         { header: "Düzey", key: "level", width: 16 },
         { header: "Konu", key: "topic", width: 48 },
+        { header: "Konuyu giren", key: "author", width: 22 },
         { header: "Öğretmen", key: "teacher", width: 24 },
         { header: "Derslik", key: "room", width: 18 },
         { header: "Öğrenci", key: "students", width: 9 },
@@ -207,6 +211,7 @@ export function StudyTopicHistory() {
           group: g?.name ?? e.groupKey.replace(/^t:/, ""),
           level: g ? formatClubGradeLevels(g.gradeLevels) : "",
           topic: e.topic ?? "",
+          author: e.topicSetByName ?? "",
           teacher: e.teacherName ?? "",
           room: e.room ?? "",
           students: e.studentCount,
@@ -219,7 +224,7 @@ export function StudyTopicHistory() {
       const header = ws.getRow(1)
       header.font = { bold: true, color: { argb: "FFFFFFFF" } }
       header.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E293B" } }
-      ws.autoFilter = { from: "A1", to: "L1" }
+      ws.autoFilter = { from: "A1", to: "M1" }
       const buffer = await wb.xlsx.writeBuffer()
       const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })
       const url = URL.createObjectURL(blob)
@@ -444,6 +449,16 @@ function AttendancePill({ a }: { a: Attendance | null }) {
   )
 }
 
+/** Konuyu programa giren personel (ör. rehberlik öğretmeni) */
+function TopicAuthor({ name }: { name: string }) {
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1 truncate text-[11px] text-indigo-700" title="Konuyu giren">
+      <UserPen className="h-3 w-3 shrink-0" />
+      <span className="truncate">Giren: {name}</span>
+    </span>
+  )
+}
+
 function Meta({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
     <span className="inline-flex min-w-0 items-center gap-1 truncate">
@@ -587,6 +602,7 @@ function EntryCard({ e }: { e: Entry }) {
         {e.teacherName && <Meta icon={<UserRound className="h-3 w-3" />}>{e.teacherName}</Meta>}
         {e.room && <Meta icon={<MapPin className="h-3 w-3" />}>{e.room}</Meta>}
       </div>
+      {e.topicSetByName && <TopicAuthor name={e.topicSetByName} />}
     </div>
   )
 }
@@ -780,6 +796,7 @@ function GroupTimeline({ group, entries, today }: { group: Group | undefined; en
                     <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-gray-500">
                       {e.teacherName && <Meta icon={<UserRound className="h-3 w-3" />}>{e.teacherName}</Meta>}
                       {e.room && <Meta icon={<MapPin className="h-3 w-3" />}>{e.room}</Meta>}
+                      {e.topicSetByName && <TopicAuthor name={e.topicSetByName} />}
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 sm:justify-end">

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { resolveScheduleReader } from "@/lib/schedules/read-access"
 import { requireStaffAccess } from "@/lib/auth/api-guard"
+import { topicAuthor } from "@/lib/schedules/topic-author"
 import { prisma } from "@/lib/prisma"
 import { DAY_LABELS } from "@/lib/schedules/time-conflict"
 import {
@@ -134,6 +135,7 @@ export async function POST(request: NextRequest) {
         endTime,
         room,
         topic,
+        ...topicAuthor(authGuard.value),
         notes,
       },
       include: sessionInclude,

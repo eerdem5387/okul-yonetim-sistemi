@@ -27,6 +27,8 @@ type Entry = {
   sourceId: string
   groupKey: string
   topic: string | null
+  /** Konuyu programa giren personel */
+  topicSetByName: string | null
   teacherName: string | null
   room: string | null
   /** Geçmişte o saate kayıtlı öğrenci sayısı */
@@ -76,6 +78,7 @@ export async function GET(request: NextRequest) {
           endTime: true,
           room: true,
           topic: true,
+          topicSetByName: true,
           isActive: true,
           teacher: { select: { firstName: true, lastName: true } },
           studyGroup: { select: { isActive: true, _count: { select: { students: true } } } },
@@ -108,7 +111,7 @@ export async function GET(request: NextRequest) {
 
     const [history, attendance] = await Promise.all([
       prisma.etutHistory.groupBy({
-        by: ["date", "sourceId", "dayOfWeek", "startTime", "endTime", "title", "topic", "teacherName", "room"],
+        by: ["date", "sourceId", "dayOfWeek", "startTime", "endTime", "title", "topic", "topicSetByName", "teacherName", "room"],
         where: { kind: "STUDY_GROUP", date: { gte: dateColumn(from), lte: dateColumn(to) }, ...sourceFilter },
         _count: { _all: true },
       }),
@@ -160,6 +163,7 @@ export async function GET(request: NextRequest) {
         sourceId: h.sourceId,
         groupKey,
         topic: h.topic?.trim() || null,
+        topicSetByName: h.topicSetByName,
         teacherName: h.teacherName,
         room: h.room,
         studentCount: h._count._all,
@@ -189,6 +193,7 @@ export async function GET(request: NextRequest) {
             sourceId: s.id,
             groupKey: s.studyGroupId,
             topic: s.topic?.trim() || null,
+            topicSetByName: s.topicSetByName,
             teacherName: `${s.teacher.firstName} ${s.teacher.lastName}`.trim(),
             room: s.room?.trim() || null,
             studentCount: s.studyGroup._count.students,
