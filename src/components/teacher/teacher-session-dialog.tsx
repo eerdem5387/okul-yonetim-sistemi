@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { getAuthHeaders } from "@/components/hr/hr-utils"
 import { DAY_NAMES } from "@/lib/schedules/lesson-slots"
+import { isLateEntry } from "@/lib/attendance/late"
 
 export type SessionStudent = { id: string; firstName: string; lastName: string; grade: string }
 
@@ -397,6 +398,12 @@ export function TeacherSessionDialog({
                       <p className="flex items-center gap-1.5 text-xs font-medium text-emerald-700">
                         <CheckCircle className="h-3.5 w-3.5" />
                         Bu tarihte yoklama alınmış; değiştirip yeniden kaydedebilirsiniz.
+                      </p>
+                    )}
+                    {!taken && !loadingAtt && isLateEntry(activeDate, item.endTime, Date.now()) && (
+                      <p className="flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-xs text-amber-900">
+                        <Clock className="mt-px h-3.5 w-3.5 shrink-0" />
+                        Ders saati geçti. Yoklamayı yine alabilirsiniz; geç girildiği yönetime görünür.
                       </p>
                     )}
                   </div>

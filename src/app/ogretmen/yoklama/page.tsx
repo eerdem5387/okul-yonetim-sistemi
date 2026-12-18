@@ -23,6 +23,7 @@ import {
   AlertCircle,
 } from "lucide-react"
 import { getAuthHeaders } from "@/components/hr/hr-utils"
+import { LATE_ENTRY_GRACE_MIN } from "@/lib/attendance/late"
 
 type AttendanceStatus = "PRESENT" | "ABSENT" | "LATE" | "EXCUSED"
 
@@ -46,8 +47,15 @@ type Session = {
   endTime: string
   room: string | null
   students: Student[] | null
+  /** Derse girecek öğrenci sayısı (sınıf mevcudu ya da ÖÇG / kulüp listesi) */
+  studentCount?: number
   class: { id: string; name: string; grade: number; section: string } | null
   hasAttendance?: boolean
+}
+
+function studentCountOf(s: Session): number | null {
+  if (typeof s.studentCount === "number") return s.studentCount
+  return Array.isArray(s.students) ? s.students.length : null
 }
 
 const STATUS_META: Record<
@@ -108,6 +116,14 @@ function isSessionPast(
   if (dateStr < today) return true
   if (dateStr > today) return false
   return nowMinutes(now) >= timeToMinutes(session.endTime)
+}
+
+/** Şimdi kaydedilirse geç girilmiş sayılır mı? (ders bitişi + tolerans geçti) */
+function lateEntryNow(session: Session, dateStr: string, now = new Date()): boolean {
+  const today = localDateString(now)
+  if (dateStr < today) return true
+  if (dateStr > today) return false
+  return nowMinutes(now) > timeToMinutes(session.endTime) + LATE_ENTRY_GRACE_MIN
 }
 
 function needsAttendanceWarning(
@@ -513,6 +529,12 @@ export default function TeacherAttendancePage() {
                   {liveSession.endTime}
                   {liveSession.room ? ` · ${liveSession.room}` : ""}
                 </p>
+                {studentCountOf(liveSession) !== null && (
+                  <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/80 px-2.5 py-1 text-sm font-semibold text-blue-800 ring-1 ring-blue-100">
+                    <Users className="h-4 w-4" />
+                    {studentCountOf(liveSession)} öğrenci
+                  </p>
+                )}
               </div>
               <Button
                 type="button"
@@ -586,6 +608,12 @@ export default function TeacherAttendancePage() {
                         <p className="mt-1 text-xs text-gray-700">
                           {s.startTime}–{s.endTime}
                         </p>
+                        {studentCountOf(s) !== null && (
+                          <p className="mt-0.5 inline-flex items-center gap-1 text-xs text-gray-600">
+                            <Users className="h-3 w-3" />
+                            {studentCountOf(s)} öğrenci
+                          </p>
+                        )}
                       </div>
                     </div>
                   </button>
@@ -609,9 +637,15 @@ export default function TeacherAttendancePage() {
               {selected
                 ? `${KIND_LABEL[selected.kind]} · ${selected.startTime}–${selected.endTime}${
                     selected.subtitle ? ` · ${selected.subtitle}` : ""
-                  }`
+                  }${studentsLoading ? "" : ` · ${students.length} öğrenci`}`
                 : ""}
             </DialogDescription>
+            {selected && !selected.hasAttendance && lateEntryNow(selected, selectedDate, clock) && (
+              <p className="mt-2 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-xs text-amber-900">
+                <Clock className="mt-px h-3.5 w-3.5 shrink-0" />
+                Ders saati geçti. Yoklamayı yine alabilirsiniz; geç girildiği yönetime görünür.
+              </p>
+            )}
             <div className="mt-3 flex flex-wrap gap-2">
               <Button
                 size="sm"

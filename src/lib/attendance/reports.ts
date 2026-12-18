@@ -1,6 +1,7 @@
 import type { AttendanceKind, AttendanceStatus } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { formatClubGradeLevels } from "@/lib/club-grade-levels"
+import { isLateEntry, sessionEndMs } from "./late"
 
 /**
  * Yoklamalar takip raporu: seçilen tarih aralığında programa göre yapılması gereken
@@ -459,10 +460,10 @@ export async function buildAttendanceReport(params: {
 
   const nowMs = Date.now()
   for (const s of sessions.values()) {
-    const end = Date.parse(`${s.date}T${s.endTime.padStart(5, "0")}:00${TR_OFFSET}`)
+    const end = sessionEndMs(s.date, s.endTime)
     if (Number.isNaN(end)) continue
     if (!s.taken && end > nowMs) s.pending = true
-    if (s.enteredAt) s.enteredLate = Date.parse(s.enteredAt) > end + 30 * 60_000
+    if (s.enteredAt) s.enteredLate = isLateEntry(s.date, s.endTime, s.enteredAt)
   }
 
   const sessionList = [...sessions.values()].sort(

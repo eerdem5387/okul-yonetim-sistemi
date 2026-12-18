@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { Prisma, type AttendanceKind, type AttendanceStatus } from "@prisma/client"
 import { isSuperAdmin, resolveActorWithPermission } from "@/lib/permissions"
 import { isStaffEligibleAsScheduleInstructor } from "@/lib/staff-counseling"
+import { isLateEntry } from "@/lib/attendance/late"
 
 export const dynamic = "force-dynamic"
 
@@ -226,7 +227,15 @@ export async function POST(request: NextRequest) {
       deleteWhere.clubScheduleId = clubScheduleId
     }
 
+    let enteredAt = new Date()
     await prisma.$transaction(async (tx) => {
+      // Düzenlemede ilk giriş zamanı korunur: "geç girildi" bilgisi yeniden kaydetmeyle değişmesin
+      const first = await tx.attendance.findFirst({
+        where: deleteWhere,
+        orderBy: { createdAt: "asc" },
+        select: { createdAt: true },
+      })
+      if (first) enteredAt = first.createdAt
       await tx.attendance.deleteMany({ where: deleteWhere })
       await tx.attendance.createMany({
         data: rows.map((att: { studentId: string; status: string; note?: string }) => ({
@@ -243,14 +252,19 @@ export async function POST(request: NextRequest) {
           studentId: att.studentId,
           status: att.status as AttendanceStatus,
           note: att.note || null,
+          createdAt: enteredAt,
         })),
       })
     })
 
+    const enteredLate = isLateEntry(dateStr, endTime, enteredAt)
     return NextResponse.json({
       success: true,
       count: rows.length,
-      message: `${rows.length} öğrenci için yoklama kaydedildi`,
+      enteredLate,
+      message: enteredLate
+        ? `${rows.length} öğrenci için yoklama kaydedildi (ders bitiminden sonra girildi)`
+        : `${rows.length} öğrenci için yoklama kaydedildi`,
     })
   } catch (error) {
     console.error("Error creating attendances:", error)

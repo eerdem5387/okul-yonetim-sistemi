@@ -48,7 +48,9 @@ export async function GET(request: NextRequest) {
       prisma.schedule.findMany({
         where: { teacherId, dayOfWeek, isActive: true },
         include: {
-          class: { select: { id: true, name: true, grade: true, section: true } },
+          class: {
+            select: { id: true, name: true, grade: true, section: true, _count: { select: { students: true } } },
+          },
         },
         orderBy: { startTime: "asc" },
       }),
@@ -165,7 +167,8 @@ export async function GET(request: NextRequest) {
         endTime: s.endTime,
         room: s.room,
         students: null as null,
-        class: s.class,
+        studentCount: s.class?._count.students ?? 0,
+        class: s.class ? { id: s.class.id, name: s.class.name, grade: s.class.grade, section: s.class.section } : null,
         hasAttendance: takenClass.has(s.id),
       })),
       ...studySessions.map((s) => ({
@@ -181,6 +184,7 @@ export async function GET(request: NextRequest) {
         endTime: s.endTime,
         room: s.room,
         students: s.studyGroup.students.map((m) => m.student),
+        studentCount: s.studyGroup.students.length,
         class: null,
         hasAttendance: takenStudy.has(s.id),
       })),
@@ -203,6 +207,7 @@ export async function GET(request: NextRequest) {
           endTime: s.endTime,
           room: s.room,
           students,
+          studentCount: students.length,
           class: null,
           hasAttendance: takenClub.has(s.id),
         }
