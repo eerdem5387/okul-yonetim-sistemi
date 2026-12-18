@@ -3,6 +3,7 @@ import { requireStaffAccess } from "@/lib/auth/api-guard"
 import { requireSchoolScheduleRead } from "@/lib/schedules/read-access"
 import { prisma } from "@/lib/prisma"
 import { syncEtutHistoryBeforeWrite } from "@/lib/schedules/etut-history/extension"
+import { snapshotRunningStudySessions } from "@/lib/schedules/etut-history/sync"
 import { topicAuthor } from "@/lib/schedules/topic-author"
 
 export const dynamic = "force-dynamic"
@@ -153,6 +154,10 @@ export async function PATCH(request: NextRequest) {
     const currentTopic = new Map(current.map((c) => [c.id, c.topic.trim()]))
     const author = topicAuthor(auth.value)
     await syncEtutHistoryBeforeWrite(prisma)
+    // Şu an işlenen etüt eski konusuyla kayda geçer; yeni konu gelecek haftadan geçerli olur
+    await snapshotRunningStudySessions(prisma, updates.map((u) => u.id)).catch((e) =>
+      console.error("[study-groups topics PATCH] işlenen etüt kaydı yazılamadı", e)
+    )
     await prisma.$transaction(
       async (tx) => {
         for (const u of updates) {

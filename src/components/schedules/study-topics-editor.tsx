@@ -56,15 +56,16 @@ const plusDays = (d: Date, n: number) => {
 type RowTiming = { state: "upcoming" | "running" | "done" | null; appliesTo: Date }
 
 /**
- * Satıra yazılan konunun işleneceği gün: haftanın o günü henüz gelmediyse bu hafta, geçtiyse ya da
- * bugün o etüt bittiyse gelecek hafta.
+ * Satıra yazılan konunun işleneceği gün: haftanın o günü henüz gelmediyse bu hafta; geçtiyse, bugün
+ * o etüt bittiyse ya da şu an işleniyorsa gelecek hafta.
  */
 function rowTiming(row: Pick<Row, "dayOfWeek" | "startTime" | "endTime">, now: Date): RowTiming {
   const today = jsDow(now)
   const nowMin = now.getHours() * 60 + now.getMinutes()
   if (row.dayOfWeek === today) {
     if (nowMin >= minutes(row.endTime)) return { state: "done", appliesTo: plusDays(now, 7) }
-    if (nowMin >= minutes(row.startTime)) return { state: "running", appliesTo: now }
+    // İşlenmekte olan etüt eski konusuyla kayda geçer (sunucu anlık kaydeder); yeni konu gelecek hafta
+    if (nowMin >= minutes(row.startTime)) return { state: "running", appliesTo: plusDays(now, 7) }
     return { state: "upcoming", appliesTo: now }
   }
   const diff = row.dayOfWeek > today ? row.dayOfWeek - today : row.dayOfWeek - today + 7
@@ -415,11 +416,16 @@ export function StudyTopicsEditor({
   /** Gün sekmesinde gösterilen tarih: o günün sıradaki (henüz bitmemiş) etütlerinin tarihi */
   const dayDate = (d: number) => {
     const dayRows = rows.filter((r) => r.dayOfWeek === d)
-    const pending = dayRows.find((r) => rowTiming(r, now).state !== "done")
+    const pending = dayRows.find((r) => {
+      const st = rowTiming(r, now).state
+      return st !== "done" && st !== "running"
+    })
     return rowTiming(pending ?? dayRows[0], now).appliesTo
   }
   const selectedDoneCount =
     day !== "all" && day === today ? visible.filter((r) => rowTiming(r, now).state === "done").length : 0
+  const selectedRunningCount =
+    day !== "all" && day === today ? visible.filter((r) => rowTiming(r, now).state === "running").length : 0
 
   return (
     <div className="space-y-3">
@@ -434,7 +440,7 @@ export function StudyTopicsEditor({
             <span className="rounded-md bg-gray-100 px-1.5 py-0.5 text-xs tabular-nums text-gray-600">{TIME.format(now)}</span>
           </div>
           <p className="text-xs text-gray-500">
-            Yazdığınız konu, satırda görünen tarihteki etütte işlenir. Bugün biten etütlere yazılan konu gelecek haftaya geçer.
+            Yazdığınız konu, satırda görünen tarihteki etütte işlenir. Bugün biten ya da şu an işlenen etüde yazılan konu gelecek haftaya geçer.
           </p>
         </div>
 
@@ -511,9 +517,15 @@ export function StudyTopicsEditor({
           {day === today && (
             <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700">Bugün</span>
           )}
-          {selectedDoneCount > 0 && (
+          {selectedDoneCount + selectedRunningCount > 0 && (
             <span className="text-xs text-gray-500">
-              {selectedDoneCount} etüt bugün tamamlandı; bunlara yazılan konu {LONG_DATE.format(plusDays(now, 7))} için geçerli.
+              {[
+                selectedDoneCount > 0 ? `${selectedDoneCount} etüt bugün tamamlandı` : "",
+                selectedRunningCount > 0 ? `${selectedRunningCount} etüt şu an işleniyor` : "",
+              ]
+                .filter(Boolean)
+                .join(", ")}
+              ; bunlara yazılan konu {LONG_DATE.format(plusDays(now, 7))} için geçerli.
             </span>
           )}
         </div>
@@ -908,7 +920,7 @@ function TimingBadge({ state, next }: { state: NonNullable<RowTiming["state"]>; 
   if (state === "running")
     return (
       <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
-        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" /> Şu an işleniyor
+        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" /> Şu an işleniyor · değişiklik gelecek haftaya
       </span>
     )
   if (state === "done")

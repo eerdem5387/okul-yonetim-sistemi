@@ -320,6 +320,68 @@ async function resolveStudents(db: Client, occurrences: Occurrence[]) {
   }
 }
 
+/** Etüt saatlerini o saatin öğrencilerine yazar; var olan kayıtlara dokunmaz (tekil anahtar). */
+async function writeOccurrences(db: Client, occurrences: Occurrence[]): Promise<number> {
+  let written = 0
+  if (occurrences.length === 0) return 0
+  const studentsOf = await resolveStudents(db, occurrences)
+  const rows = occurrences.flatMap(({ slot, isoDate }) =>
+    studentsOf(slot).map((studentId) => ({
+      studentId,
+      date: dateColumn(isoDate),
+      dayOfWeek: slot.dayOfWeek,
+      startTime: slot.startTime,
+      endTime: slot.endTime,
+      kind: slot.kind,
+      sourceId: slot.sourceId,
+      title: slot.title,
+      subtitle: slot.subtitle,
+      topic: slot.topic,
+      topicSetByName: slot.topicSetByName ?? null,
+      teacherId: slot.teacherId,
+      teacherName: slot.teacherName,
+      room: slot.room,
+    }))
+  )
+  for (let i = 0; i < rows.length; i += 1000) {
+    const res = await db.etutHistory.createMany({ data: rows.slice(i, i + 1000), skipDuplicates: true })
+    written += res.count
+  }
+  return written
+}
+
+/**
+ * Şu an işlenmekte olan ÖÇG etütlerini, program değişmeden ÖNCE geçmişe yazar.
+ * Böylece etüt sırasında konu (ya da öğretmen/derslik) değiştirilirse o etüt eski hâliyle kayda
+ * geçer; değişiklik ancak gelecek haftanın etüdünde geçerli olur. Etüt bitince çalışan senkron
+ * aynı kaydı tekil anahtar sayesinde yeniden yazmaz.
+ * Değiştirilmek üzere olan atama id'leriyle, yazmadan hemen önce çağrılmalı.
+ */
+export async function snapshotRunningStudySessions(
+  db: Client,
+  sessionIds: string[],
+  now: Date = new Date()
+): Promise<number> {
+  if (sessionIds.length === 0) return 0
+  const today = isoDateTR(now)
+  const isSchoolDay = await loadDayFilter(db, today, today)
+  if (!isSchoolDay(today)) return 0
+  const dow = isoDayOfWeek(today)
+  const ids = new Set(sessionIds)
+  const slots = (await loadSlots(db)).filter(
+    (s) =>
+      s.kind === "STUDY_GROUP" &&
+      ids.has(s.sourceId) &&
+      s.dayOfWeek === dow &&
+      trInstant(today, s.startTime) <= now &&
+      now < trInstant(today, s.endTime)
+  )
+  return writeOccurrences(
+    db,
+    slots.map((slot) => ({ slot, isoDate: today }))
+  )
+}
+
 export type EtutSyncResult = { from: Date; to: Date; slots: number; written: number }
 
 /**
@@ -350,32 +412,7 @@ export async function syncEtutHistory(db: Client, now: Date = new Date()): Promi
     }
   }
 
-  let written = 0
-  if (occurrences.length > 0) {
-    const studentsOf = await resolveStudents(db, occurrences)
-    const rows = occurrences.flatMap(({ slot, isoDate }) =>
-      studentsOf(slot).map((studentId) => ({
-        studentId,
-        date: dateColumn(isoDate),
-        dayOfWeek: slot.dayOfWeek,
-        startTime: slot.startTime,
-        endTime: slot.endTime,
-        kind: slot.kind,
-        sourceId: slot.sourceId,
-        title: slot.title,
-        subtitle: slot.subtitle,
-        topic: slot.topic,
-        topicSetByName: slot.topicSetByName ?? null,
-        teacherId: slot.teacherId,
-        teacherName: slot.teacherName,
-        room: slot.room,
-      }))
-    )
-    for (let i = 0; i < rows.length; i += 1000) {
-      const res = await db.etutHistory.createMany({ data: rows.slice(i, i + 1000), skipDuplicates: true })
-      written += res.count
-    }
-  }
+  const written = await writeOccurrences(db, occurrences)
 
   await db.etutHistorySync.upsert({
     where: { id: SYNC_ID },

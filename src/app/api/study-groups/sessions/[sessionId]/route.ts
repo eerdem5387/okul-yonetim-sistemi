@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { requireStaffAccess } from "@/lib/auth/api-guard"
 import { topicAuthor } from "@/lib/schedules/topic-author"
+import { snapshotRunningStudySessions } from "@/lib/schedules/etut-history/sync"
 import { prisma } from "@/lib/prisma"
 import {
   assertStudentsFreeForStudySession,
@@ -110,6 +111,10 @@ export async function PUT(
       return NextResponse.json({ error: studentConflict }, { status: 400 })
     }
 
+    // Şu an işlenen etüt değişiklikten önceki hâliyle kayda geçer; değişiklik gelecek haftadan geçerli olur
+    await snapshotRunningStudySessions(prisma, [sessionId]).catch((e) =>
+      console.error("[study-group session PUT] işlenen etüt kaydı yazılamadı", e)
+    )
     const session = await prisma.studyGroupSession.update({
       where: { id: sessionId },
       data: {
