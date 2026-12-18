@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { Prisma, type AttendanceKind, type AttendanceStatus } from "@prisma/client"
 import { isSuperAdmin, resolveActorWithPermission } from "@/lib/permissions"
-import { isStaffEligibleAsScheduleInstructor } from "@/lib/staff-counseling"
+import { isStaffEligibleAsClassCounselor, isStaffEligibleAsScheduleInstructor } from "@/lib/staff-counseling"
 import { isLateEntry } from "@/lib/attendance/late"
 
 export const dynamic = "force-dynamic"
@@ -53,6 +53,16 @@ function scopeToOwnRecords(actor: {
   return isStaffEligibleAsScheduleInstructor(actor.department as never)
 }
 
+/**
+ * Görüntülemede yalnızca öğretmenler kendi aldığı yoklamalarla sınırlanır. Rehberlik birimi
+ * (devamsızlık takibi yapar) yoklama görme yetkisiyle tüm okulun kayıtlarını görür; yoklama
+ * ALMA kuralı (yalnızca kendi dersi) ayrıca `scopeToOwnRecords` ile korunur.
+ */
+function scopeViewToOwnRecords(actor: { staffId: string; department: string; isTeacher: boolean }): boolean {
+  if (isStaffEligibleAsClassCounselor(actor.department as never)) return false
+  return scopeToOwnRecords(actor)
+}
+
 /** GET /api/attendance */
 export async function GET(request: NextRequest) {
   try {
@@ -76,7 +86,7 @@ export async function GET(request: NextRequest) {
 
     const where: Prisma.AttendanceWhereInput = {}
 
-    if (scopeToOwnRecords(actor)) {
+    if (scopeViewToOwnRecords(actor)) {
       where.teacherId = actor.staffId
       if (teacherId && teacherId !== actor.staffId) {
         return NextResponse.json({ error: "Yetkisiz" }, { status: 403 })
