@@ -1,6 +1,6 @@
 import { EYOTEK_TURTEK_201, OZDEBIR_LGS_5_8 } from "../hazir-sablonlar"
 import { alanIcerigi, kodlanacakDizi } from "../isaretler"
-import { baskiPlani } from "../plan"
+import { baskiPlani, planSuz } from "../plan"
 import { VARSAYILAN_AYARLAR, type BaloncukAlani, type BaskiBasvurusu, type OptikSablon } from "../tipler"
 import { adSoyadAyir, ogrenciDegerleri, sinifNo, telefon10 } from "../veri"
 
@@ -104,6 +104,13 @@ esit(plan.sayfalar[0]!.icerik.uyarilar, [], "uyarı yok")
 // aynı girdi → aynı plan
 const plan2 = baskiPlani([...liste].reverse(), ayar, sablonlar)
 esit(plan2.sayfalar.map((s) => [s.basvuru.id, s.degerler.sinavNo]), plan.sayfalar.map((s) => [s.basvuru.id, s.degerler.sinavNo]), "deterministik")
+
+// sınıf düzeyi süzme: numara ve salon tüm listedeki hâliyle kalır
+esit(planSuz(plan, { sinif: "4" }).sayfalar.map((s) => [s.basvuru.id, s.degerler.sinavNo, s.degerler.salonSira]), [["b1", "102", "S1 / 2"]], "4. sınıf")
+esit(planSuz(plan, { sinif: "5" }).sayfalar.map((s) => s.degerler.sinavNo), ["101", "103", "104"], "5. sınıf")
+esit(planSuz(plan, { sinif: "10" }).basilamayanlar.map((b) => b.basvuru.id), ["b2"], "10. sınıf basılamaz")
+esit(planSuz(plan, { sinif: "5", idler: new Set(["b1", "b5"]) }).sayfalar.map((s) => s.basvuru.id), ["b5"], "sınıf + işaretli")
+esit(planSuz(plan, {}).sayfalar.length, plan.sayfalar.length, "süzgeç yok")
 
 // kapalı alan: cinsiyet varsayılan kapalı, kitapçık ayardan kapatılabilir
 const kapali = baskiPlani([basvuru(0)], { ...ayar, salon: { aktif: false, salonlar: [] }, kapaliAlanlar: { "ozdebir-lgs-5-8": ["kitapcik", "soyadAd"] } }, sablonlar)

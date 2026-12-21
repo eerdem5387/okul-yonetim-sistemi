@@ -115,3 +115,17 @@ export function baskiPlani(
   }
   return { sayfalar, basilamayanlar }
 }
+
+/** Ekranda seçilebilen sınıf düzeyleri */
+export const SINIF_DUZEYLERI = ["3", "4", "5", "6", "7", "8", "9", "10", "11"]
+
+/**
+ * Tüm listeye göre hazırlanmış planı sınıf düzeyine ve/veya işaretli başvurulara süzer.
+ * Numara, salon ve kitapçık değişmez: sınıflar ayrı ayrı basıldığında aynı numara iki kez verilmez.
+ */
+export function planSuz(plan: BaskiPlani, s: { sinif?: string; idler?: ReadonlySet<string> }): BaskiPlani {
+  if (!s.sinif && !s.idler) return plan
+  const uygun = (x: { basvuru: BaskiBasvurusu }) =>
+    (!s.sinif || sinifNo(x.basvuru.ogrenciSinifi) === s.sinif) && (!s.idler || s.idler.has(x.basvuru.id))
+  return { sayfalar: plan.sayfalar.filter(uygun), basilamayanlar: plan.basilamayanlar.filter(uygun) }
+}
