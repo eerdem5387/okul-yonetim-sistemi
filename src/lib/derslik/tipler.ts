@@ -8,9 +8,12 @@ export const DERSLIK_TURLERI = [
 
 export const derslikTuruAdi = (id: string) => DERSLIK_TURLERI.find((t) => t.id === id)?.ad ?? "Diğer"
 
+export type BlokDto = { id: string; ad: string; siraNo: number }
+
 export type DerslikDto = {
   id: string
   ad: string
+  blokId: string | null
   kat: string
   tur: string
   kontenjan: number
@@ -35,6 +38,7 @@ export type SalonGozetmeni = { staffId: string; ad: string; yayinda: boolean }
 export type SinavSalonuDto = {
   id: string
   derslikId: string
+  /** Blok adıyla birlikte (ör. "Lise · Derslik 1") */
   ad: string
   kat: string
   kontenjan: number
@@ -48,6 +52,7 @@ export type BurslulukDerslikVerisi = {
   oturumlar: OturumOzeti[]
   oturumsuz: { id: string; adSoyad: string; sinif: string }[]
   oturum: string
+  bloklar: BlokDto[]
   derslikler: DerslikDto[]
   salonlar: SinavSalonuDto[]
   atanmamis: Omit<SalonOgrencisi, "sira" | "sabit">[]

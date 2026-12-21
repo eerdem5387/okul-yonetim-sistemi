@@ -3305,11 +3305,26 @@ model OptikBaskiKaydi {
   @@map("optik_baski_kayitlari")
 }
 
+/// Okul bloğu (ör. ortaokul, lise); adını kullanıcı verir
+model DerslikBlok {
+  id        String   @id @default(cuid())
+  ad        String   @unique
+  siraNo    Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  derslikler Derslik[]
+
+  @@map("derslik_bloklari")
+}
+
 /// Okulun derslikleri (merkezi tanım). Şimdilik bursluluk sınavı kullanır; ÖÇG, kulüp ve sınıf
 /// yönetimi sonraki aşamalarda bağlanacak (oralardaki serbest metin "room" alanları değişmedi).
 model Derslik {
   id             String   @id @default(cuid())
-  ad             String   @unique
+  /// Aynı ad farklı bloklarda kullanılabilir
+  ad             String
+  blokId         String?
   kat            String   @default("")
   /// DERSLIK | LABORATUVAR | ATOLYE | SALON | DIGER
   tur            String   @default("DERSLIK")
@@ -3323,8 +3338,10 @@ model Derslik {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
+  blok               DerslikBlok?           @relation(fields: [blokId], references: [id], onDelete: Restrict)
   burslulukSalonlari BurslulukSinavSalonu[]
 
+  @@unique([blokId, ad])
   @@index([aktif, siraNo])
   @@map("derslikler")
 }

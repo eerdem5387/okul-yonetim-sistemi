@@ -9,6 +9,7 @@ import type { DutyRuleResult } from "@/lib/duties/compute"
 import type { DutyRuleKey } from "@/lib/duties/rules"
 import { sinifNo } from "@/lib/optik-baski/veri"
 import { prisma } from "@/lib/prisma"
+import { BLOK_SIRASI, DERSLIK_ADI, DERSLIK_SIRASI, tamAd } from "./sorgu"
 import type { BurslulukDerslikVerisi, GozetmenAdayi } from "./tipler"
 import { bosSira, yerlestir } from "./yerlestirme"
 
@@ -78,22 +79,23 @@ const KISI_SECIMI = { id: true, ogrenciAdSoyad: true, ogrenciSinifi: true, okul:
 
 export async function burslulukDerslikVerisi(key: string): Promise<BurslulukDerslikVerisi> {
   const o = oturumBul(key)
-  const [gruplar, oturumsuz, derslikler, salonlar, basvurular] = await Promise.all([
+  const [gruplar, oturumsuz, bloklar, derslikler, salonlar, basvurular] = await Promise.all([
     prisma.basvuru.groupBy({ by: ["sinavGunu", "oturum"], where: { donem: DONEM }, _count: { _all: true } }),
     prisma.basvuru.findMany({
       where: { donem: DONEM, NOT: AKTIF_OTURUMLAR.map((x) => ({ sinavGunu: x.gun, oturum: x.oturum })).reduce((a, x) => ({ OR: [...a.OR, x] }), { OR: [] as Prisma.BasvuruWhereInput[] }) },
       select: { id: true, ogrenciAdSoyad: true, ogrenciSinifi: true },
       orderBy: { ogrenciAdSoyad: "asc" },
     }),
-    prisma.derslik.findMany({ orderBy: [{ siraNo: "asc" }, { ad: "asc" }] }),
+    prisma.derslikBlok.findMany({ select: { id: true, ad: true, siraNo: true }, orderBy: BLOK_SIRASI }),
+    prisma.derslik.findMany({ orderBy: DERSLIK_SIRASI }),
     prisma.burslulukSinavSalonu.findMany({
       where: { donem: DONEM, oturumKey: o.key },
       include: {
-        derslik: { select: { ad: true, kat: true } },
+        derslik: { select: DERSLIK_ADI },
         yerlestirmeler: { select: { basvuruId: true, sira: true, sabit: true }, orderBy: { sira: "asc" } },
         gozetmenler: { include: { staff: { select: { firstName: true, lastName: true } } }, orderBy: { createdAt: "asc" } },
       },
-      orderBy: [{ derslik: { siraNo: "asc" } }, { derslik: { ad: "asc" } }],
+      orderBy: DERSLIK_SIRASI.map((derslik) => ({ derslik })),
     }),
     prisma.basvuru.findMany({ where: basvuruKosulu(o), select: KISI_SECIMI }),
   ])
@@ -102,7 +104,7 @@ export async function burslulukDerslikVerisi(key: string): Promise<BurslulukDers
   const salonDto = salonlar.map((s) => ({
     id: s.id,
     derslikId: s.derslikId,
-    ad: s.derslik.ad,
+    ad: tamAd(s.derslik),
     kat: s.derslik.kat,
     kontenjan: s.kontenjan,
     ogrenciler: s.yerlestirmeler.flatMap((y) => {
@@ -122,7 +124,8 @@ export async function burslulukDerslikVerisi(key: string): Promise<BurslulukDers
     })),
     oturumsuz: oturumsuz.map((b) => ({ id: b.id, adSoyad: b.ogrenciAdSoyad, sinif: sinifNo(b.ogrenciSinifi) })),
     oturum: o.key,
-    derslikler: derslikler.map(({ id, ad, kat, tur, kontenjan, sinavKontenjan, siraNo, aktif, notlar }) => ({ id, ad, kat, tur, kontenjan, sinavKontenjan, siraNo, aktif, notlar })),
+    bloklar,
+    derslikler: derslikler.map(({ id, ad, blokId, kat, tur, kontenjan, sinavKontenjan, siraNo, aktif, notlar }) => ({ id, ad, blokId, kat, tur, kontenjan, sinavKontenjan, siraNo, aktif, notlar })),
     salonlar: salonDto,
     atanmamis: [...kisiler.values()]
       .filter((k) => !yerlesen.has(k.basvuruId))
@@ -145,27 +148,27 @@ export async function salonlariKaydet(key: unknown, istek: unknown, onay: boolea
     const [mevcut, derslikler] = await Promise.all([
       tx.burslulukSinavSalonu.findMany({
         where: { donem: DONEM, oturumKey: o.key },
-        include: { derslik: { select: { ad: true } }, gozetmenler: true, _count: { select: { yerlestirmeler: true } } },
+        include: { derslik: { select: DERSLIK_ADI }, gozetmenler: true, _count: { select: { yerlestirmeler: true } } },
       }),
-      tx.derslik.findMany({ where: { id: { in: [...istenen.keys()] } }, select: { id: true, ad: true, aktif: true } }),
+      tx.derslik.findMany({ where: { id: { in: [...istenen.keys()] } }, select: { id: true, aktif: true, ...DERSLIK_ADI } }),
     ])
     const mevcutId = new Map(mevcut.map((m) => [m.derslikId, m]))
     for (const id of istenen.keys()) {
       const d = derslikler.find((x) => x.id === id)
       if (!d) throw new KuralHatasi("Seçilen derslik bulunamadı")
-      if (!d.aktif && !mevcutId.has(id)) throw new KuralHatasi(`${d.ad} pasif, sınavda kullanılamaz`)
+      if (!d.aktif && !mevcutId.has(id)) throw new KuralHatasi(`${tamAd(d)} pasif, sınavda kullanılamaz`)
     }
     const cikan = mevcut.filter((m) => !istenen.has(m.derslikId))
     const etkilenen = cikan.filter((m) => m._count.yerlestirmeler || m.gozetmenler.length)
     if (etkilenen.length && !onay) {
       const n = etkilenen.reduce((t, m) => t + m._count.yerlestirmeler, 0)
       const g = etkilenen.reduce((t, m) => t + m.gozetmenler.length, 0)
-      throw new KuralHatasi(`${etkilenen.map((m) => m.derslik.ad).join(", ")} çıkarılırsa ${n} öğrenci ve ${g} gözetmen açıkta kalır.`, { onayGerekli: true })
+      throw new KuralHatasi(`${etkilenen.map((m) => tamAd(m.derslik)).join(", ")} çıkarılırsa ${n} öğrenci ve ${g} gözetmen açıkta kalır.`, { onayGerekli: true })
     }
     for (const m of mevcut) {
       const k = istenen.get(m.derslikId)
       if (k === undefined || k === m.kontenjan) continue
-      if (k < m._count.yerlestirmeler) throw new KuralHatasi(`${m.derslik.ad} dersliğinde ${m._count.yerlestirmeler} öğrenci var, kontenjan ${k} yapılamaz`)
+      if (k < m._count.yerlestirmeler) throw new KuralHatasi(`${tamAd(m.derslik)} dersliğinde ${m._count.yerlestirmeler} öğrenci var, kontenjan ${k} yapılamaz`)
       await tx.burslulukSinavSalonu.update({ where: { id: m.id }, data: { kontenjan: k } })
     }
     if (cikan.length) await tx.burslulukSinavSalonu.deleteMany({ where: { id: { in: cikan.map((m) => m.id) } } })
@@ -173,7 +176,7 @@ export async function salonlariKaydet(key: unknown, istek: unknown, onay: boolea
     if (yeni.length) {
       await tx.burslulukSinavSalonu.createMany({ data: yeni.map(([derslikId, kontenjan]) => ({ donem: DONEM, oturumKey: o.key, derslikId, kontenjan })) })
     }
-    return cikan.flatMap((m) => m.gozetmenler.filter((g) => g.yayinTarihi).map((g) => ({ staffId: g.staffId, derslik: m.derslik.ad })))
+    return cikan.flatMap((m) => m.gozetmenler.filter((g) => g.yayinTarihi).map((g) => ({ staffId: g.staffId, derslik: tamAd(m.derslik) })))
   })
   await iptalBildir(o, iptal)
 }
@@ -190,7 +193,7 @@ export async function otomatikAta(key: unknown, mod: unknown) {
       tx.burslulukSinavSalonu.findMany({
         where: { donem: DONEM, oturumKey: o.key },
         include: { yerlestirmeler: { select: { sira: true, basvuru: { select: { ogrenciSinifi: true } } } } },
-        orderBy: [{ derslik: { siraNo: "asc" } }, { derslik: { ad: "asc" } }],
+        orderBy: DERSLIK_SIRASI.map((derslik) => ({ derslik })),
       }),
       tx.basvuru.findMany({
         where: { ...basvuruKosulu(o), derslikYeri: { is: null } },
@@ -229,12 +232,12 @@ export async function ogrenciGuncelle(istek: { basvuruId?: unknown; salonId?: un
     }
     const salon = await tx.burslulukSinavSalonu.findFirst({
       where: { id: String(istek.salonId), donem: DONEM, oturumKey: o.key },
-      include: { derslik: { select: { ad: true } }, yerlestirmeler: { select: { sira: true, basvuruId: true } } },
+      include: { derslik: { select: DERSLIK_ADI }, yerlestirmeler: { select: { sira: true, basvuruId: true } } },
     })
     if (!salon) throw new KuralHatasi("Derslik bu oturumda kullanılmıyor")
     if (salon.yerlestirmeler.some((y) => y.basvuruId === basvuruId)) return
     const sira = bosSira(salon.kontenjan, salon.yerlestirmeler.map((y) => y.sira))
-    if (sira === null) throw new KuralHatasi(`${salon.derslik.ad} dolu`)
+    if (sira === null) throw new KuralHatasi(`${tamAd(salon.derslik)} dolu`)
     await tx.burslulukYerlestirme.upsert({
       where: { basvuruId },
       create: { basvuruId, salonId: salon.id, sira, sabit: true },
@@ -290,14 +293,14 @@ export async function gozetmenleriKaydet(istek: { salonId?: unknown; staffIds?: 
   const iptal = await kilitli(o, async (tx) => {
     const salonlar = await tx.burslulukSinavSalonu.findMany({
       where: { donem: DONEM, oturumKey: o.key },
-      include: { derslik: { select: { ad: true } }, gozetmenler: { include: { staff: { select: { firstName: true, lastName: true } } } } },
+      include: { derslik: { select: DERSLIK_ADI }, gozetmenler: { include: { staff: { select: { firstName: true, lastName: true } } } } },
     })
     const salon = salonlar.find((s) => s.id === ilk.id)
     if (!salon) throw new KuralHatasi("Derslik bulunamadı")
     const eklenen = staffIds.filter((id) => !salon.gozetmenler.some((g) => g.staffId === id))
     for (const s of salonlar) {
       const g = s.id === salon.id ? undefined : s.gozetmenler.find((x) => staffIds.includes(x.staffId))
-      if (g) throw new KuralHatasi(`${g.staff.firstName} ${g.staff.lastName} bu oturumda ${s.derslik.ad} dersliğinde görevli`)
+      if (g) throw new KuralHatasi(`${g.staff.firstName} ${g.staff.lastName} bu oturumda ${tamAd(s.derslik)} dersliğinde görevli`)
     }
     if (eklenen.length) {
       const uygun = await tx.staff.findMany({ where: { id: { in: eklenen }, isActive: true, department: { in: GOZETMEN_BOLUMLERI } }, select: { id: true, firstName: true, lastName: true } })
@@ -308,7 +311,7 @@ export async function gozetmenleriKaydet(istek: { salonId?: unknown; staffIds?: 
     }
     const cikan = salon.gozetmenler.filter((g) => !staffIds.includes(g.staffId))
     if (cikan.length) await tx.burslulukGozetmen.deleteMany({ where: { id: { in: cikan.map((g) => g.id) } } })
-    return cikan.filter((g) => g.yayinTarihi).map((g) => ({ staffId: g.staffId, derslik: salon.derslik.ad }))
+    return cikan.filter((g) => g.yayinTarihi).map((g) => ({ staffId: g.staffId, derslik: tamAd(salon.derslik) }))
   })
   await iptalBildir(o, iptal)
 }
@@ -337,7 +340,7 @@ export async function gozetmenleriYayinla(key: unknown) {
   const yeni = await kilitli(o, async (tx) => {
     const rows = await tx.burslulukGozetmen.findMany({
       where: { yayinTarihi: null, salon: { donem: DONEM, oturumKey: o.key } },
-      include: { salon: { select: { derslik: { select: { ad: true, kat: true } } } } },
+      include: { salon: { select: { derslik: { select: DERSLIK_ADI } } } },
     })
     if (rows.length) await tx.burslulukGozetmen.updateMany({ where: { id: { in: rows.map((r) => r.id) } }, data: { yayinTarihi: new Date() } })
     return rows
@@ -347,7 +350,7 @@ export async function gozetmenleriYayinla(key: unknown) {
       gozetmeneBildir(
         g.staffId,
         "Bursluluk sınavı gözetmenliği",
-        `${oturumEtiketi(o)}, ${[g.salon.derslik.ad, g.salon.derslik.kat].filter(Boolean).join(" · ")}`
+        `${oturumEtiketi(o)}, ${[tamAd(g.salon.derslik), g.salon.derslik.kat].filter(Boolean).join(" · ")}`
       )
     )
   )
@@ -358,13 +361,13 @@ export async function gozetmenleriYayinla(key: unknown) {
 export async function gozetmenSorumlulugu(staffId: string, bugun: string): Promise<DutyRuleResult | null> {
   const rows = await prisma.burslulukGozetmen.findMany({
     where: { staffId, yayinTarihi: { not: null }, salon: { donem: DONEM } },
-    include: { salon: { select: { oturumKey: true, derslik: { select: { ad: true, kat: true } } } } },
+    include: { salon: { select: { oturumKey: true, derslik: { select: DERSLIK_ADI } } } },
   })
   const gorevler = AKTIF_OTURUMLAR.flatMap((o) =>
     o.tarih < bugun ? [] : rows.filter((r) => r.salon.oturumKey === o.key).map((r) => ({ o, r }))
   )
   if (!gorevler.length) return null
-  const yer = (r: (typeof rows)[number]) => [r.salon.derslik.ad, r.salon.derslik.kat].filter(Boolean).join(" · ")
+  const yer = (r: (typeof rows)[number]) => [tamAd(r.salon.derslik), r.salon.derslik.kat].filter(Boolean).join(" · ")
   const ilk = gorevler[0]
   return {
     // Takip kuralı değil, atanmış görev: yalnızca /api/duties/me yanıtına eklenir, puanlanmaz ve kaydedilmez

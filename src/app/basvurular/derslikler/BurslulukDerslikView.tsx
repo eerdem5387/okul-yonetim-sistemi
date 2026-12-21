@@ -86,6 +86,21 @@ export default function BurslulukDerslikView() {
   const gozetmensiz = salonlar.filter((s) => s.ogrenciler.length && !s.gozetmenler.length).length
   const secilebilir = (veri?.derslikler ?? []).filter((d) => d.aktif || secim[d.id] !== undefined)
 
+  const gruplar = [...(veri?.bloklar ?? []), { id: "", ad: "Bloğu seçilmemiş" }]
+    .map((b) => ({ ...b, derslikler: secilebilir.filter((d) => (d.blokId ?? "") === b.id) }))
+    .filter((g) => g.derslikler.length)
+
+  /** Bloktaki tüm derslikleri seçer; hepsi seçiliyse çıkarır */
+  const blokSec = (derslikler: { id: string; sinavKontenjan: number }[]) => {
+    const y = { ...secim }
+    const hepsi = derslikler.every((d) => y[d.id] !== undefined)
+    for (const d of derslikler) {
+      if (hepsi) delete y[d.id]
+      else y[d.id] ??= String(d.sinavKontenjan)
+    }
+    setSecim(y)
+  }
+
   /** Seçili derslikleri kaydeder; kullanıcı onay vermezse false */
   const salonKaydet = async (): Promise<boolean> => {
     const govde = { oturum, salonlar: Object.entries(secim).map(([derslikId, k]) => ({ derslikId, kontenjan: Number(k) })) }
@@ -239,42 +254,54 @@ export default function BurslulukDerslikView() {
                         Seçimi temizle
                       </Button>
                     </div>
-                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                      {secilebilir.map((d) => {
-                        const secili = secim[d.id] !== undefined
-                        return (
-                          <div key={d.id} className={`flex items-center gap-2 rounded-md border px-3 py-1.5 ${secili ? "border-teal-300 bg-teal-50" : "bg-white"}`}>
-                            <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-sm">
-                              <input
-                                type="checkbox"
-                                checked={secili}
-                                onChange={(e) => {
-                                  const y = { ...secim }
-                                  if (e.target.checked) y[d.id] = String(d.sinavKontenjan)
-                                  else delete y[d.id]
-                                  setSecim(y)
-                                }}
-                              />
-                              <span className="truncate" title={[d.ad, d.kat].filter(Boolean).join(" · ")}>
-                                {d.ad} {d.kat && <span className="text-xs text-slate-500">{d.kat}</span>}
-                              </span>
-                            </label>
-                            <div className="w-16 shrink-0">
-                              <Input
-                                type="number"
-                                min={1}
-                                max={1000}
-                                className="h-8 px-2 text-right"
-                                aria-label={`${d.ad} kontenjanı`}
-                                disabled={!secili}
-                                value={secim[d.id] ?? String(d.sinavKontenjan)}
-                                onChange={(e) => setSecim({ ...secim, [d.id]: e.target.value })}
-                              />
-                            </div>
+                    {gruplar.map((g) => (
+                      <div key={g.id} className="space-y-2">
+                        {veri.bloklar.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-sm font-semibold text-slate-800">{g.ad}</p>
+                            <Button variant="ghost" size="sm" onClick={() => blokSec(g.derslikler)}>
+                              {g.derslikler.every((d) => secim[d.id] !== undefined) ? "Bloğu çıkar" : "Bloğu seç"}
+                            </Button>
                           </div>
-                        )
-                      })}
-                    </div>
+                        )}
+                        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                          {g.derslikler.map((d) => {
+                            const secili = secim[d.id] !== undefined
+                            return (
+                              <div key={d.id} className={`flex items-center gap-2 rounded-md border px-3 py-1.5 ${secili ? "border-teal-300 bg-teal-50" : "bg-white"}`}>
+                                <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-sm">
+                                  <input
+                                    type="checkbox"
+                                    checked={secili}
+                                    onChange={(e) => {
+                                      const y = { ...secim }
+                                      if (e.target.checked) y[d.id] = String(d.sinavKontenjan)
+                                      else delete y[d.id]
+                                      setSecim(y)
+                                    }}
+                                  />
+                                  <span className="truncate" title={[d.ad, d.kat].filter(Boolean).join(" · ")}>
+                                    {d.ad} {d.kat && <span className="text-xs text-slate-500">{d.kat}</span>}
+                                  </span>
+                                </label>
+                                <div className="w-16 shrink-0">
+                                  <Input
+                                    type="number"
+                                    min={1}
+                                    max={1000}
+                                    className="h-8 px-2 text-right"
+                                    aria-label={`${d.ad} kontenjanı`}
+                                    disabled={!secili}
+                                    value={secim[d.id] ?? String(d.sinavKontenjan)}
+                                    onChange={(e) => setSecim({ ...secim, [d.id]: e.target.value })}
+                                  />
+                                </div>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    ))}
                     <div className="flex flex-wrap gap-2">
                       <Button size="sm" disabled={mesgul || !Object.keys(secim).length || (!veri.atanmamis.length && !degisti)} onClick={() => otomatik("tamamla")}>
                         {mesgul ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Shuffle className="mr-1 h-4 w-4" />} Bekleyenleri otomatik yerleştir

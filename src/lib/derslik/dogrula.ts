@@ -8,6 +8,8 @@ const adet = (v: unknown) => {
   return Number.isInteger(n) && n >= 1 && n <= 1000 ? n : null
 }
 
+export const blokAdi = (v: unknown) => metin(v, 40)
+
 /** Formdan gelen dersliği denetler; hata varsa mesajı döner */
 export function derslikDogrula(v: unknown): { ok: true; veri: DerslikVerisi } | { ok: false; hata: string } {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>
@@ -21,6 +23,7 @@ export function derslikDogrula(v: unknown): { ok: true; veri: DerslikVerisi } | 
     ok: true,
     veri: {
       ad,
+      blokId: typeof o.blokId === "string" && o.blokId ? o.blokId : null,
       kat: metin(o.kat, 40),
       tur: DERSLIK_TURLERI.some((t) => t.id === o.tur) ? (o.tur as string) : "DERSLIK",
       kontenjan,
@@ -33,4 +36,7 @@ export function derslikDogrula(v: unknown): { ok: true; veri: DerslikVerisi } | 
 }
 
 /** Büyük/küçük harf ve boşluk farkını yok sayan ad karşılaştırma anahtarı */
-export const derslikAnahtari = (ad: string) => ad.toLocaleUpperCase("tr-TR").replace(/[^\p{L}\p{N}]/gu, "")
+export const adAnahtari = (ad: string) => ad.toLocaleUpperCase("tr-TR").replace(/[^\p{L}\p{N}]/gu, "")
+
+/** Derslik adı yalnızca kendi bloğunda tekil olmalı */
+export const derslikAnahtari = (d: { ad: string; blokId: string | null }) => `${d.blokId ?? ""}:${adAnahtari(d.ad)}`

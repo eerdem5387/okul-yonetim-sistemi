@@ -26,6 +26,7 @@ export const AUDITED_MODELS: Record<string, "diff" | "data"> = {
   ClassStudent: "diff",
   Schedule: "diff",
   Derslik: "diff",
+  DerslikBlok: "diff",
   BurslulukSinavSalonu: "diff",
   BurslulukGozetmen: "diff",
   Exam: "diff",

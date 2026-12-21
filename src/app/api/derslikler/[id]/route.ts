@@ -11,9 +11,12 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
   const { id } = await params
   const s = derslikDogrula(await request.json().catch(() => null))
   if (!s.ok) return NextResponse.json({ error: s.hata }, { status: 400 })
-  const digerleri = await prisma.derslik.findMany({ where: { id: { not: id } }, select: { ad: true } })
-  if (digerleri.some((d) => derslikAnahtari(d.ad) === derslikAnahtari(s.veri.ad))) {
-    return NextResponse.json({ error: `"${s.veri.ad}" adında bir derslik zaten var` }, { status: 409 })
+  if (s.veri.blokId && !(await prisma.derslikBlok.count({ where: { id: s.veri.blokId } }))) {
+    return NextResponse.json({ error: "Blok bulunamadı" }, { status: 400 })
+  }
+  const digerleri = await prisma.derslik.findMany({ where: { id: { not: id }, blokId: s.veri.blokId }, select: { ad: true, blokId: true } })
+  if (digerleri.some((d) => derslikAnahtari(d) === derslikAnahtari(s.veri))) {
+    return NextResponse.json({ error: `"${s.veri.ad}" adında bir derslik bu blokta zaten var` }, { status: 409 })
   }
   const { count } = await prisma.derslik.updateMany({ where: { id }, data: s.veri })
   if (!count) return NextResponse.json({ error: "Derslik bulunamadı" }, { status: 404 })
