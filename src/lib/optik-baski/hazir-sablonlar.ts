@@ -99,9 +99,7 @@ export const EYOTEK_TURTEK_201: HazirSablon = {
     dikey("sube", "Şube", "sube", 68.16, 196.98, 1, "ABCÇDEFGHIİJKLMNOÖPRS", 0, E_DY, E_CAP),
     yatay("kitapcik", "Kitapçık türü", "kitapcik", 118.65, 66.04, "ABCD", E_DX, E_CAP),
     dikey("cinsiyet", "Cinsiyet", "cinsiyet", 156.36, 61.81, 1, "KE", 0, E_DY, E_CAP, { varsayilanKapali: true }),
-    dikey("telefon", "Telefon (0'dan sonraki 10 hane)", "veliTel", 68.01, 133.62, 10, RAKAMLAR, E_DX, E_DY, E_CAP, {
-      varsayilanKapali: true,
-    }),
+    dikey("telefon", "Telefon (anne, yoksa baba)", "veliTel", 68.01, 133.62, 10, RAKAMLAR, E_DX, E_DY, E_CAP),
     metin("yaziAdSoyad", "Yazı: Adı - Soyadı", "adSoyad", 139.17, 43.69, 62),
     metin("yaziSinif", "Yazı: Sınıfı", "sinifSube", 139.17, 48.77, 62),
   ],

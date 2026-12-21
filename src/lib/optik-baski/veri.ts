@@ -66,7 +66,8 @@ export function ogrenciDegerleri(b: BaskiBasvurusu, sinav: SinavBilgisi = {}): R
   const okul = okulBilgisi(b.okul)
   const sinif = sinifNo(b.ogrenciSinifi)
   const sube = subeTemiz(b.ogrenciSube)
-  const tel = telefon10(b.babaCepTel) || telefon10(b.anneCepTel)
+  // Anne telefonu esas; yoksa ya da geçersizse baba telefonu
+  const tel = telefon10(b.anneCepTel) || telefon10(b.babaCepTel)
   return {
     ad: trBuyuk(ad),
     soyad: trBuyuk(soyad),

@@ -111,4 +111,12 @@ const daireSayisi = kapali.sayfalar[0]!.icerik.daireler.length
 const tam = baskiPlani([basvuru(0)], { ...ayar, salon: { aktif: false, salonlar: [] } }, sablonlar).sayfalar[0]!.icerik.daireler.length
 assert(tam - daireSayisi === 1 + "YILMAZ ÖĞRENCİA".replace(/ /g, "").length, `kapalı alanlar: ${tam} - ${daireSayisi}`)
 
+// telefon: anne esas, yoksa/geçersizse baba; Eyotek'te varsayılan basılır
+const telefon = (ek: Partial<BaskiBasvurusu>) => ogrenciDegerleri(basvuru(0, ek)).veliTel
+esit(telefon({ anneCepTel: "0505 444 55 66" }), "5054445566", "anne telefonu esas")
+esit(telefon({ anneCepTel: "123" }), "5321112233", "anne geçersizse baba")
+const telSayfa = baskiPlani([basvuru(1, { ogrenciSinifi: "4. Sınıf", anneCepTel: "0505 444 55 66" })], { ...ayar, salon: { aktif: false, salonlar: [] } }, sablonlar).sayfalar[0]!
+for (const t of alanIcerigi(alan(sablonlar[0]!, "telefon"), "5054445566").daireler)
+  assert(telSayfa.icerik.daireler.some((x) => x.x === t.x && x.y === t.y), "telefon varsayılan olarak basılır")
+
 console.log("optik-baski testleri geçti")
