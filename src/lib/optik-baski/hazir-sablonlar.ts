@@ -1,6 +1,7 @@
 /**
  * Okulda kullanılan optik formların hazır şablonları.
  * Konumlar 17.12.2026 tarihli 200 dpi taramalardan ölçüldü (zamanlama işaretleri ızgarası, eğiklik düzeltilmiş).
+ * Yatay konumlar 21.12.2026'da yuvarlak merkezlerinden yeniden ölçüldü ve basılı Eyotek formlarıyla doğrulandı.
  * Gerçek baskıda kalan küçük kayma yazıcı profiliyle düzeltilir.
  */
 import type { BaloncukAlani, MetinAlani, OptikSablon } from "./tipler"
@@ -85,21 +86,21 @@ export const EYOTEK_TURTEK_201: HazirSablon = {
   taramaUrl: "/optik-formlar/eyotek-turtek-201.jpg",
   taramaEgimi: -0.00237,
   alanlar: [
-    dikey("ad", "Adı", "ad", 17.46, 23.8, 10, HARFLER_29, E_DX, E_DY, E_CAP),
-    dikey("soyad", "Soyadı", "soyad", 17.53, 163.19, 10, HARFLER_29, E_DX, E_DY, E_CAP),
-    dikey("tc", "TC kimlik no", "tc", 63.69, 78.71, 11, RAKAMLAR, E_DX, E_DY, E_CAP),
-    dikey("ogrenciNo", "Öğrenci no (sınav no)", "sinavNo", 88.96, 23.8, 5, RAKAMLAR, E_DX, E_DY, E_CAP, {
+    dikey("ad", "Adı", "ad", 17.19, 23.8, 10, HARFLER_29, E_DX, E_DY, E_CAP),
+    dikey("soyad", "Soyadı", "soyad", 17.18, 163.19, 10, HARFLER_29, E_DX, E_DY, E_CAP),
+    dikey("tc", "TC kimlik no", "tc", 63.77, 78.71, 11, RAKAMLAR, E_DX, E_DY, E_CAP),
+    dikey("ogrenciNo", "Öğrenci no (sınav no)", "sinavNo", 89.23, 23.8, 5, RAKAMLAR, E_DX, E_DY, E_CAP, {
       hizalama: "sag",
       sifirDoldur: true,
     }),
-    dikey("sinifKodu", "Sınıf kodu (kurum kodu)", "kurumKodu", 63.56, 23.8, 5, RAKAMLAR, E_DX, E_DY, E_CAP, {
+    dikey("sinifKodu", "Sınıf kodu (kurum kodu)", "kurumKodu", 63.77, 23.8, 5, RAKAMLAR, E_DX, E_DY, E_CAP, {
       varsayilanKapali: true,
     }),
-    dikey("sinif", "Sınıf", "sinif", 63.97, 196.98, 1, "12345678", 0, E_DY, E_CAP),
-    dikey("sube", "Şube", "sube", 68.16, 196.98, 1, "ABCÇDEFGHIİJKLMNOÖPRS", 0, E_DY, E_CAP),
-    yatay("kitapcik", "Kitapçık türü", "kitapcik", 118.65, 66.04, "ABCD", E_DX, E_CAP),
-    dikey("cinsiyet", "Cinsiyet", "cinsiyet", 156.36, 61.81, 1, "KE", 0, E_DY, E_CAP, { varsayilanKapali: true }),
-    dikey("telefon", "Telefon (anne, yoksa baba)", "veliTel", 68.01, 133.62, 10, RAKAMLAR, E_DX, E_DY, E_CAP),
+    dikey("sinif", "Sınıf", "sinif", 63.81, 196.98, 1, "12345678", 0, E_DY, E_CAP),
+    dikey("sube", "Şube", "sube", 68.00, 196.98, 1, "ABCÇDEFGHIİJKLMNOÖPRS", 0, E_DY, E_CAP),
+    yatay("kitapcik", "Kitapçık türü", "kitapcik", 118.83, 66.04, "ABCD", E_DX, E_CAP),
+    dikey("cinsiyet", "Cinsiyet", "cinsiyet", 156.99, 61.81, 1, "KE", 0, E_DY, E_CAP, { varsayilanKapali: true }),
+    dikey("telefon", "Telefon (anne, yoksa baba)", "veliTel", 67.98, 133.62, 10, RAKAMLAR, E_DX, E_DY, E_CAP),
     metin("yaziAdSoyad", "Yazı: Adı - Soyadı", "adSoyad", 139.17, 43.69, 62),
     metin("yaziSinif", "Yazı: Sınıfı", "sinifSube", 139.17, 48.77, 62),
   ],
@@ -119,17 +120,17 @@ export const OZDEBIR_LGS_5_8: HazirSablon = {
   taramaUrl: "/optik-formlar/ozdebir-lgs-5-8.jpg",
   taramaEgimi: -0.0016,
   alanlar: [
-    dikey("soyadAd", "Soyadı-Adı", "soyadAd", 115.5, 38.7, 22, HARFLER_29, O_DX, O_DY, O_CAP),
-    dikey("tc", "TC kimlik no", "tc", 17.94, 178.31, 11, RAKAMLAR, O_DX, O_DY, O_CAP),
-    dikey("ogrenciNo", "Öğrenci no (sınav no)", "sinavNo", 51.76, 123.31, 5, RAKAMLAR, O_DX, O_DY, O_CAP, {
+    dikey("soyadAd", "Soyadı-Adı", "soyadAd", 115.55, 38.7, 22, HARFLER_29, O_DX, O_DY, O_CAP),
+    dikey("tc", "TC kimlik no", "tc", 18.18, 178.31, 11, RAKAMLAR, O_DX, O_DY, O_CAP),
+    dikey("ogrenciNo", "Öğrenci no (sınav no)", "sinavNo", 52.06, 123.31, 5, RAKAMLAR, O_DX, O_DY, O_CAP, {
       hizalama: "sag",
       sifirDoldur: true,
     }),
-    dikey("kurumKodu", "MEB / Kurum kodu", "kurumKodu", 17.98, 123.31, 8, RAKAMLAR, O_DX, O_DY, O_CAP),
-    dikey("sinif", "Sınıf", "sinif", 98.35, 34.47, 1, "5678", 0, O_DY, O_CAP),
-    dikey("sube", "Şube", "sube", 106.99, 34.47, 1, "ABCÇDEFGHIİJKLMNOÖPRSŞTUÜVYZ", 0, O_DY, O_CAP),
-    yatay("kitapcik", "Kitapçık türü", "kitapcik", 51.72, 97.93, "AB", 8.89, O_CAP),
-    yatay("cinsiyet", "Cinsiyet", "cinsiyet", 51.73, 106.39, "KE", 8.89, O_CAP, { varsayilanKapali: true }),
+    dikey("kurumKodu", "MEB / Kurum kodu", "kurumKodu", 18.16, 123.31, 8, RAKAMLAR, O_DX, O_DY, O_CAP),
+    dikey("sinif", "Sınıf", "sinif", 98.72, 34.47, 1, "5678", 0, O_DY, O_CAP),
+    dikey("sube", "Şube", "sube", 107.17, 34.47, 1, "ABCÇDEFGHIİJKLMNOÖPRSŞTUÜVYZ", 0, O_DY, O_CAP),
+    yatay("kitapcik", "Kitapçık türü", "kitapcik", 51.69, 97.93, "AB", 8.89, O_CAP),
+    yatay("cinsiyet", "Cinsiyet", "cinsiyet", 52.10, 106.39, "KE", 8.89, O_CAP, { varsayilanKapali: true }),
     metin("yaziAd", "Yazı: Adı", "ad", 33.73, 44.83, 57),
     metin("yaziSoyad", "Yazı: Soyadı", "soyad", 33.74, 51.94, 57),
     metin("yaziKurum", "Yazı: Sınava girdiği kurum", "okul", 46.45, 58.67, 44.5, 8),

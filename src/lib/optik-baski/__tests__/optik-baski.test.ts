@@ -60,7 +60,7 @@ assert(tcd.length === 11, "11 daire")
 assert(Math.abs(tcd[2]!.x - (tc.ilk.x + 2 * tc.karakterAdim.x)) < 1e-9, "x konumu")
 assert(Math.abs(tcd[2]!.y - (tc.ilk.y + 7 * tc.secenekAdim.y)) < 1e-9, "y konumu")
 const kit = alanIcerigi(alan(sablonlar[0]!, "kitapcik"), "C").daireler
-assert(Math.abs(kit[0]!.x - (118.65 + 2 * 4.242)) < 1e-9 && kit[0]!.y === 66.04, "kitapçık yatay")
+assert(Math.abs(kit[0]!.x - (118.83 + 2 * 4.242)) < 1e-9 && kit[0]!.y === 66.04, "kitapçık yatay")
 // tüm daireler sayfa içinde
 for (const s of sablonlar)
   for (const a of s.alanlar)
