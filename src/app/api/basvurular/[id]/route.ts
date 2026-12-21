@@ -103,6 +103,10 @@ export async function PUT(
         duzenleyen: `${auth.value.firstName} ${auth.value.lastName}`,
       },
     })
+    // Oturumu değişen öğrencinin eski oturumdaki derslik yeri boşalır
+    if (sonuc.degisen.sinavGunu !== undefined || sonuc.degisen.oturum !== undefined) {
+      await prisma.burslulukYerlestirme.deleteMany({ where: { basvuruId: id } })
+    }
     console.info(`[basvuru] Düzeltildi: id=${id} yapan=${auth.value.staffId} alanlar=${alanlar.join(",")}`)
     return NextResponse.json({ success: true, basvuru })
   } catch (error) {

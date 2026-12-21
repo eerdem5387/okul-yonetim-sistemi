@@ -20,6 +20,7 @@ import {
   Briefcase,
   Target,
   Handshake,
+  DoorOpen,
   School,
   GraduationCap,
   Settings,
@@ -101,6 +102,7 @@ const allNavigation = [
   // Neredeyiz
   { name: "Neredeyiz?", href: "/neredeyiz", icon: Target, roles: ["admin", "principal", "student_affairs", "counselor", "head_counselor"] },
   { name: "Sınıf Yönetimi", href: "/sinif-yonetimi", icon: School, roles: ["admin", "principal", "student_affairs", "counselor", "head_counselor"] },
+  { name: "Derslikler", href: "/derslikler", icon: DoorOpen, roles: ["admin", "principal", "student_affairs", "counselor", "head_counselor"], permission: "derslikler.view" },
   { name: "Ders Programı", href: "/ders-programi", icon: Calendar, roles: ["admin", "principal", "student_affairs", "counselor", "head_counselor"] },
   // Öğretmen yoklama ekranı; yalnızca rehberlik rolleri (sayfa diğer rolleri geri gönderir)
   { name: "Yoklama Al", href: "/rehberlik/yoklama", icon: ClipboardList, roles: ["counselor", "head_counselor"], strictRoles: true },

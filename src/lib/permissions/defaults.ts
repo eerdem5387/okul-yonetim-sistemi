@@ -56,6 +56,7 @@ const GUIDANCE_FULL_MODULES = [
   "schedules", // Ders Programı (okul geneli)
   "neredeyiz",
   "classes", // Sınıf Yönetimi
+  "derslikler",
   "activity_events",
   "applications", // Bursluluk, Yaz Okulu, Teklif Görüşmeleri
   "aday_tespit",

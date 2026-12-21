@@ -76,11 +76,12 @@ export async function donemKosullari(
 /**
  * Aktif dönemin sınav oturumları. Başvuru sistemindeki OTURUMLAR ile aynı olmalıdır;
  * başvuru `sinavGunu` ("9 Ocak - Cumartesi") ve `oturum` ("1. Oturum - 09.30") olarak gelir.
+ * `tarih` gözetmen görevleri için (YYYY-AA-GG). `key` derslik atamalarında saklanır; değiştirmeyin.
  */
 export const AKTIF_OTURUMLAR = [
-  { key: "9-ocak-1", gun: "9 Ocak - Cumartesi", oturum: "1. Oturum - 09.30" },
-  { key: "9-ocak-2", gun: "9 Ocak - Cumartesi", oturum: "2. Oturum - 13.30" },
-  { key: "10-ocak-1", gun: "10 Ocak - Pazar", oturum: "1. Oturum - 09.30" },
+  { key: "9-ocak-1", gun: "9 Ocak - Cumartesi", oturum: "1. Oturum - 09.30", tarih: "2027-01-09" },
+  { key: "9-ocak-2", gun: "9 Ocak - Cumartesi", oturum: "2. Oturum - 13.30", tarih: "2027-01-09" },
+  { key: "10-ocak-1", gun: "10 Ocak - Pazar", oturum: "1. Oturum - 09.30", tarih: "2027-01-10" },
 ] as const
 
 /** "9 Ocak Cumartesi · 1. Oturum - 09.30" — oturum yoksa yalnızca gün. */

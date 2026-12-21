@@ -49,6 +49,7 @@ const PATH_MODULE_PREFIXES: Array<{ prefix: string; module: string }> = [
   { prefix: "/yaz-okulu-basvurular", module: "applications" },
   { prefix: "/ik-basvurular", module: "hr_recruitment" },
   { prefix: "/sinif-yonetimi", module: "classes" },
+  { prefix: "/derslikler", module: "derslikler" },
   { prefix: "/ders-programi", module: "schedules" },
   { prefix: "/devamsizlik", module: "attendance" },
   { prefix: "/yoklamalar", module: "attendance_reports" },

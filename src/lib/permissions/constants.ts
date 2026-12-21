@@ -90,6 +90,7 @@ export const PERMISSION_MODULES: PermissionModuleDef[] = [
     group: "Akademik",
     actions: ["view", "export"],
   },
+  { id: "derslikler", label: "Derslikler", group: "Akademik", actions: ["view", "create", "edit", "delete"] },
   { id: "schedules", label: "Ders Programı", group: "Akademik", actions: ["view", "create", "edit", "delete", "approve"] },
   { id: "exams", label: "Sınavlar", group: "Akademik", actions: ["view", "create", "edit", "delete", "export"] },
   { id: "student_comments", label: "Öğrenci Görüşleri", group: "Akademik", actions: ["view", "create", "edit", "delete"] },
