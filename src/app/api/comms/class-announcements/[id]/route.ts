@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { resolveStaffActor } from "@/lib/hr/actor"
 import { canDeleteComms } from "@/lib/comms/access"
+import { deleteAttachmentsOf } from "@/lib/comms/attachments"
 import { PERSON_SELECT, personalizeAnnouncement } from "@/lib/comms/personalize"
 import { PARENT_DISPLAY_SELECT, parentDisplayName, resolveGroupAccess } from "@/lib/comms/groups"
 
@@ -60,5 +61,6 @@ export async function DELETE(_request: NextRequest, context: Ctx) {
   if (!row) return NextResponse.json({ error: "Duyuru bulunamadı" }, { status: 404 })
 
   await prisma.classAnnouncement.delete({ where: { id } })
+  await deleteAttachmentsOf("announcement", [id])
   return NextResponse.json({ ok: true })
 }

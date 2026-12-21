@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { resolveStaffActor } from "@/lib/hr/actor"
+import { attachmentsByOwner } from "@/lib/comms/attachments"
 
 export const dynamic = "force-dynamic"
 
@@ -14,6 +15,7 @@ export async function GET(request: NextRequest) {
     where: { recipientStaffId: actor.staffId, seenAt: null, deletedAt: null },
     select: {
       id: true,
+      batchId: true,
       type: true,
       subject: true,
       body: true,
@@ -23,5 +25,7 @@ export async function GET(request: NextRequest) {
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     take: 50,
   })
-  return NextResponse.json({ notices }, { headers: { "Cache-Control": "no-store" } })
+  const files = await attachmentsByOwner("notice", notices.map((n) => n.batchId))
+  const withFiles = notices.map((n) => ({ ...n, attachments: files.get(n.batchId) ?? [] }))
+  return NextResponse.json({ notices: withFiles }, { headers: { "Cache-Control": "no-store" } })
 }

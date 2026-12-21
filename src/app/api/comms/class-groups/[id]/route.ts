@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 import { prisma } from "@/lib/prisma"
+import { deleteAttachmentsOf } from "@/lib/comms/attachments"
 import { resolveStaffActor } from "@/lib/hr/actor"
 import { resolveChatActor } from "@/lib/comms/identity"
 import { canDeleteComms, clampText, COMMS_LIMITS, isCommsManager } from "@/lib/comms/access"
@@ -131,6 +132,8 @@ export async function DELETE(_request: NextRequest, context: Ctx) {
   const group = await prisma.classGroup.findUnique({ where: { id }, select: { id: true } })
   if (!group) return NextResponse.json({ error: "Grup bulunamadı" }, { status: 404 })
 
+  const announcements = await prisma.classAnnouncement.findMany({ where: { classGroupId: id }, select: { id: true } })
   await prisma.classGroup.delete({ where: { id } })
+  await deleteAttachmentsOf("announcement", announcements.map((a) => a.id))
   return NextResponse.json({ ok: true })
 }

@@ -33,6 +33,7 @@ export type NoticeEmailInput = {
   senderName: string
   senderTitle: string
   recipientName: string
+  attachmentNames?: string[]
 }
 
 /** Resmi iletinin e-posta hâli: uygulamadaki metnin aynısı, gönderen, tarih ve kayıt numarası. */
@@ -50,6 +51,7 @@ export function buildNoticeEmail(n: NoticeEmailInput): { subject: string; html: 
 
   // Şablon metni zaten hitapla başlıyorsa ikinci kez yazılmaz
   const hasGreeting = /^\s*(sayın|sevgili|değerli)\b/i.test(n.body)
+  const files = n.attachmentNames ?? []
   const text = [
     SCHOOL_NAME,
     `${label.toLocaleUpperCase("tr-TR")}`,
@@ -59,6 +61,7 @@ export function buildNoticeEmail(n: NoticeEmailInput): { subject: string; html: 
     "",
     n.body,
     "",
+    ...(files.length ? [`Ekler (${files.length}): ${files.join(", ")}`, ""] : []),
     `Gönderen: ${sender}`,
     `Tarih: ${date}`,
     `Kayıt no: ${ref}`,
@@ -82,6 +85,7 @@ export function buildNoticeEmail(n: NoticeEmailInput): { subject: string; html: 
 ${hasGreeting ? "" : `<p style="margin:0 0 12px">Sayın ${esc(n.recipientName)},</p>`}
 <p style="margin:0 0 12px"><strong>Konu:</strong> ${esc(n.subject)}</p>
 <div style="margin:0 0 16px">${bodyHtml}</div>
+${files.length ? `<p style="margin:0 0 16px"><strong>Ekler:</strong> ${files.map(esc).join(", ")}</p>` : ""}
 <table role="presentation" cellpadding="0" cellspacing="0" style="font-size:13px;color:#475569">
 <tr><td style="padding:2px 12px 2px 0">Gönderen</td><td>${esc(sender)}</td></tr>
 <tr><td style="padding:2px 12px 2px 0">Tarih</td><td>${esc(date)}</td></tr>

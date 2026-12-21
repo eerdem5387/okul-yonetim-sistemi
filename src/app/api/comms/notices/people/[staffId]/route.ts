@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { resolveStaffActor } from "@/lib/hr/actor"
 import { isCommsManager } from "@/lib/comms/access"
+import { attachmentsByOwner } from "@/lib/comms/attachments"
 
 export const dynamic = "force-dynamic"
 
@@ -26,7 +27,7 @@ export async function GET(request: NextRequest, context: Ctx) {
   const rows = await prisma.officialNotice.findMany({
     where: { recipientStaffId: staffId },
     select: {
-      id: true, type: true, subject: true, body: true,
+      id: true, batchId: true, type: true, subject: true, body: true,
       createdAt: true, seenAt: true, remindedAt: true, remindCount: true, deletedAt: true,
       senderStaff: { select: { id: true, firstName: true, lastName: true } },
     },
@@ -35,9 +36,10 @@ export async function GET(request: NextRequest, context: Ctx) {
     ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
   })
   const page = rows.slice(0, PAGE)
+  const files = await attachmentsByOwner("notice", page.map((n) => n.batchId))
   return NextResponse.json({
     person,
-    notices: page.reverse(),
+    notices: page.reverse().map((n) => ({ ...n, attachments: files.get(n.batchId) ?? [] })),
     nextCursor: rows.length > PAGE ? page[0].id : null,
   })
 }

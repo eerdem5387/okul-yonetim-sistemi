@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { notify } from "@/lib/notify"
 import { formatCommsDate, NOTICE_TYPE_LABEL } from "@/lib/comms/labels"
+import { AttachmentList } from "./Attachments"
 import { downloadNoticePdf } from "./InboxPanel"
 import {
   commsApi,
@@ -19,10 +20,10 @@ import {
   shortTime,
   Spinner,
 } from "./shared"
-import type { BatchRecipient, NoticeBatch, NoticeType } from "./types"
+import type { BatchRecipient, CommsFile, NoticeBatch, NoticeType } from "./types"
 
 type BatchDetail = {
-  batch: Omit<NoticeBatch, "singleRecipient" | "unseen" | "lastRemindedAt" | "mine">
+  batch: Omit<NoticeBatch, "singleRecipient" | "unseen" | "lastRemindedAt" | "mine"> & { attachments?: CommsFile[] }
   recipients: BatchRecipient[]
 }
 
@@ -260,6 +261,7 @@ export function SentPanel({
                 {viewed?.body ?? current.body}
               </div>
             </details>
+            <AttachmentList files={current.attachments} />
 
             <section className="rounded-xl border border-slate-200">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">

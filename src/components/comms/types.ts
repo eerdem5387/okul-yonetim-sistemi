@@ -45,6 +45,9 @@ export type CommsTemplate = {
 
 export type StaffRef = { id: string; firstName: string; lastName: string; department?: string }
 
+/** İletiye eklenmiş dosya */
+export type CommsFile = { id: string; name: string; mimeType: string; size: number }
+
 export type OfficialNotice = {
   id: string
   type: NoticeType
@@ -53,6 +56,7 @@ export type OfficialNotice = {
   createdAt: string
   seenAt: string | null
   batchId?: string
+  attachments?: CommsFile[]
   senderStaff?: StaffRef
   recipientStaff?: StaffRef
 }
@@ -96,6 +100,7 @@ export type StaffCommsRequest = {
   rejectReason?: string | null
   newDecision?: boolean
   requesterStaff?: StaffRef
+  attachments?: CommsFile[]
   decidedByStaff?: StaffRef | null
   template?: { id: string; title: string } | null
 }
@@ -159,4 +164,5 @@ export type GroupTimelineItem =
       sender: TimelineSender
       seenAt: string | null
       readStats?: { total: number; seen: number }
+      attachments?: CommsFile[]
     }

@@ -11,7 +11,8 @@ import { ComposeFinal } from "./ComposeFinal"
 import { fieldsPayload, problemFor, recipientAuto, type ComposeContext, type ComposeRecipient } from "./compose-fields"
 import { FieldInsertBar, TemplateText, TemplateWarnings } from "./TemplateFields"
 import { commsApi, deptLabel, fullName, NOTICE_TYPE_BADGE, Pill } from "./shared"
-import type { CommsTemplate, NoticeType } from "./types"
+import { AttachmentPicker } from "./Attachments"
+import type { CommsFile, CommsTemplate, NoticeType } from "./types"
 
 
 export type ComposeDraft = {
@@ -28,14 +29,15 @@ export type ComposeDraft = {
   /** Kişiye göre değerler */
   recipientFields: Record<string, FillValues>
   perPerson: Record<string, boolean>
+  attachments: CommsFile[]
 }
 
 export function emptyDraft(type: NoticeType = "PERSONEL_DUYURU"): ComposeDraft {
-  return { type, templateId: "", subject: "", body: "", allStaff: false, departments: [], recipientIds: [], step: 1, fields: {}, recipientFields: {}, perPerson: {} }
+  return { type, templateId: "", subject: "", body: "", allStaff: false, departments: [], recipientIds: [], step: 1, fields: {}, recipientFields: {}, perPerson: {}, attachments: [] }
 }
 
 export function isDraftDirty(d: ComposeDraft) {
-  return Boolean(d.subject.trim() || d.body.trim() || d.recipientIds.length || d.departments.length || d.allStaff)
+  return Boolean(d.subject.trim() || d.body.trim() || d.recipientIds.length || d.departments.length || d.allStaff || d.attachments.length)
 }
 
 const TYPE_HINT: Record<NoticeType, string> = {
@@ -64,6 +66,7 @@ export function ComposeNotice({
   const [sender, setSender] = useState<AutoValues>({})
   const [q, setQ] = useState("")
   const [busy, setBusy] = useState(false)
+  const [uploading, setUploading] = useState(false)
   const bodyRef = useRef<HTMLTextAreaElement>(null)
 
   const patch = (p: Partial<ComposeDraft>) => setDraft((d) => ({ ...d, ...p }))
@@ -118,7 +121,7 @@ export function ComposeNotice({
     }),
     [staff, recipientSet, analysis, sender]
   )
-  const canNext = draft.step === 1 ? Boolean(draft.subject.trim() && draft.body.trim() && !analysis.unknown.length)
+  const canNext = draft.step === 1 ? Boolean(!uploading && draft.subject.trim() && draft.body.trim() && !analysis.unknown.length)
     : draft.step === 2 ? ctx.recipients.length > 0
     : ctx.recipients.length > 0 && !analysis.unknown.length && ctx.recipients.every((r) => !problemFor(draft, ctx, r).length)
 
@@ -159,6 +162,7 @@ export function ComposeNotice({
           body: draft.body,
           // Ekranda gösterilen ve kontrol edilen kişiler aynen gönderilir
           recipientStaffIds: ctx.recipients.map((r) => r.id),
+          attachmentIds: draft.attachments.map((f) => f.id),
           ...fieldsPayload(draft, ctx),
         },
       })
@@ -281,6 +285,12 @@ export function ComposeNotice({
                 </div>
               ) : null}
             </div>
+            <AttachmentPicker
+              files={draft.attachments}
+              onAdd={(f) => setDraft((d) => ({ ...d, attachments: [...d.attachments, f] }))}
+              onRemove={(id) => setDraft((d) => ({ ...d, attachments: d.attachments.filter((f) => f.id !== id) }))}
+              onBusyChange={setUploading}
+            />
           </div>
         ) : null}
 

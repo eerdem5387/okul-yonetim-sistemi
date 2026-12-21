@@ -8,7 +8,8 @@ import { formatCommsDate, NOTICE_TYPE_LABEL } from "@/lib/comms/labels"
 import { notifyCommsUnreadChanged } from "./unread-events"
 import { getAuthHeaders } from "./auth"
 import { fullName, NOTICE_TYPE_BADGE, Pill } from "./shared"
-import type { NoticeType } from "./types"
+import { AttachmentList } from "./Attachments"
+import type { CommsFile, NoticeType } from "./types"
 
 type PendingNotice = {
   id: string
@@ -17,6 +18,7 @@ type PendingNotice = {
   body: string
   createdAt: string
   senderStaff: { firstName: string; lastName: string } | null
+  attachments?: CommsFile[]
 }
 
 const EXCLUDED = ["/login", "/veli-login", "/veli", "/kulup-secimi", "/ib-viewer", "/change-password"]
@@ -176,6 +178,7 @@ function NoticeScreen({ notice, position, total, onDone }: {
             <h1 id="notice-gate-title" className="mt-3 break-words text-2xl font-bold text-slate-900">{notice.subject}</h1>
             <p className="mt-1 text-sm text-slate-500">{fullName(notice.senderStaff)} · {formatCommsDate(notice.createdAt)}</p>
             <div className="mt-6 whitespace-pre-wrap break-words text-base leading-7 text-slate-900">{notice.body}</div>
+            <AttachmentList files={notice.attachments} className="mt-6 border-t border-slate-200 pt-4" />
           </article>
         </div>
       </div>

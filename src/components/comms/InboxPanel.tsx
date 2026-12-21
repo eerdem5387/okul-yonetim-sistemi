@@ -6,29 +6,13 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { notify } from "@/lib/notify"
 import { formatCommsDate, NOTICE_TYPE_LABEL } from "@/lib/comms/labels"
-import { getAuthHeaders } from "./auth"
+import { AttachmentList, downloadFile } from "./Attachments"
 import { notifyCommsUnreadChanged } from "./unread-events"
 import { commsApi, EmptyState, fullName, NOTICE_TYPE_BADGE, Pill, shortTime, Spinner } from "./shared"
 import type { NoticeType, OfficialNotice } from "./types"
 
-export async function downloadNoticePdf(id: string) {
-  const res = await fetch(`/api/comms/notices/${id}/pdf`, { headers: getAuthHeaders() })
-  if (!res.ok) {
-    const j = await res.json().catch(() => ({}))
-    throw new Error(j.error || "PDF indirilemedi")
-  }
-  const blob = await res.blob()
-  const disposition = res.headers.get("content-disposition") || ""
-  const star = /filename\*=UTF-8''([^;]+)/i.exec(disposition)
-  const name = star ? decodeURIComponent(star[1]) : "ileti.pdf"
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement("a")
-  a.href = url
-  a.download = name
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  URL.revokeObjectURL(url)
+export function downloadNoticePdf(id: string) {
+  return downloadFile(`/api/comms/notices/${id}/pdf`, "ileti.pdf")
 }
 
 /** Personelin gelen resmi iletileri (ihtar / talimat / idari duyuru) */
@@ -152,7 +136,7 @@ export function InboxPanel({ focusId, onChanged }: { focusId?: string | null; on
                         {n.subject}
                       </p>
                       <div className="mt-0.5 flex items-center justify-between gap-2">
-                        <p className="truncate text-xs text-slate-500">{fullName(n.senderStaff)}</p>
+                        <p className="truncate text-xs text-slate-500">{fullName(n.senderStaff)}{n.attachments?.length ? ` · ${n.attachments.length} ek` : ""}</p>
                         {unread ? <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" aria-label="Görülmedi" /> : null}
                       </div>
                     </button>
@@ -207,6 +191,7 @@ export function InboxPanel({ focusId, onChanged }: { focusId?: string | null; on
             <div className="whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50 p-5 text-base leading-7 text-slate-900">
               {current.body}
             </div>
+            <AttachmentList files={current.attachments} />
 
             {current.seenAt ? (
               <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">

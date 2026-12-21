@@ -22,7 +22,10 @@ import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { notify } from "@/lib/notify"
 import { formatCommsDate } from "@/lib/comms/labels"
+import { ATTACHMENT_LIMITS, attachmentProblem } from "@/lib/comms/attachment-rules"
+import { shrinkImage } from "@/lib/comms/shrink-image"
 import { getAuthHeaders } from "./auth"
+import { ATTACHMENT_ACCEPT, AttachmentList, AttachmentPicker } from "./Attachments"
 import { analyzeTemplate, formatFills, missingFills, type FillValues } from "@/lib/comms/placeholders"
 import { FieldInsertBar, FillForm, TemplateText, TemplateWarnings } from "./TemplateFields"
 import { BlockedDialog, MessageActionsDialog } from "./Moderation"
@@ -41,6 +44,7 @@ import {
   Spinner,
 } from "./shared"
 import type {
+  CommsFile,
   ClassGroupSummary,
   CommsTemplate,
   GroupDetail,
@@ -325,8 +329,11 @@ function GroupThread({
   const upload = async (file: File) => {
     setUploading(true)
     try {
+      // Hareketli GIF bozulmasın
+      const ready = file.type === "image/gif" ? file : await shrinkImage(file)
+      if (ready.size > ATTACHMENT_LIMITS.fileBytes) throw new Error(attachmentProblem(ready.name, ready.size) ?? "Dosya en fazla 4 MB olabilir")
       const form = new FormData()
-      form.append("file", file)
+      form.append("file", ready)
       const headers = getAuthHeaders() as Record<string, string>
       delete headers["Content-Type"]
       const res = await fetch("/api/comms/uploads", { method: "POST", headers, body: form })
@@ -478,6 +485,7 @@ function GroupThread({
                       </div>
                       <p className="mt-1 text-sm font-semibold text-amber-950">{item.subject}</p>
                       <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-amber-950">{item.body}</p>
+                      <AttachmentList files={item.attachments} className="mt-3" />
                       <div className="mt-2 flex items-center justify-between text-[11px] text-amber-700">
                         {item.readStats ? (
                           <button type="button" className="font-semibold underline-offset-2 hover:underline" onClick={() => setReadersFor(item.id)}>
@@ -578,7 +586,7 @@ function GroupThread({
             <input
               ref={fileRef}
               type="file"
-              accept="image/*,application/pdf"
+              accept={ATTACHMENT_ACCEPT}
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0]
@@ -1091,6 +1099,8 @@ function AnnouncementDialog({
   const [subject, setSubject] = useState("")
   const [body, setBody] = useState("")
   const [fields, setFields] = useState<FillValues>({})
+  const [files, setFiles] = useState<CommsFile[]>([])
+  const [uploading, setUploading] = useState(false)
   const bodyRef = useRef<HTMLTextAreaElement>(null)
   const analysis = analyzeTemplate("class", subject, body)
   const blocked = analysis.unknown.length > 0 || missingFills(analysis.fills, fields).length > 0
@@ -1108,13 +1118,14 @@ function AnnouncementDialog({
     try {
       const j = await commsApi<{ recipientCount: number }>("/api/comms/class-announcements", {
         method: "POST",
-        body: { classGroupId: groupId, templateId: templateId || undefined, subject, body, fields },
+        body: { classGroupId: groupId, templateId: templateId || undefined, subject, body, fields, attachmentIds: files.map((f) => f.id) },
       })
       notify(`Duyuru ${j.recipientCount} veliye gönderildi`)
       setTemplateId("")
       setSubject("")
       setBody("")
       setFields({})
+      setFiles([])
       await onSent()
     } catch (e) {
       notify(e instanceof Error ? e.message : "Duyuru gönderilemedi")
@@ -1172,11 +1183,17 @@ function AnnouncementDialog({
               <div className="whitespace-pre-wrap break-words text-sm leading-6"><TemplateText text={body} scope="class" fills={formatFills(fields)} /></div>
             </div>
           ) : null}
+          <AttachmentPicker
+            files={files}
+            onAdd={(f) => setFiles((l) => [...l, f])}
+            onRemove={(id) => setFiles((l) => l.filter((f) => f.id !== id))}
+            onBusyChange={setUploading}
+          />
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={onClose} disabled={busy}>
               Vazgeç
             </Button>
-            <Button onClick={() => void submit()} disabled={busy || blocked || !subject.trim() || !body.trim()}>
+            <Button onClick={() => void submit()} disabled={busy || uploading || blocked || !subject.trim() || !body.trim()}>
               {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Megaphone className="mr-2 h-4 w-4" />}
               Duyuruyu gönder
             </Button>

@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import { STAFF_DEPARTMENT_LABELS } from "@/lib/hr/constants"
-import { MAX_EMAIL_ATTEMPTS, deliverLoggedEmail, getEmailSettings, isValidEmail } from "./index"
+import { fetchAttachmentBytes } from "@/lib/comms/attachments"
+import { MAX_EMAIL_ATTEMPTS, deliverLoggedEmail, getEmailSettings, isValidEmail, type EmailAttachment } from "./index"
 import { buildNoticeEmail } from "./notice-email"
 
 const PURPOSE = "resmi_ileti"
@@ -40,10 +41,49 @@ export async function emailNoticeBatch(batchId: string, createdById: string | nu
     })
     if (valid) toSend.push(log.id)
   }
-  for (const id of toSend) await sendNoticeEmail(id)
+  await sendAll(toSend)
 }
 
-async function sendNoticeEmail(logId: string) {
+/** SMTP bağlantı havuzu kadar eşzamanlı; ekli gönderim de süre sınırına sığsın */
+const PARALLEL = 3
+
+async function sendAll(logIds: string[]) {
+  const files: FileCache = new Map()
+  const queue = [...logIds]
+  await Promise.all(
+    Array.from({ length: PARALLEL }, async () => {
+      for (let id = queue.shift(); id; id = queue.shift()) {
+        await sendNoticeEmail(id, files).catch((e) => console.error("[email/notices]", e))
+      }
+    })
+  )
+}
+
+type FileCache = Map<string, Promise<EmailAttachment[]>>
+
+/** Aynı gönderimin ekleri depodan bir kez okunur */
+function batchFiles(batchId: string, cache: FileCache): Promise<EmailAttachment[]> {
+  let p = cache.get(batchId)
+  if (!p) {
+    p = loadBatchFiles(batchId)
+    cache.set(batchId, p)
+    // Geçici depo hatası sonraki alıcıları da düşürmesin
+    p.catch(() => cache.delete(batchId))
+  }
+  return p
+}
+
+async function loadBatchFiles(batchId: string): Promise<EmailAttachment[]> {
+  const rows = await prisma.commsAttachment.findMany({
+    where: { ownerType: "notice", ownerId: batchId },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  })
+  return Promise.all(
+    rows.map(async (r) => ({ filename: r.name, contentType: r.mimeType, content: await fetchAttachmentBytes(r.url) }))
+  )
+}
+
+async function sendNoticeEmail(logId: string, cache: FileCache) {
   const log = await prisma.emailLog.findUnique({ where: { id: logId }, select: { relatedId: true } })
   if (!log?.relatedId) return
   const n = await prisma.officialNotice.findUnique({
@@ -57,6 +97,17 @@ async function sendNoticeEmail(logId: string) {
     await prisma.emailLog.update({ where: { id: logId }, data: { status: "failed", error: "İleti geri çekildi" } })
     return
   }
+  let attachments: EmailAttachment[]
+  try {
+    attachments = await batchFiles(n.batchId, cache)
+  } catch (e) {
+    // Eksiz tebliğ gönderilmez; cron yeniden dener
+    await prisma.emailLog.update({
+      where: { id: logId },
+      data: { status: "failed", attempts: { increment: 1 }, error: (e instanceof Error ? e.message : String(e)).slice(0, 500) },
+    })
+    return
+  }
   const content = buildNoticeEmail({
     noticeId: n.id,
     type: n.type,
@@ -66,8 +117,9 @@ async function sendNoticeEmail(logId: string) {
     senderName: `${n.senderStaff.firstName} ${n.senderStaff.lastName}`.trim(),
     senderTitle: STAFF_DEPARTMENT_LABELS[n.senderStaff.department] || "",
     recipientName: `${n.recipientStaff.firstName} ${n.recipientStaff.lastName}`.trim(),
+    attachmentNames: attachments.map((a) => a.filename),
   })
-  await deliverLoggedEmail(logId, { ...content, replyTo: n.senderStaff.email })
+  await deliverLoggedEmail(logId, { ...content, attachments, replyTo: n.senderStaff.email })
 }
 
 /** Cron: yarıda kalmış ya da başarısız resmi ileti e-postalarını yeniden dener (en çok 3 deneme, 3 gün içinde). */
@@ -90,7 +142,7 @@ export async function retryNoticeEmails(limit = 200): Promise<{ retried: number 
     take: limit,
     select: { id: true },
   })
-  for (const r of rows) await sendNoticeEmail(r.id)
+  await sendAll(rows.map((r) => r.id))
   return { retried: rows.length }
 }
 

@@ -39,6 +39,7 @@ export type OfficialNoticePdfInput = {
   /** İmza bloğundaki unvan (gönderenin görevi: Müdür, Kurucu, …) */
   senderTitle: string
   recipientName: string
+  attachmentNames?: string[]
 }
 
 /** Resmi ihtar / talimat / duyuru PDF HTML — sağ altta gönderenin imza/kaşe alanı */
@@ -171,6 +172,11 @@ export function buildOfficialNoticePdfHtml(notice: OfficialNoticePdfInput): stri
       seenAt
         ? `<tr><td class="label">Görüldü ve okundu</td><td>${seenAt}</td></tr>`
         : `<tr><td class="label">Görüldü ve okundu</td><td>Henüz okunmadı</td></tr>`
+    }
+    ${
+      notice.attachmentNames?.length
+        ? `<tr><td class="label">Ekler</td><td>${notice.attachmentNames.map(escapeHtml).join("<br/>")}</td></tr>`
+        : ""
     }
   </table>
 

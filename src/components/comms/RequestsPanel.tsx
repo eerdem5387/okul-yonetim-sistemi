@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { notify } from "@/lib/notify"
 import { formatCommsDate, REQUEST_STATUS_LABEL } from "@/lib/comms/labels"
 import { analyzeTemplate, formatFills, missingFills, type FillValues } from "@/lib/comms/placeholders"
+import { AttachmentList, AttachmentPicker } from "./Attachments"
 import { FillForm, TemplateText, TemplateWarnings } from "./TemplateFields"
 import { notifyCommsUnreadChanged } from "./unread-events"
 import {
@@ -21,7 +22,7 @@ import {
   shortTime,
   Spinner,
 } from "./shared"
-import type { CommsTemplate, RequestStatus, StaffCommsRequest } from "./types"
+import type { CommsFile, CommsTemplate, RequestStatus, StaffCommsRequest } from "./types"
 
 type StatusFilter = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "ALL"
 
@@ -229,6 +230,7 @@ export function RequestsPanel({
                       ? `${fullName(r.requesterStaff)} · ${deptLabel(r.requesterStaff?.department)} · `
                       : ""}
                     {shortTime(r.createdAt)}
+                    {r.attachments?.length ? ` · ${r.attachments.length} ek` : ""}
                     {r.decidedByStaff && r.status !== "PENDING" ? ` · Karar: ${fullName(r.decidedByStaff)}` : ""}
                   </p>
                   <p className="mt-1 line-clamp-1 text-xs text-slate-600">{r.body}</p>
@@ -415,6 +417,7 @@ function RequestDetail({
           <div className="whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm leading-relaxed text-slate-900">
             {request.body}
           </div>
+          <AttachmentList files={request.attachments} />
           <Timeline r={request} />
           {note2 ? (
             <div
@@ -494,6 +497,8 @@ function NewRequestDialog({
   const [subject, setSubject] = useState("")
   const [body, setBody] = useState("")
   const [fields, setFields] = useState<FillValues>({})
+  const [files, setFiles] = useState<CommsFile[]>([])
+  const [uploading, setUploading] = useState(false)
   const bodyRef = useRef<HTMLTextAreaElement>(null)
   const analysis = analyzeTemplate("request", subject, body)
   const blocked = analysis.unknown.length > 0 || missingFills(analysis.fills, fields).length > 0
@@ -511,13 +516,14 @@ function NewRequestDialog({
     try {
       await commsApi("/api/comms/requests", {
         method: "POST",
-        body: { templateId: templateId || undefined, subject, body, fields },
+        body: { templateId: templateId || undefined, subject, body, fields, attachmentIds: files.map((f) => f.id) },
       })
       notify("Talebiniz yönetime iletildi")
       setTemplateId("")
       setSubject("")
       setBody("")
       setFields({})
+      setFiles([])
       onClose()
       await onCreated()
     } catch (e) {
@@ -575,11 +581,17 @@ function NewRequestDialog({
               <div className="whitespace-pre-wrap break-words text-sm leading-6"><TemplateText text={body} scope="request" fills={formatFills(fields)} /></div>
             </div>
           ) : null}
+          <AttachmentPicker
+            files={files}
+            onAdd={(f) => setFiles((l) => [...l, f])}
+            onRemove={(id) => setFiles((l) => l.filter((f) => f.id !== id))}
+            onBusyChange={setUploading}
+          />
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={onClose} disabled={busy}>
               Vazgeç
             </Button>
-            <Button onClick={() => void submit()} disabled={busy || blocked || !subject.trim() || !body.trim()}>
+            <Button onClick={() => void submit()} disabled={busy || uploading || blocked || !subject.trim() || !body.trim()}>
               {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
               Talebi gönder
             </Button>

@@ -6,13 +6,15 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { notify } from "@/lib/notify"
 import { formatRecordTime, NOTICE_TYPE_LABEL } from "@/lib/comms/labels"
+import { AttachmentList } from "./Attachments"
 import { commsApi, CountBadge, dayKey, dayLabel, deptLabel, EmptyState, fullName, NOTICE_TYPE_BADGE, Pill, shortTime, Spinner } from "./shared"
-import type { NoticeType, StaffRef } from "./types"
+import type { CommsFile, NoticeType, StaffRef } from "./types"
 
 type Person = StaffRef & { isActive: boolean; total: number; unread: number; lastAt: string | null }
 type HistoryNotice = {
   id: string; type: NoticeType; subject: string; body: string; createdAt: string; seenAt: string | null
   remindedAt: string | null; remindCount: number; deletedAt: string | null; senderStaff: StaffRef | null
+  attachments?: CommsFile[]
 }
 type History = { person: StaffRef & { isActive: boolean }; notices: HistoryNotice[]; nextCursor: string | null }
 
@@ -168,6 +170,7 @@ function PersonChat({ staffId, onBack }: { staffId: string; onBack: () => void }
                 <summary className="cursor-pointer text-xs font-medium text-blue-700">Metni göster</summary>
                 <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-slate-800">{n.body}</p>
               </details>
+              <AttachmentList files={n.attachments} className="mt-3" />
               <dl className="mt-3 space-y-1 border-t pt-2 text-xs">
                 <div className="flex justify-between gap-3 text-slate-600"><dt>Gönderildi</dt><dd className="tabular-nums">{formatRecordTime(n.createdAt)}</dd></div>
                 {n.remindCount && n.remindedAt ? (

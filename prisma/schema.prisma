@@ -2719,6 +2719,26 @@ model CommsReport {
   @@map("comms_reports")
 }
 
+/// İç haberleşme ekleri. Dosya depoda tek kopya durur; aynı gönderimin tüm alıcıları onu görür.
+/// ownerId boşsa dosya yüklenmiş ama henüz gönderilmemiştir (1 gün sonra temizlenir).
+model CommsAttachment {
+  id              String   @id @default(cuid())
+  /// notice (ownerId = batchId) | announcement (sınıf duyurusu) | request (personel talebi)
+  ownerType       String?
+  ownerId         String?
+  uploaderStaffId String
+  name            String
+  mimeType        String
+  size            Int
+  /// Depo adresi istemciye verilmez; indirme yetki kontrollü uçtan yapılır
+  url             String
+  createdAt       DateTime @default(now())
+
+  @@index([ownerType, ownerId])
+  @@index([uploaderStaffId, ownerId])
+  @@map("comms_attachments")
+}
+
 /// İşlem geçmişi: önemli tablolardaki ekleme / değişiklik / silmeler (kim, ne zaman, ne değişti).
 /// Prisma istemci uzantısı yazar (src/lib/audit); asıl işlemi hiçbir zaman bozmaz.
 model AuditLog {

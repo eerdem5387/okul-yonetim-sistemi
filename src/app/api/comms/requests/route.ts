@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
+import { randomUUID } from "crypto"
 import type { Prisma, StaffCommsRequestStatus } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { resolveStaffActor } from "@/lib/hr/actor"
@@ -7,6 +8,14 @@ import { clampText, COMMS_LIMITS, isRequestApprover } from "@/lib/comms/access"
 import { listRequestApproverIds, notifyStaffComms } from "@/lib/comms/notify"
 import { analyzeTemplate, formatFills, missingFills, renderTemplate } from "@/lib/comms/placeholders"
 import { PERSON_SELECT, readFills, senderValues } from "@/lib/comms/personalize"
+import {
+  AttachmentError,
+  assertDraftAttachments,
+  attachmentsByOwner,
+  claimAttachments,
+  readAttachmentIds,
+  releaseAttachments,
+} from "@/lib/comms/attachments"
 import { REQUEST_INCLUDE } from "@/lib/comms/requests"
 
 export const dynamic = "force-dynamic"
@@ -45,8 +54,10 @@ export async function GET(request: NextRequest) {
   })
 
   const mine = !(approver && (box === "all" || box === "inbox"))
+  const files = await attachmentsByOwner("request", rows.map((r) => r.id))
   const requests = rows.map((r) => ({
     ...r,
+    attachments: files.get(r.id) ?? [],
     newDecision: mine && r.requesterStaffId === actor.staffId && !!r.decidedAt && !r.decisionSeenAt,
   }))
 
@@ -100,18 +111,37 @@ export async function POST(request: NextRequest) {
       { status: 400 }
     )
   }
+  const attachmentIds = readAttachmentIds(body?.attachmentIds)
+  try {
+    await assertDraftAttachments(attachmentIds, actor.staffId)
+  } catch (e) {
+    if (e instanceof AttachmentError) return NextResponse.json({ error: e.message }, { status: 400 })
+    throw e
+  }
+
   const requester = await prisma.staff.findUniqueOrThrow({ where: { id: actor.staffId }, select: PERSON_SELECT })
   const auto = senderValues(requester, new Date())
   const values = formatFills(fills)
   const finalSubject = renderTemplate(subject, "request", auto, values)
 
+  const requestId = randomUUID()
+  try {
+    await claimAttachments(attachmentIds, actor.staffId, "request", requestId)
+  } catch (e) {
+    if (e instanceof AttachmentError) return NextResponse.json({ error: e.message }, { status: 409 })
+    throw e
+  }
   const row = await prisma.staffCommsRequest.create({
     data: {
+      id: requestId,
       templateId,
       subject: finalSubject,
       body: renderTemplate(text, "request", auto, values),
       requesterStaffId: actor.staffId,
     },
+  }).catch(async (e) => {
+    if (attachmentIds.length) await releaseAttachments("request", requestId)
+    throw e
   })
 
   const approvers = await listRequestApproverIds()

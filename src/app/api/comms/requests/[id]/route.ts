@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { resolveStaffActor } from "@/lib/hr/actor"
+import { deleteAttachmentsOf } from "@/lib/comms/attachments"
 import { canDeleteComms } from "@/lib/comms/access"
 
 export const dynamic = "force-dynamic"
@@ -20,5 +21,6 @@ export async function DELETE(_request: NextRequest, context: Ctx) {
   if (!row) return NextResponse.json({ error: "Talep bulunamadı" }, { status: 404 })
 
   await prisma.staffCommsRequest.delete({ where: { id } })
+  await deleteAttachmentsOf("request", [id])
   return NextResponse.json({ ok: true })
 }

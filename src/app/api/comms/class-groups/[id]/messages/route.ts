@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { resolveChatActor } from "@/lib/comms/identity"
+import { attachmentsByOwner } from "@/lib/comms/attachments"
 import { clampText, COMMS_LIMITS } from "@/lib/comms/access"
 import {
   groupAudience,
@@ -76,6 +77,8 @@ export async function GET(request: NextRequest, context: Ctx) {
     orderBy: { createdAt: "asc" },
   })
 
+  const files = await attachmentsByOwner("announcement", announcements.map((a) => a.id))
+
   // Personel: duyuru başına okuma sayısı
   const seenCounts =
     chat.kind === "staff" && announcements.length
@@ -138,6 +141,7 @@ export async function GET(request: NextRequest, context: Ctx) {
         kind: "announcement" as const,
         id: a.id,
         ...personalizeAnnouncement(a, parentValues),
+        attachments: files.get(a.id) ?? [],
         createdAt: a.createdAt,
         sender: a.senderStaff
           ? {

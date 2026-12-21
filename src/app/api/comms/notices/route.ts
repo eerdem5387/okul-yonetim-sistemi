@@ -15,6 +15,14 @@ import { analyzeTemplate, autoLabel, formatFills, missingAutos, missingFills, re
 import { PERSON_SELECT, readFills, recipientValues, senderValues } from "@/lib/comms/personalize"
 import { NOTICE_TYPE_LABEL } from "@/lib/comms/labels"
 import { notifyStaffComms } from "@/lib/comms/notify"
+import {
+  AttachmentError,
+  assertDraftAttachments,
+  attachmentsByOwner,
+  claimAttachments,
+  readAttachmentIds,
+  releaseAttachments,
+} from "@/lib/comms/attachments"
 import { emailNoticeBatch } from "@/lib/email/notices"
 
 export const dynamic = "force-dynamic"
@@ -45,7 +53,8 @@ export async function GET(request: NextRequest) {
     orderBy: { createdAt: "desc" },
     take: 200,
   })
-  return NextResponse.json({ notices })
+  const files = await attachmentsByOwner("notice", notices.map((n) => n.batchId))
+  return NextResponse.json({ notices: notices.map((n) => ({ ...n, attachments: files.get(n.batchId) ?? [] })) })
 }
 
 export async function POST(request: NextRequest) {
@@ -131,18 +140,34 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: `Doldurulmamış alan var. ${problems.slice(0, 3).join(" · ")}${more}` }, { status: 400 })
   }
 
+  const attachmentIds = readAttachmentIds(body?.attachmentIds)
+  try {
+    await assertDraftAttachments(attachmentIds, actor.staffId)
+  } catch (e) {
+    if (e instanceof AttachmentError) return NextResponse.json({ error: e.message }, { status: 400 })
+    throw e
+  }
+
   const batchId = randomUUID()
-  await prisma.officialNotice.createMany({
-    data: rendered.map((r) => ({
-      type,
-      templateId,
-      subject: r.subject,
-      body: r.body,
-      senderStaffId: actor.staffId,
-      recipientStaffId: r.id,
-      batchId,
-    })),
-  })
+  try {
+    // Önce dosyalar bağlanır: alıcı iletiyi eksiz görmesin
+    await claimAttachments(attachmentIds, actor.staffId, "notice", batchId)
+    await prisma.officialNotice.createMany({
+      data: rendered.map((r) => ({
+        type,
+        templateId,
+        subject: r.subject,
+        body: r.body,
+        senderStaffId: actor.staffId,
+        recipientStaffId: r.id,
+        batchId,
+      })),
+    })
+  } catch (e) {
+    if (e instanceof AttachmentError) return NextResponse.json({ error: e.message }, { status: 409 })
+    if (attachmentIds.length) await releaseAttachments("notice", batchId)
+    throw e
+  }
 
   const label = NOTICE_TYPE_LABEL[type]
   notifyStaffComms({

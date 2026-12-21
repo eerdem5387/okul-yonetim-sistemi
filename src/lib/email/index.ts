@@ -71,7 +71,8 @@ export function isValidEmail(v: string | null | undefined): v is string {
   return Boolean(v && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()))
 }
 
-export type EmailContent = { subject: string; html: string; text: string; replyTo?: string | null }
+export type EmailAttachment = { filename: string; content: Buffer; contentType: string }
+export type EmailContent = { subject: string; html: string; text: string; replyTo?: string | null; attachments?: EmailAttachment[] }
 
 /** Kayıtlı (email_logs) bir e-postayı gönderir ve kaydı günceller. */
 export async function deliverLoggedEmail(logId: string, content: EmailContent): Promise<"sent" | "failed" | "disabled"> {
@@ -90,6 +91,7 @@ export async function deliverLoggedEmail(logId: string, content: EmailContent): 
       subject: content.subject,
       html: content.html,
       text: content.text,
+      attachments: content.attachments,
       headers: { "X-Levent-Kayit": log.relatedId ?? log.id, "Auto-Submitted": "auto-generated" },
     })
     const rejected = (info.rejected ?? []).length > 0

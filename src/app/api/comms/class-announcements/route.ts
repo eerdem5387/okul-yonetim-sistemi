@@ -12,6 +12,14 @@ import {
 import { resolveGroupAccess } from "@/lib/comms/groups"
 import { analyzeTemplate, formatFills, missingFills, renderTemplate, type AutoValues } from "@/lib/comms/placeholders"
 import { parentValuesForClass, PERSON_SELECT, personalizeAnnouncement, readFills } from "@/lib/comms/personalize"
+import {
+  AttachmentError,
+  assertDraftAttachments,
+  attachmentsByOwner,
+  claimAttachments,
+  readAttachmentIds,
+  releaseAttachments,
+} from "@/lib/comms/attachments"
 import { notifyParentsComms, notifyStaffComms } from "@/lib/comms/notify"
 
 export const dynamic = "force-dynamic"
@@ -39,9 +47,11 @@ export async function GET(request: NextRequest) {
     for (const classId of new Set(acks.map((a) => a.announcement.classGroup.classId))) {
       valuesByClass.set(classId, (await parentValuesForClass(classId, [chat.parentId])).get(chat.parentId))
     }
+    const files = await attachmentsByOwner("announcement", acks.map((a) => a.announcementId))
     return NextResponse.json({
       announcements: acks.map((a) => ({
         ...a.announcement,
+        attachments: files.get(a.announcementId) ?? [],
         ...personalizeAnnouncement(a.announcement, valuesByClass.get(a.announcement.classGroup.classId)),
         seenAt: a.seenAt,
         ackId: a.id,
@@ -64,7 +74,8 @@ export async function GET(request: NextRequest) {
     orderBy: { createdAt: "desc" },
     take: 100,
   })
-  return NextResponse.json({ announcements })
+  const files = await attachmentsByOwner("announcement", announcements.map((a) => a.id))
+  return NextResponse.json({ announcements: announcements.map((a) => ({ ...a, attachments: files.get(a.id) ?? [] })) })
 }
 
 export async function POST(request: NextRequest) {
@@ -110,10 +121,26 @@ export async function POST(request: NextRequest) {
     )
   }
 
+  const attachmentIds = readAttachmentIds(body?.attachmentIds)
+  try {
+    await assertDraftAttachments(attachmentIds, actor.staffId)
+  } catch (e) {
+    if (e instanceof AttachmentError) return NextResponse.json({ error: e.message }, { status: 400 })
+    throw e
+  }
+
   // Ortak alanlar şimdi, veliye özel alanlar okunurken dolar
   const values = formatFills(fills)
+  const announcementId = randomUUID()
+  try {
+    await claimAttachments(attachmentIds, actor.staffId, "announcement", announcementId)
+  } catch (e) {
+    if (e instanceof AttachmentError) return NextResponse.json({ error: e.message }, { status: 409 })
+    throw e
+  }
   const announcement = await prisma.classAnnouncement.create({
     data: {
+      id: announcementId,
       classGroupId,
       templateId,
       subject: renderTemplate(subject, "class", {}, values),
@@ -123,6 +150,9 @@ export async function POST(request: NextRequest) {
       acks: { create: parentIds.map((parentId) => ({ parentId })) },
     },
     include: { senderStaff: { select: PERSON_SELECT } },
+  }).catch(async (e) => {
+    if (attachmentIds.length) await releaseAttachments("announcement", announcementId)
+    throw e
   })
   await prisma.classGroup.update({ where: { id: classGroupId }, data: { updatedAt: new Date() } })
 

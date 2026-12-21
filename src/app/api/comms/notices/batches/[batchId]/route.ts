@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { resolveStaffActor } from "@/lib/hr/actor"
 import { loadBatchForActor } from "@/lib/comms/batches"
+import { attachmentsByOwner } from "@/lib/comms/attachments"
 import { noticeEmailStatuses } from "@/lib/email/notices"
 
 export const dynamic = "force-dynamic"
@@ -20,7 +21,10 @@ export async function GET(request: NextRequest, context: Ctx) {
   if (!allowed) return NextResponse.json({ error: "Yetkisiz" }, { status: 403 })
 
   const first = rows[0]
-  const emails = await noticeEmailStatuses(rows.map((r) => r.id))
+  const [emails, files] = await Promise.all([
+    noticeEmailStatuses(rows.map((r) => r.id)),
+    attachmentsByOwner("notice", [batchId]),
+  ])
   return NextResponse.json({
     batch: {
       batchId,
@@ -31,6 +35,7 @@ export async function GET(request: NextRequest, context: Ctx) {
       sender: first.senderStaff,
       total: rows.length,
       seen: rows.filter((r) => r.seenAt).length,
+      attachments: files.get(batchId) ?? [],
     },
     recipients: rows.map((r) => ({
       noticeId: r.id,

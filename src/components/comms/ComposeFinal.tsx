@@ -4,6 +4,7 @@ import { useState } from "react"
 import { ChevronLeft, ChevronRight, Copy } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { formatFills, type FillValues } from "@/lib/comms/placeholders"
+import { AttachmentList } from "./Attachments"
 import { FillInput, TemplateText } from "./TemplateFields"
 import { fullName } from "./shared"
 import type { ComposeDraft } from "./ComposeNotice"
@@ -139,6 +140,7 @@ export function ComposeFinal({ draft, ctx, patch }: {
         <div className="break-words rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <h3 className="text-xl font-semibold text-slate-900"><TemplateText text={draft.subject} scope="notice" auto={auto} fills={fills} /></h3>
           <div className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-800"><TemplateText text={draft.body} scope="notice" auto={auto} fills={fills} /></div>
+          <AttachmentList files={draft.attachments} className="mt-4" />
         </div>
         {broken.length ? (
           <div role="status" className="space-y-2 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
@@ -159,7 +161,7 @@ export function ComposeFinal({ draft, ctx, patch }: {
           </div>
         ) : (
           <p className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-            Hazır: {recipients.length} kişiye kişisel metin ve telefon bildirimi gidecek.
+            Hazır: {recipients.length} kişiye kişisel metin ve telefon bildirimi gidecek.{draft.attachments.length ? ` ${draft.attachments.length} dosya e-postaya da eklenecek.` : ""}
           </p>
         )}
       </section>

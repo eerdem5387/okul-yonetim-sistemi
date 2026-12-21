@@ -5,6 +5,7 @@ import { resolveStaffActor } from "@/lib/hr/actor"
 import { isCommsManager } from "@/lib/comms/access"
 import { STAFF_DEPARTMENT_LABELS } from "@/lib/hr/constants"
 import { generatePDF } from "@/lib/pdf-generator"
+import { attachmentsByOwner } from "@/lib/comms/attachments"
 import { buildOfficialNoticePdfHtml } from "@/lib/comms/notice-pdf"
 import { NOTICE_TYPE_LABEL } from "@/lib/comms/labels"
 
@@ -52,6 +53,7 @@ export async function GET(request: NextRequest, context: Ctx) {
   const recipientName = `${notice.recipientStaff.firstName} ${notice.recipientStaff.lastName}`.trim()
 
   try {
+    const files = (await attachmentsByOwner("notice", [notice.batchId])).get(notice.batchId) ?? []
     const html = buildOfficialNoticePdfHtml({
       type: notice.type,
       subject: notice.subject,
@@ -61,6 +63,7 @@ export async function GET(request: NextRequest, context: Ctx) {
       senderName,
       senderTitle: STAFF_DEPARTMENT_LABELS[notice.senderStaff.department] || "",
       recipientName,
+      attachmentNames: files.map((f) => f.name),
     })
     const pdf = await generatePDF(html, {
       margin: { top: "12mm", right: "14mm", bottom: "14mm", left: "14mm" },
