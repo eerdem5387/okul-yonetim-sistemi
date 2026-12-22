@@ -106,7 +106,7 @@ export function ayarTemizle(v: unknown): BaskiAyarlari {
             .slice(0, 200)
         : [],
     },
-    siralama: o.siralama === "ad" ? "ad" : "okul",
+    siralama: o.siralama === "ad" || o.siralama === "derslik" ? o.siralama : "okul",
     kurumKodu: metin(o.kurumKodu, 12).replace(/\D/g, ""),
     kapaliAlanlar,
   }

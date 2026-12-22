@@ -130,8 +130,8 @@ export type BaskiAyarlari = {
   kitapcik: { tur: "yok" | "sabit" | "donusumlu"; sabit: string; liste: string }
   sinavNo: { tur: "yok" | "sirali"; baslangic: number }
   salon: { aktif: boolean; salonlar: Salon[] }
-  /** Oturum (ve salon) içinde sıralama */
-  siralama: "okul" | "ad"
+  /** Oturum (ve salon) içinde sıralama; "derslik": Derslik ve Gözetmen ekranındaki yerleştirme sırası */
+  siralama: "okul" | "ad" | "derslik"
   kurumKodu: string
   /** Şablon anahtarı → kapalı alan id'leri */
   kapaliAlanlar: Record<string, string[]>
@@ -161,6 +161,9 @@ export type BaskiBasvurusu = {
   babaCepTel?: string | null
   anneCepTel?: string | null
 }
+
+/** Derslik sıralamasında bir öğrencinin yeri (Derslik ve Gözetmen ekranından) */
+export type DerslikYeri = { salonId: string; salonAd: string; salonSirasi: number; sira: number }
 
 export type Daire = { x: number; y: number; r: number }
 export type Yazi = { x: number; y: number; metin: string; punto: number; genislikMm: number }

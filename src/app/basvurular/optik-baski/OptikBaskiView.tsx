@@ -11,13 +11,15 @@ import { notify } from "@/lib/notify"
 import { AKTIF_BURSLULUK_DONEM, donemEtiketi } from "@/lib/bursluluk"
 import { ONERILEN_SINIF_SABLON } from "@/lib/optik-baski/hazir-sablonlar"
 import { kapaliAlanKumesi } from "@/lib/optik-baski/isaretler"
-import { baskiPlani, planSuz, SINIF_DUZEYLERI } from "@/lib/optik-baski/plan"
+import { baskiPlani, derslikPaketleri, planSuz, SINIF_DUZEYLERI, type PlanSayfasi } from "@/lib/optik-baski/plan"
+import type { OptikDerslikSalonu } from "@/app/api/bursluluk-derslik/optik/route"
 import {
   VARSAYILAN_AYARLAR,
   VARSAYILAN_PROFIL,
   VERI_ETIKETI,
   type BaskiAyarlari,
   type BaskiBasvurusu,
+  type DerslikYeri,
   type OptikSablon,
   type YaziciProfili,
 } from "@/lib/optik-baski/tipler"
@@ -79,6 +81,17 @@ export default function OptikBaskiView() {
   const [alanlariGoster, setAlanlariGoster] = useState(false)
   const [calisiyor, setCalisiyor] = useState<string | null>(null)
   const [hizliSalon, setHizliSalon] = useState({ adet: 10, kapasite: 20 })
+  const [derslik, setDerslik] = useState<{ salonlar: OptikDerslikSalonu[]; yerler: Map<string, DerslikYeri> } | null>(null)
+  const derslikSirasi = ayar.siralama === "derslik"
+  const aktifDonem = donem === AKTIF_BURSLULUK_DONEM
+
+  const derslikYukle = useCallback(async () => {
+    const d = await jsonAl<{ salonlar: OptikDerslikSalonu[]; yerler: Record<string, DerslikYeri> }>("/api/bursluluk-derslik/optik")
+    setDerslik({ salonlar: d.salonlar, yerler: new Map(Object.entries(d.yerler)) })
+  }, [])
+  useEffect(() => {
+    if (derslikSirasi && aktifDonem) derslikYukle().catch((e) => notify(e.message, "error"))
+  }, [derslikSirasi, aktifDonem, derslikYukle])
 
   const guncelle = (p: Partial<BaskiAyarlari>) => setAyar((a) => ({ ...a, ...p }))
 
@@ -130,7 +143,10 @@ export default function OptikBaskiView() {
   }, [basvurular])
 
   // Numara/salon ataması tüm listeye göre yapılır; sınıf ve işaret seçimi yalnızca süzer
-  const tamPlan = useMemo(() => baskiPlani(basvurular, ayar, sablonlar), [basvurular, ayar, sablonlar])
+  const tamPlan = useMemo(
+    () => baskiPlani(basvurular, ayar, sablonlar, derslikSirasi && aktifDonem ? derslik?.yerler ?? new Map() : undefined),
+    [basvurular, ayar, sablonlar, derslikSirasi, aktifDonem, derslik]
+  )
   const plan = useMemo(
     () => planSuz(tamPlan, { sinif: sinifSecimi, idler: sadeceSecili ? secili : undefined }),
     [tamPlan, sinifSecimi, sadeceSecili, secili]
@@ -161,6 +177,18 @@ export default function OptikBaskiView() {
       `${s.basvuru.ogrenciAdSoyad} ${s.basvuru.ogrenciTc} ${s.basvuru.okul}`.toLocaleLowerCase("tr-TR").includes(q)
     )
   }, [plan.sayfalar, arama])
+
+  const paketler = useMemo(() => (derslikSirasi ? derslikPaketleri(plan) : []), [derslikSirasi, plan])
+  const eksikler = useMemo(() => {
+    const m = new Map<string, number>()
+    if (derslikSirasi)
+      for (const { basvuru } of plan.basilamayanlar) {
+        const y = derslik?.yerler.get(basvuru.id)
+        if (y) m.set(y.salonId, (m.get(y.salonId) ?? 0) + 1)
+      }
+    return m
+  }, [derslikSirasi, plan.basilamayanlar, derslik])
+  const gozetmenleri = (salonId: string) => derslik?.salonlar.find((x) => x.id === salonId)?.gozetmenler ?? []
 
   const uyarili = plan.sayfalar.filter((s) => s.icerik.uyarilar.length).length
   const onizleme = plan.sayfalar[Math.min(onizlemeIdx, plan.sayfalar.length - 1)]
@@ -223,17 +251,17 @@ export default function OptikBaskiView() {
   }
 
   // ─── PDF ───
-  async function pdfOlustur(tur: "baski" | "deneme") {
-    const sayfalar = tur === "deneme" ? plan.sayfalar.slice(0, 5) : plan.sayfalar
+  async function pdfOlustur(tur: "baski" | "deneme", paket?: { sayfalar: PlanSayfasi[]; ad: string }) {
+    const sayfalar = paket ? paket.sayfalar : tur === "deneme" ? plan.sayfalar.slice(0, 5) : plan.sayfalar
     if (!sayfalar.length) return notify("Basılacak öğrenci yok", "error")
-    setCalisiyor(tur)
+    setCalisiyor(paket ? `paket:${paket.ad}` : tur)
     try {
       const { baskiPdfOlustur } = await import("@/lib/optik-baski/pdf")
       const bytes = await baskiPdfOlustur(
         sayfalar.map((s) => ({ sablon: s.sablon, daireler: s.icerik.daireler, yazilar: s.icerik.yazilar })),
         { profil, arkaPlan: tur === "deneme", fontBytes: await ikili("/fonts/Inter-Medium.ttf"), taramaGetir: ikili }
       )
-      const ad = [ayarAdi || "optik-baski", sinifSecimi && `${sinifSecimi}-sinif`].filter(Boolean).join("-").replace(/[^\p{L}\p{N}-]+/gu, "-")
+      const ad = [ayarAdi || "optik-baski", sinifSecimi && `${sinifSecimi}-sinif`, paket?.ad].filter(Boolean).join("-").replace(/[^\p{L}\p{N}-]+/gu, "-")
       pdfIndir(bytes, tur === "deneme" ? `${ad}-deneme.pdf` : `${ad}-${sayfalar.length}-sayfa.pdf`)
       if (tur === "baski") {
         gonder("/api/optik-baski/kayitlar", "POST", {
@@ -241,7 +269,7 @@ export default function OptikBaskiView() {
           ayarAdi: ayarAdi || "Kaydedilmemiş ayar",
           donem,
           ogrenciSayisi: sayfalar.length,
-          ozet: { formlar: Object.fromEntries(formaGore), profil: profil.ad, sadeceSecili, sinif: sinifSecimi || null },
+          ozet: { formlar: sayfalar.reduce<Record<string, number>>((m, x) => ({ ...m, [x.sablon.ad]: (m[x.sablon.ad] ?? 0) + 1 }), {}), profil: profil.ad, sadeceSecili, sinif: sinifSecimi || null, siralama: ayar.siralama, derslik: paket?.ad ?? null },
         }).catch(() => {})
       }
     } catch (e) {
@@ -401,10 +429,23 @@ export default function OptikBaskiView() {
 
                 <div className="space-y-1.5">
                   <Label>Sıralama (oturum içinde)</Label>
-                  <select className={`${secimSinifi} w-full`} value={ayar.siralama} onChange={(e) => guncelle({ siralama: e.target.value as "okul" | "ad" })}>
+                  <select className={`${secimSinifi} w-full`} value={ayar.siralama} onChange={(e) => guncelle({ siralama: e.target.value as BaskiAyarlari["siralama"] })}>
                     <option value="okul">Okul, sonra soyad-ad</option>
                     <option value="ad">Soyad-ad</option>
+                    <option value="derslik" disabled={!aktifDonem}>Derslik yerleşimine göre (poşetleme)</option>
                   </select>
+                  {derslikSirasi && (
+                    <div className="rounded-md bg-blue-50 p-2 text-xs text-slate-700 space-y-1.5">
+                      <p>
+                        Formlar <Link href="/basvurular/derslikler" className="underline font-medium">Derslik ve Gözetmen</Link> ekranındaki yerleşime göre, derslik derslik ve sıra numarasıyla basılır.
+                        Dersliğe yerleşmemiş öğrenci basılmaz. Derslik forma kodlanmaz.
+                      </p>
+                      {!aktifDonem && <p className="text-red-600">Derslik yerleşimi yalnız güncel dönem için var.</p>}
+                      <Button size="sm" variant="outline" className="h-7" onClick={() => derslikYukle().then(() => notify("Derslik yerleşimi güncellendi", "success")).catch((e) => notify(e.message, "error"))}>
+                        Yerleşimi yenile
+                      </Button>
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">
@@ -412,7 +453,7 @@ export default function OptikBaskiView() {
                   <Input value={ayar.kurumKodu} placeholder="ör. 751234" onChange={(e) => guncelle({ kurumKodu: e.target.value.replace(/\D/g, "") })} />
                 </div>
 
-                <div className="space-y-2 border-t pt-3">
+                {!derslikSirasi && <div className="space-y-2 border-t pt-3">
                   <label className="flex items-center gap-2 font-medium">
                     <input type="checkbox" checked={ayar.salon.aktif} onChange={(e) => guncelle({ salon: { ...ayar.salon, aktif: e.target.checked } })} />
                     Salon / sıra ataması
@@ -441,7 +482,7 @@ export default function OptikBaskiView() {
                       </div>
                     </div>
                   )}
-                </div>
+                </div>}
               </CardContent>
             </Card>
 
@@ -545,7 +586,10 @@ export default function OptikBaskiView() {
                     <summary className="cursor-pointer font-medium">{plan.basilamayanlar.length} öğrenci basılamayacak</summary>
                     <ul className="mt-2 space-y-0.5 max-h-48 overflow-auto">
                       {plan.basilamayanlar.map((b) => (
-                        <li key={b.basvuru.id}>{b.basvuru.ogrenciAdSoyad} ({b.basvuru.ogrenciSinifi}) — {b.neden}</li>
+                        <li key={b.basvuru.id}>
+                          {b.basvuru.ogrenciAdSoyad} ({b.basvuru.ogrenciSinifi}) — {b.neden}
+                          {derslikSirasi && derslik?.yerler.get(b.basvuru.id) ? ` · ${derslik.yerler.get(b.basvuru.id)!.salonAd}` : ""}
+                        </li>
                       ))}
                     </ul>
                   </details>
@@ -620,6 +664,45 @@ export default function OptikBaskiView() {
                       </Button>
                     )}
                   </div>
+                  {derslikSirasi && (
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-medium text-slate-600">
+                        Derslik paketleri{sinifSecimi ? ` (${sinifSecimi}. sınıf)` : ""} · {paketler.length} derslik
+                      </p>
+                      {!paketler.length && <p className="text-xs text-slate-500">Basılacak derslik yok. Önce öğrencileri dersliklere yerleştirin.</p>}
+                      <div className="max-h-[360px] overflow-auto rounded-md border divide-y">
+                        {paketler.map((p) => {
+                          const g = gozetmenleri(p.salonId)
+                          const ad = `${oturumEtiketi(p.oturum)} ${p.salonAd}`
+                          return (
+                            <div key={`${p.oturum}-${p.salonId}`} className="flex items-center gap-2 p-2 text-xs">
+                              <div className="min-w-0 flex-1">
+                                <div className="font-medium text-slate-800 truncate">{p.salonAd}</div>
+                                <div className="text-slate-500 truncate">
+                                  {oturumEtiketi(p.oturum)} · {g.length ? g.join(", ") : "gözetmen yok"}
+                                </div>
+                                <div className="text-slate-500 tabular-nums">
+                                  {p.sayfa} form · {"tüm PDF'te"} {p.ilk + 1}–{p.ilk + p.sayfa}. sayfa
+                                </div>
+                                {eksikler.get(p.salonId) ? (
+                                  <div className="text-amber-700">{eksikler.get(p.salonId)} {'öğrencinin formu basılmıyor; nedeni "basılamayacak" listesinde'}</div>
+                                ) : null}
+                              </div>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 shrink-0"
+                                disabled={!!calisiyor}
+                                onClick={() => pdfOlustur("baski", { sayfalar: plan.sayfalar.slice(p.ilk, p.ilk + p.sayfa), ad })}
+                              >
+                                <FileDown className="h-3.5 w-3.5 mr-1" /> {calisiyor === `paket:${ad}` ? "…" : "PDF"}
+                              </Button>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
                   <Input placeholder="Ad, TC veya okul ara" value={arama} onChange={(e) => setArama(e.target.value)} />
                   <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
                     <label className="flex items-center gap-1">
@@ -638,7 +721,7 @@ export default function OptikBaskiView() {
                           <th className="p-2 text-left">#</th>
                           <th className="p-2 text-left">Öğrenci</th>
                           <th className="p-2 text-left">Sınıf</th>
-                          {ayar.salon.aktif && <th className="p-2 text-left">Salon/Sıra</th>}
+                          {(ayar.salon.aktif || derslikSirasi) && <th className="p-2 text-left">{derslikSirasi ? "Derslik/Sıra" : "Salon/Sıra"}</th>}
                           {ayar.sinavNo.tur !== "yok" && <th className="p-2 text-left">No</th>}
                           {ayar.kitapcik.tur !== "yok" && <th className="p-2 text-left">Kit.</th>}
                         </tr>
@@ -669,7 +752,7 @@ export default function OptikBaskiView() {
                               <div className="text-slate-500 truncate max-w-[200px]">{s.degerler.okul} · {oturumEtiketi(s.oturum)}</div>
                             </td>
                             <td className="p-2 whitespace-nowrap">{s.degerler.sinifSube}</td>
-                            {ayar.salon.aktif && <td className="p-2 whitespace-nowrap">{s.degerler.salonSira}</td>}
+                            {(ayar.salon.aktif || derslikSirasi) && <td className="p-2 whitespace-nowrap">{derslikSirasi ? `${s.derslik?.salonAd ?? ""} / ${s.derslik?.sira ?? ""}` : s.degerler.salonSira}</td>}
                             {ayar.sinavNo.tur !== "yok" && <td className="p-2 tabular-nums">{s.degerler.sinavNo}</td>}
                             {ayar.kitapcik.tur !== "yok" && <td className="p-2">{s.degerler.kitapcik}</td>}
                           </tr>

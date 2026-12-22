@@ -1,6 +1,6 @@
 import { EYOTEK_TURTEK_201, OZDEBIR_LGS_5_8 } from "../hazir-sablonlar"
 import { alanIcerigi, kodlanacakDizi } from "../isaretler"
-import { baskiPlani, planSuz } from "../plan"
+import { baskiPlani, derslikPaketleri, planSuz } from "../plan"
 import { VARSAYILAN_AYARLAR, type BaloncukAlani, type BaskiBasvurusu, type OptikSablon } from "../tipler"
 import { adSoyadAyir, ogrenciDegerleri, sinifNo, telefon10 } from "../veri"
 
@@ -127,3 +127,23 @@ for (const t of alanIcerigi(alan(sablonlar[0]!, "telefon"), "5054445566").dairel
   assert(telSayfa.icerik.daireler.some((x) => x.x === t.x && x.y === t.y), "telefon varsayılan olarak basılır")
 
 console.log("optik-baski testleri geçti")
+
+// derslik sıralaması: yerleştirme sırasıyla basılır, yerleşmeyen basılmaz, elle salon kullanılmaz
+{
+  const ogr = [0, 1, 2, 3].map((i) => basvuru(i, { ogrenciSinifi: "5. Sınıf" }))
+  const yer = (salonId: string, salonSirasi: number, sira: number) => ({ salonId, salonAd: salonId, salonSirasi, sira })
+  const yerler = new Map([
+    [ogr[2]!.id, yer("B", 2, 1)],
+    [ogr[0]!.id, yer("A", 1, 2)],
+    [ogr[3]!.id, yer("A", 1, 1)],
+  ])
+  const d = baskiPlani(ogr, { ...ayar, siralama: "derslik", kitapcik: { tur: "donusumlu", sabit: "A", liste: "AB" } }, sablonlar, yerler)
+  esit(d.sayfalar.map((s) => s.basvuru.id).join(), [ogr[3], ogr[0], ogr[2]].map((b) => b!.id).join(), "derslik ve sıra düzeni")
+  esit(d.basilamayanlar.map((x) => x.neden).join(), "Dersliğe yerleşmemiş", "yerleşmeyen basılmaz")
+  esit(d.sayfalar.map((s) => s.degerler.kitapcik).join(), "A,B,A", "kitapçık derslikteki sıraya göre")
+  esit(d.sayfalar.map((s) => s.degerler.salon).join(), ",,", "derslik forma kodlanmaz")
+  esit(derslikPaketleri(d).map((p) => `${p.salonId}:${p.sayfa}:${p.ilk}`).join(), "A:2:0,B:1:2", "derslik paketleri")
+  esit(planSuz(d, { salonId: "A" }).sayfalar.length, 2, "tek derslik süzme")
+  esit(planSuz(d, { salonId: "A", sinif: "4" }).sayfalar.length, 0, "derslik + sınıf süzme")
+}
+console.log("derslik sıralaması testleri geçti")
