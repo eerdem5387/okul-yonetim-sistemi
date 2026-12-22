@@ -14,16 +14,35 @@ const EN = 595.28
 const BOY = 841.89
 const KENAR = 36
 const SIYAH = rgb(0.1, 0.12, 0.16)
-const GRI = rgb(0.4, 0.44, 0.5)
+const ALT_RENK = rgb(0.22, 0.25, 0.3)
 const CIZGI = rgb(0.8, 0.83, 0.87)
 
 type Sutun = { baslik: string; en: number }
 
-function sigdir(font: PDFFont, metin: string, punto: number, en: number): string {
-  if (font.widthOfTextAtSize(metin, punto) <= en) return metin
+/** Metni sütuna sığdırır: önce yazıyı küçültür (en az `enAz` punto), yine sığmazsa sonunu keser. Satır kaymaz. */
+function sigdir(font: PDFFont, metin: string, punto: number, en: number, enAz = punto): { metin: string; punto: number } {
+  const w = font.widthOfTextAtSize(metin, punto)
+  if (w <= en) return { metin, punto }
+  const kucuk = Math.max(enAz, Math.floor(((punto * en) / w) * 10) / 10)
+  if (font.widthOfTextAtSize(metin, kucuk) <= en) return { metin, punto: kucuk }
   let m = metin
-  while (m && font.widthOfTextAtSize(`${m}…`, punto) > en) m = m.slice(0, -1)
-  return `${m.trimEnd()}…`
+  while (m && font.widthOfTextAtSize(`${m}…`, kucuk) > en) m = m.slice(0, -1)
+  return { metin: `${m.trimEnd()}…`, punto: kucuk }
+}
+
+/** "1. Kat", "1. kat", "Kat 1", "1" → "Kat: 1"; "Zemin kat" → "Kat: Zemin" */
+export function katEtiketi(kat: string | null | undefined): string {
+  const k = (kat ?? "").trim()
+  if (!k) return ""
+  const sade = k.replace(/\bkat\b/giu, "").replace(/[.:]/g, " ").replace(/\s+/g, " ").trim()
+  return `Kat: ${sade || k}`
+}
+
+/** "A Blok - Ortaokul · Derslik 1" + "1. Kat" → "A Blok - Ortaokul - Kat: 1 - Derslik 1" */
+export function derslikBasligi(ad: string, kat: string | null | undefined): string {
+  const parcalar = ad.split(" · ")
+  const derslik = parcalar.pop()!
+  return [...parcalar, katEtiketi(kat), derslik].filter(Boolean).join(" - ")
 }
 
 /** "Trabzon - Ortahisar - X Ortaokulu" → "X Ortaokulu" */
@@ -39,35 +58,61 @@ export async function derslikListesiPdf(p: {
   doc.registerFontkit(fontkit)
   const font = await doc.embedFont(p.fontBytes)
 
-  const yaz = (s: PDFPage, metin: string, x: number, y: number, punto: number, renk = SIYAH) => s.drawText(metin, { x, y, size: punto, font, color: renk })
+  /** Yazıyı en fazla `en` genişliğe sığdırarak yazar */
+  const yaz = (s: PDFPage, metin: string, x: number, y: number, punto: number, renk = SIYAH, en = EN - 2 * KENAR, enAz = punto * 0.6) => {
+    const f = sigdir(font, metin, punto, en, enAz)
+    s.drawText(f.metin, { x, y, size: f.punto, font, color: renk })
+  }
 
-  /** Başlık + tablo; satırlar sığmazsa yeni sayfada başlık yinelenir */
-  const tablo = (o: { baslik: string; alt: string[]; sutunlar: Sutun[]; satirlar: string[][]; satirBoy: number; punto: number; dip?: string[] }) => {
-    const kullanilir = BOY - 2 * KENAR - 60 - o.alt.length * 15 - o.satirBoy - (o.dip ? 70 : 20)
-    const adet = Math.max(1, Math.floor(kullanilir / o.satirBoy))
+  /**
+   * Başlık + tablo. Satır yüksekliği sayfaya göre ayarlanır (en çok `satirBoyEnCok`):
+   * az öğrencili listede yazılar büyür; sığmazsa yeni sayfada başlık yinelenir.
+   */
+  const tablo = (o: {
+    baslik: string
+    alt: string[]
+    sutunlar: Sutun[]
+    satirlar: string[][]
+    satirBoyEnAz: number
+    satirBoyEnCok: number
+    /** Satır yüksekliğine göre yazı boyu oranı */
+    puntoOrani: number
+    puntoEnCok: number
+    dip?: string[]
+  }) => {
+    const BASLIK = 26
+    const ALT = 14
+    const SUTUN_BASLIGI = 11
+    const ust = BASLIK + 10 + o.alt.length * (ALT + 7) + 12 + SUTUN_BASLIGI + 14
+    const kullanilir = BOY - 2 * KENAR - ust - (o.dip ? 60 : 16)
+    const n = Math.max(1, o.satirlar.length)
+    const satirBoy = Math.max(o.satirBoyEnAz, Math.min(o.satirBoyEnCok, kullanilir / n))
+    const punto = Math.min(o.puntoEnCok, satirBoy * o.puntoOrani)
+    const adet = Math.max(1, Math.floor(kullanilir / satirBoy))
     const sayfaSayisi = Math.max(1, Math.ceil(o.satirlar.length / adet))
     for (let i = 0; i < sayfaSayisi; i++) {
       const s = doc.addPage([EN, BOY])
-      let y = BOY - KENAR - 20
-      yaz(s, sigdir(font, o.baslik, 22, EN - 2 * KENAR), KENAR, y, 22)
+      let y = BOY - KENAR - BASLIK * 0.8
+      yaz(s, o.baslik, KENAR, y, BASLIK, SIYAH, EN - 2 * KENAR, 16)
+      y -= 10
       for (const a of o.alt) {
-        y -= 17
-        yaz(s, sigdir(font, a, 11, EN - 2 * KENAR), KENAR, y, 11, GRI)
+        y -= ALT + 7
+        yaz(s, a, KENAR, y, ALT, ALT_RENK)
       }
-      y -= 14
-      const ciz = (hucre: string[], punto: number, renk = SIYAH) => {
+      y -= 12
+      const ciz = (hucre: string[], boy: number, pt: number, renk = SIYAH) => {
         let x = KENAR
         o.sutunlar.forEach((c, k) => {
-          if (hucre[k]) yaz(s, sigdir(font, hucre[k], punto, c.en - 8), x + 4, y - o.satirBoy / 2 - punto * 0.36, punto, renk)
+          if (hucre[k]) yaz(s, hucre[k], x + 4, y - boy / 2 - pt * 0.36, pt, renk, c.en - 8, Math.min(pt, 7))
           x += c.en
         })
-        y -= o.satirBoy
+        y -= boy
         s.drawLine({ start: { x: KENAR, y }, end: { x: EN - KENAR, y }, thickness: 0.6, color: CIZGI })
       }
-      ciz(o.sutunlar.map((c) => c.baslik), 9, GRI)
-      for (const satir of o.satirlar.slice(i * adet, (i + 1) * adet)) ciz(satir, o.punto)
-      if (o.dip && i === sayfaSayisi - 1) o.dip.forEach((d, k) => yaz(s, d, KENAR + k * 260, KENAR + 30, 10))
-      if (sayfaSayisi > 1) yaz(s, `${i + 1} / ${sayfaSayisi}`, EN - KENAR - 26, KENAR - 8, 9, GRI)
+      ciz(o.sutunlar.map((c) => c.baslik), SUTUN_BASLIGI + 12, SUTUN_BASLIGI, ALT_RENK)
+      for (const satir of o.satirlar.slice(i * adet, (i + 1) * adet)) ciz(satir, satirBoy, punto)
+      if (o.dip && i === sayfaSayisi - 1) o.dip.forEach((d, k) => yaz(s, d, KENAR + k * 262, KENAR + 30, 12, SIYAH, 255))
+      if (sayfaSayisi > 1) yaz(s, `${i + 1} / ${sayfaSayisi}`, EN - KENAR - 34, KENAR - 8, 11, ALT_RENK)
     }
   }
 
@@ -76,31 +121,35 @@ export async function derslikListesiPdf(p: {
     const satirlar = p.salonlar
       .flatMap((s) => s.ogrenciler.map((o) => ({ o, s })))
       .sort((a, b) => a.o.adSoyad.localeCompare(b.o.adSoyad, "tr"))
-      .map(({ o, s }) => [o.adSoyad, o.sinif, [s.ad, s.kat].filter(Boolean).join(" · "), String(o.sira)])
+      .map(({ o, s }) => [o.adSoyad, o.sinif, derslikBasligi(s.ad, s.kat), String(o.sira)])
     tablo({
       baslik: "Öğrenci Derslik Listesi",
       alt: [ortak],
-      sutunlar: [{ baslik: "Ad Soyad", en: 235 }, { baslik: "Sınıf", en: 48 }, { baslik: "Derslik", en: 190 }, { baslik: "Sıra", en: 50 }],
+      sutunlar: [{ baslik: "Ad Soyad", en: 245 }, { baslik: "Sınıf", en: 40 }, { baslik: "Derslik", en: 200 }, { baslik: "Sıra", en: 38 }],
       satirlar,
-      satirBoy: 19,
-      punto: 10,
+      satirBoyEnAz: 21,
+      satirBoyEnCok: 21,
+      puntoOrani: 0.55,
+      puntoEnCok: 11.5,
     })
   } else {
     for (const s of p.salonlar.filter((x) => x.ogrenciler.length)) {
       const sirali = [...s.ogrenciler].sort((a, b) => a.sira - b.sira)
       const yoklama = p.tur === "yoklama"
       tablo({
-        baslik: s.ad,
+        baslik: derslikBasligi(s.ad, s.kat),
         alt: [
           ortak,
-          [s.kat, `${s.ogrenciler.length} öğrenci`, yoklama && s.gozetmenler.length ? `Gözetmen: ${s.gozetmenler.map((g) => g.ad).join(", ")}` : ""].filter(Boolean).join(" · "),
+          [`${s.ogrenciler.length} öğrenci`, yoklama && s.gozetmenler.length ? `Gözetmen: ${s.gozetmenler.map((g) => g.ad).join(", ")}` : ""].filter(Boolean).join(" · "),
         ],
         sutunlar: yoklama
-          ? [{ baslik: "Sıra", en: 36 }, { baslik: "Ad Soyad", en: 165 }, { baslik: "Sınıf", en: 40 }, { baslik: "TC (son 4)", en: 58 }, { baslik: "Okulu", en: 134 }, { baslik: "İmza", en: 90 }]
-          : [{ baslik: "Sıra", en: 60 }, { baslik: "Ad Soyad", en: 383 }, { baslik: "Sınıf", en: 80 }],
+          ? [{ baslik: "Sıra", en: 34 }, { baslik: "Ad Soyad", en: 205 }, { baslik: "Sınıf", en: 38 }, { baslik: "TC son 4", en: 56 }, { baslik: "Okulu", en: 105 }, { baslik: "İmza", en: 85 }]
+          : [{ baslik: "Sıra", en: 52 }, { baslik: "Ad Soyad", en: 415 }, { baslik: "Sınıf", en: 56 }],
         satirlar: sirali.map((o) => (yoklama ? [String(o.sira), o.adSoyad, o.sinif, o.tcSon4, okulAdi(o.okul), ""] : [String(o.sira), o.adSoyad, o.sinif])),
-        satirBoy: yoklama ? 24 : 26,
-        punto: yoklama ? 9.5 : 13,
+        satirBoyEnAz: yoklama ? 24 : 28,
+        satirBoyEnCok: yoklama ? 30 : 46,
+        puntoOrani: yoklama ? 0.42 : 0.52,
+        puntoEnCok: yoklama ? 12 : 22,
         dip: yoklama ? ["Gelen: ........   Gelmeyen: ........", "Gözetmen imzası: ............................"] : undefined,
       })
     }
