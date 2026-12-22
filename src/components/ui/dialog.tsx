@@ -48,17 +48,27 @@ const Dialog = ({ open = false, onOpenChange = () => {}, children }: DialogProps
   )
 }
 
+// İç içe pencereler aynı anda kapanınca sayfa kaydırması kilitli kalmasın diye açık pencereler sayılır
+let openDialogs = 0
+let overflowBefore = ""
+
+function lockScroll() {
+  if (openDialogs++ === 0) {
+    overflowBefore = document.body.style.overflow
+    document.body.style.overflow = "hidden"
+  }
+  return () => {
+    if (--openDialogs === 0) document.body.style.overflow = overflowBefore
+  }
+}
+
 const DialogContent = React.forwardRef<HTMLDivElement, DialogContentProps>(
   ({ className, children, closeOnEscape = false, ...props }, ref) => {
     const { open, onOpenChange } = React.useContext(DialogContext)
 
     React.useEffect(() => {
       if (!open) return
-      const prev = document.body.style.overflow
-      document.body.style.overflow = "hidden"
-      return () => {
-        document.body.style.overflow = prev
-      }
+      return lockScroll()
     }, [open])
 
     const closeRef = React.useRef(onOpenChange)

@@ -99,7 +99,16 @@ export function RequestsPanel({
         method: "POST",
         body: { ids: [...checked], decision: bulk, note },
       })
-      notify(`${j.updated} talep ${bulk === "approve" ? "onaylandı" : "reddedildi"}`)
+      const skipped = checked.size - j.updated
+      notify(
+        [
+          j.updated ? `${j.updated} talep ${bulk === "approve" ? "onaylandı" : "reddedildi"}.` : "",
+          skipped ? `${skipped} talep daha önce yanıtlandığı için değiştirilmedi.` : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
+        j.updated ? "success" : "warning"
+      )
       setBulk(null)
       await afterChange()
     } catch (e) {
@@ -267,30 +276,80 @@ export function RequestsPanel({
   )
 }
 
+type Decision = "approve" | "reject"
+
+/** Talep bu arada yanıtlandıysa mesajı döner; hâlâ bekliyorsa null */
+async function checkAnswered(id: string) {
+  const j = await commsApi<{ answered: string | null }>(`/api/comms/requests/${id}`)
+  return j.answered
+}
+
+function DecideConfirm({
+  decision,
+  onCancel,
+  onConfirm,
+}: {
+  decision: Decision | null
+  onCancel: () => void
+  onConfirm: (decision: Decision) => Promise<void>
+}) {
+  return (
+    <ConfirmDialog
+      open={decision !== null}
+      title={decision === "reject" ? "Talebi reddet" : "Talebi onayla"}
+      description={`Bu talebi ${decision === "reject" ? "reddetmek" : "onaylamak"} üzeresiniz. Emin misiniz?`}
+      confirmLabel="Evet"
+      cancelLabel="Hayır"
+      destructive={decision === "reject"}
+      onCancel={onCancel}
+      onConfirm={() => (decision ? onConfirm(decision) : undefined)}
+    />
+  )
+}
+
 function QuickDecide({ id, onDone }: { id: string; onDone: () => Promise<void> }) {
   const [busy, setBusy] = useState(false)
+  const [asking, setAsking] = useState<Decision | null>(null)
+
+  const ask = async () => {
+    setBusy(true)
+    try {
+      const answered = await checkAnswered(id)
+      if (answered) {
+        notify(answered, "warning")
+        await onDone()
+      } else setAsking("approve")
+    } catch (e) {
+      notify(e instanceof Error ? e.message : "İşlem başarısız", "error")
+      await onDone()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const approve = async () => {
+    try {
+      await commsApi(`/api/comms/requests/${id}/decide`, { method: "POST", body: { decision: "approve" } })
+      notify("Talep onaylandı")
+    } catch (e) {
+      notify(e instanceof Error ? e.message : "İşlem başarısız", "error")
+    }
+    setAsking(null)
+    await onDone()
+  }
+
   return (
     <div className="flex shrink-0 gap-1">
       <button
         type="button"
         title="Hızlı onayla"
         disabled={busy}
-        onClick={async () => {
-          setBusy(true)
-          try {
-            await commsApi(`/api/comms/requests/${id}/decide`, { method: "POST", body: { decision: "approve" } })
-            notify("Talep onaylandı")
-            await onDone()
-          } catch (e) {
-            notify(e instanceof Error ? e.message : "İşlem başarısız")
-          } finally {
-            setBusy(false)
-          }
-        }}
+        onClick={() => void ask()}
         className="rounded-full bg-emerald-50 p-2 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100"
       >
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
       </button>
+      <DecideConfirm decision={asking} onCancel={() => setAsking(null)} onConfirm={approve} />
     </div>
   )
 }
@@ -340,6 +399,7 @@ function RequestDetail({
   const [note, setNote] = useState("")
   const [busy, setBusy] = useState<null | "approve" | "reject" | "cancel" | "delete">(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [asking, setAsking] = useState<Decision | null>(null)
 
   useEffect(() => {
     setNote("")
@@ -350,24 +410,42 @@ function RequestDetail({
 
   if (!request) return null
 
-  const decide = async (decision: "approve" | "reject") => {
-    if (decision === "reject" && !note.trim()) {
-      notify("Reddetmek için kısa bir gerekçe yazın")
-      return
-    }
+  /** Düğmeye basınca: önce sunucuya sor, sonra emin misiniz penceresi */
+  const ask = async (decision: Decision) => {
     setBusy(decision)
+    try {
+      const answered = await checkAnswered(request.id)
+      if (answered) {
+        // Pencere açık kalır; yenilenen listeyle birlikte verilen karar görünür
+        notify(answered, "warning")
+        await onChanged()
+      } else if (decision === "reject" && !note.trim()) {
+        notify("Reddetmek için kısa bir gerekçe yazın", "warning")
+      } else {
+        setAsking(decision)
+      }
+    } catch (e) {
+      notify(e instanceof Error ? e.message : "İşlem başarısız", "error")
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const decide = async (decision: Decision) => {
     try {
       await commsApi(`/api/comms/requests/${request.id}/decide`, {
         method: "POST",
         body: { decision, note: note.trim() || undefined },
       })
       notify(decision === "approve" ? "Talep onaylandı" : "Talep reddedildi")
+      setAsking(null)
       onClose()
       await onChanged()
     } catch (e) {
-      notify(e instanceof Error ? e.message : "İşlem başarısız")
-    } finally {
-      setBusy(null)
+      notify(e instanceof Error ? e.message : "İşlem başarısız", "error")
+      setAsking(null)
+      // Bağlantı hatasında yazılan not kaybolmasın; yanıtlanmışsa güncel hali gelsin
+      if (await checkAnswered(request.id).catch(() => null)) await onChanged()
     }
   }
 
@@ -442,11 +520,11 @@ function RequestDetail({
                 placeholder="Örn: Uygundur, ilgili birime iletildi."
               />
               <div className="flex flex-wrap justify-end gap-2">
-                <Button variant="outline" disabled={busy !== null} onClick={() => void decide("reject")}>
+                <Button variant="outline" disabled={busy !== null} onClick={() => void ask("reject")}>
                   {busy === "reject" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <X className="mr-1 h-4 w-4" />}
                   Reddet
                 </Button>
-                <Button disabled={busy !== null} onClick={() => void decide("approve")}>
+                <Button disabled={busy !== null} onClick={() => void ask("approve")}>
                   {busy === "approve" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-1 h-4 w-4" />}
                   Onayla
                 </Button>
@@ -469,6 +547,7 @@ function RequestDetail({
             ) : null}
           </div>
         </div>
+        <DecideConfirm decision={asking} onCancel={() => setAsking(null)} onConfirm={decide} />
         <ConfirmDialog
           open={confirmDelete}
           title="Talep kalıcı olarak silinsin mi?"

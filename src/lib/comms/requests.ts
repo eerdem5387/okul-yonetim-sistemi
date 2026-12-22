@@ -8,6 +8,17 @@ export const REQUEST_INCLUDE = {
   template: { select: { id: true, title: true } },
 } as const
 
+/** Talep artık yanıt beklemiyorsa kimin, nasıl sonuçlandırdığını anlatan mesaj; bekliyorsa null */
+export function answeredMessage(r: {
+  status: StaffCommsRequestStatus
+  decidedByStaff?: { firstName: string; lastName: string } | null
+}): string | null {
+  if (r.status === "PENDING") return null
+  if (r.status === "CANCELLED") return "Bu talep, sahibi tarafından geri çekilmiş."
+  const who = r.decidedByStaff ? `${r.decidedByStaff.firstName} ${r.decidedByStaff.lastName}`.trim() : ""
+  return `Bu talep${who ? ` ${who} tarafından` : ""} zaten ${r.status === "APPROVED" ? "onaylanmış" : "reddedilmiş"}.`
+}
+
 /**
  * Bekleyen talepleri karara bağlar (yarış güvenli: yalnızca PENDING olanlar güncellenir)
  * ve talep sahiplerine bildirim gönderir.
@@ -37,9 +48,18 @@ export async function decideRequests(params: {
     },
   })
 
+  // Aynı anda başka bir yönetici karar verdiyse onun taleplerine bizim kararımızın bildirimi gitmesin
+  const decided =
+    res.count === pending.length
+      ? pending
+      : await prisma.staffCommsRequest.findMany({
+          where: { id: { in: pending.map((p) => p.id) }, decidedByStaffId: params.decider.staffId, decidedAt: now },
+          select: { id: true, subject: true, requesterStaffId: true },
+        })
+
   const deciderName = `${params.decider.firstName} ${params.decider.lastName}`.trim()
   const verb = params.decision === "APPROVED" ? "onaylandı" : "reddedildi"
-  for (const p of pending) {
+  for (const p of decided) {
     notifyStaffComms({
       staffIds: [p.requesterStaffId],
       title: `Talebiniz ${verb}`,

@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { resolveStaffActor } from "@/lib/hr/actor"
 import { clampText, COMMS_LIMITS, isRequestApprover } from "@/lib/comms/access"
-import { decideRequests, REQUEST_INCLUDE } from "@/lib/comms/requests"
+import { answeredMessage, decideRequests, REQUEST_INCLUDE } from "@/lib/comms/requests"
 
 export const dynamic = "force-dynamic"
 
@@ -25,15 +25,11 @@ export async function POST(request: NextRequest, context: Ctx) {
   // Eski istemciler `rejectReason`, yeniler `note` gönderir
   const note = clampText(body?.note ?? body?.rejectReason, COMMS_LIMITS.note) || null
 
-  const existing = await prisma.staffCommsRequest.findUnique({ where: { id } })
-  if (!existing) return NextResponse.json({ error: "Talep bulunamadı" }, { status: 404 })
-  if (existing.status !== "PENDING") {
-    return NextResponse.json({ error: "Talep zaten karara bağlanmış" }, { status: 400 })
-  }
-
   const { updated } = await decideRequests({ ids: [id], decision, note, decider: actor })
-  if (!updated) return NextResponse.json({ error: "Talep zaten karara bağlanmış" }, { status: 409 })
-
   const row = await prisma.staffCommsRequest.findUnique({ where: { id }, include: REQUEST_INCLUDE })
+  if (!row) return NextResponse.json({ error: "Talep bulunamadı" }, { status: 404 })
+  if (!updated) {
+    return NextResponse.json({ error: answeredMessage(row) ?? "Talep yanıtlanamadı, tekrar deneyin" }, { status: 409 })
+  }
   return NextResponse.json({ request: row })
 }

@@ -134,6 +134,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel,
+  cancelLabel = "Vazgeç",
   destructive,
   noteLabel,
   notePlaceholder,
@@ -145,6 +146,7 @@ export function ConfirmDialog({
   title: string
   description?: string
   confirmLabel: string
+  cancelLabel?: string
   destructive?: boolean
   noteLabel?: string
   notePlaceholder?: string
@@ -180,7 +182,7 @@ export function ConfirmDialog({
         ) : null}
         <DialogFooter className="mt-4 gap-2">
           <Button variant="outline" onClick={close} disabled={busy}>
-            Vazgeç
+            {cancelLabel}
           </Button>
           <Button
             variant={destructive ? "destructive" : "default"}
