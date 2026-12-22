@@ -2,12 +2,12 @@
 import { notify } from "@/lib/notify"
 import { isoDateTR } from "@/lib/dates"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Download, Users, Clock, TrendingUp, GraduationCap, List, Search, ExternalLink } from "lucide-react"
+import { Download, Users, Clock, TrendingUp, GraduationCap, List, ExternalLink } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
@@ -33,6 +33,7 @@ import {
 } from "@/lib/registration-form-validation"
 import { renewalTargetClassLabel } from "@/lib/student-grade-level"
 import { RenewalGradeExplainer } from "@/components/registration/RenewalGradeExplainer"
+import { StudentPicker } from "@/components/registration/StudentPicker"
 import { GradeStatCard } from "@/components/registration/GradeStatCard"
 
 interface Student {
@@ -72,7 +73,7 @@ export default function RenewalPage() {
   const router = useRouter()
   const [students, setStudents] = useState<Student[]>([])
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null)
-  const [studentSearchTerm, setStudentSearchTerm] = useState("")
+  const [studentsLoading, setStudentsLoading] = useState(true)
   const [hasExistingRenewal, setHasExistingRenewal] = useState(false)
   const [existingRenewalInfo, setExistingRenewalInfo] = useState<string>("")
   const [renewalTarget, setRenewalTarget] = useState<{
@@ -338,6 +339,8 @@ export default function RenewalPage() {
     } catch (error) {
       console.error("Error fetching students:", error)
       setStudents([])
+    } finally {
+      setStudentsLoading(false)
     }
   }, [])
 
@@ -683,19 +686,8 @@ export default function RenewalPage() {
     }
   }
 
-  // Filtrelenmiş öğrenci listesi (ad-soyad ile arama)
-  const filteredStudents = students.filter(student => {
-    if (!studentSearchTerm.trim()) return false
-    const search = studentSearchTerm.toLowerCase().trim()
-    const fullName = `${student.firstName} ${student.lastName}`.toLowerCase()
-    return fullName.includes(search) || 
-           student.firstName.toLowerCase().includes(search) || 
-           student.lastName.toLowerCase().includes(search)
-  })
-
   const handleStudentSelect = async (student: Student) => {
     setSelectedStudent(student)
-    setStudentSearchTerm("") // Arama terimini temizle
     setHasExistingRenewal(false)
     setExistingRenewalInfo("")
     
@@ -737,6 +729,23 @@ export default function RenewalPage() {
       console.error("Error fetching student details:", err)
     }
   }
+
+  // Randevular sekmesinden "Yenilemeye Geç" ile gelindiğinde (?studentId=…) öğrenci seçili açılır
+  const preselected = useRef(false)
+  useEffect(() => {
+    if (preselected.current || students.length === 0) return
+    preselected.current = true
+    const studentId = new URLSearchParams(window.location.search).get("studentId")
+    if (!studentId) return
+    const student = students.find((s) => s.id === studentId)
+    if (student) {
+      void handleStudentSelect(student)
+      document.getElementById("ogrenci-secimi")?.scrollIntoView({ block: "start" })
+    } else {
+      notify("Öğrenci listede bulunamadı, arayarak seçin", "warning")
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [students])
 
   // Akademik yıl değiştiğinde veya öğrenci seçildiğinde mevcut kayıt yenilemeyi kontrol et
   useEffect(() => {
@@ -885,49 +894,17 @@ export default function RenewalPage() {
         </Card>
 
         {/* Öğrenci Seçimi */}
-        <Card>
+        <Card id="ogrenci-secimi">
           <CardHeader>
             <CardTitle>Öğrenci Seçimi</CardTitle>
             <CardDescription>Kayıt yenileme yapılacak öğrenciyi seçin</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="mb-6">
-              <Label htmlFor="studentSearch">Öğrenci Ara (Ad Soyad) *</Label>
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-                <Input
-                  id="studentSearch"
-                  type="text"
-                  placeholder="Öğrenci adı veya soyadı ile ara..."
-                  value={studentSearchTerm}
-                  onChange={(e) => setStudentSearchTerm(e.target.value)}
-                  className="w-full h-11 pl-10 pr-4 py-2.5 bg-white border-2 border-gray-200 rounded-xl text-sm text-gray-900 transition-all duration-200 hover:border-gray-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 focus:outline-none"
-                />
+              <Label htmlFor="studentSearch">Öğrenci Ara *</Label>
+              <div className="mt-2">
+                <StudentPicker id="studentSearch" students={students} loading={studentsLoading} onSelect={handleStudentSelect} />
               </div>
-              {studentSearchTerm && filteredStudents.length > 0 && (
-                <div className="absolute z-10 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow-lg max-h-60 overflow-y-auto">
-                  {filteredStudents.slice(0, 10).map((student) => (
-                    <button
-                      key={student.id}
-                      type="button"
-                      onClick={() => handleStudentSelect(student)}
-                      className="w-full text-left px-3 py-2 hover:bg-gray-50 text-sm"
-                    >
-                      {student.firstName} {student.lastName} - {student.grade} ({student.tcNumber})
-                    </button>
-                  ))}
-                </div>
-              )}
-              {studentSearchTerm && filteredStudents.length === 0 && (
-                <p className="text-sm text-gray-500 mt-1">
-                  Arama kriterinize uygun öğrenci bulunamadı.
-                </p>
-              )}
-              {!studentSearchTerm && (
-                <p className="text-sm text-gray-500 mt-1">
-                  Öğrenci adı veya soyadı ile arama yapın.
-                </p>
-              )}
             </div>
 
             {selectedStudent && (

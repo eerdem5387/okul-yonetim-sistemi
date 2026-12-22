@@ -156,6 +156,7 @@ export async function GET(request: NextRequest) {
       newRegistrationStudentIds,
       newRegistrationActiveYearStudentIds,
       futureYearOnlyNewRegistrationStudentIds,
+      periodAfterActiveYear: renewalCtx.periodAfterActiveYear,
     })
     const sinifStats: Record<string, number> = {}
     for (let g = 5; g <= 12; g++) {

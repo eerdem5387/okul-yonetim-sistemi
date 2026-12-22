@@ -10,6 +10,7 @@ export const AUDITED_MODELS: Record<string, "diff" | "data"> = {
   ParentStudent: "diff",
   NewRegistration: "diff",
   Renewal: "diff",
+  RenewalAppointment: "diff",
   UniformContract: "diff",
   MealContract: "diff",
   ServiceContract: "diff",

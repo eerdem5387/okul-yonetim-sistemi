@@ -68,6 +68,7 @@ model Student {
   etutHistory            EtutHistory[]
   newRegistrations       NewRegistration[]
   renewals               Renewal[]
+  renewalAppointments    RenewalAppointment[]
   uniformContracts       UniformContract[]
   mealContracts          MealContract[]
   serviceContracts       ServiceContract[]
@@ -249,6 +250,39 @@ model Renewal {
   student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
   @@map("renewals")
+}
+
+enum RenewalAppointmentStatus {
+  PLANLANDI
+  GELDI
+  GELMEDI
+  IPTAL
+}
+
+/// Kayıt yenileme randevusu: velinin sözleşme için okula davet edildiği gün ve saat.
+/// Bir öğrencinin aynı dönemde en fazla bir PLANLANDI randevusu olur (kontrol API'de).
+model RenewalAppointment {
+  id             String                   @id @default(cuid())
+  studentId      String
+  /// Kayıt yenileme dönemi etiketi (örn. 2027-2028)
+  periodLabel    String
+  parentRelation String // ANNE | BABA | DIGER
+  parentName     String
+  parentPhone    String?
+  appointmentAt  DateTime
+  meetWith       String? // Okulda görüşecek kişi
+  note           String?
+  status         RenewalAppointmentStatus @default(PLANLANDI)
+  createdById    String?
+  createdByName  String?
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([periodLabel, appointmentAt])
+  @@index([studentId, periodLabel])
+  @@map("renewal_appointments")
 }
 
 model UniformContract {

@@ -24,7 +24,7 @@ export function sanitizeSearchInput(input: string): string {
     .replace(/\u0307/g, "")
 }
 
-function toAsciiFold(s: string): string {
+export function toAsciiFold(s: string): string {
   return s
     .toLocaleLowerCase("tr-TR")
     .replace(/ı/g, "i")

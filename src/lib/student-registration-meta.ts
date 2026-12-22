@@ -356,11 +356,28 @@ function applyManualRegistrationOverrides(params: {
   }
 }
 
+/** Sözleşmenin akademik yılının başlangıcı (ör. 2026-2027 → 2026) */
+function contractStartYear(contractData: unknown, yearRows: YearRowDb[]): number | null {
+  const row = resolveNewRegContractToYearRow(contractData, yearRows)
+  const label = row
+    ? contractYearLabelFromAcademicYear(row)
+    : String((contractData as Record<string, unknown> | null)?.academicYear ?? "")
+  return inferFirstAcademicStartYearFromLabel(label)
+}
+
 export async function getRenewalTargetContext(client: PrismaClient): Promise<{
   target: RenewalTargetInfo | null
+  /**
+   * Kayıt yenileme dönemi aktif yıldan sonraki bir yıl mı? Öyleyse aktif yılda (ve önce) yeni kayıt
+   * olanlar artık eski öğrencidir: sözleşmeleri yoksa "kaydı yenilenmedi" sayılırlar.
+   */
+  periodAfterActiveYear: boolean
   renewedStudentIds: Set<string>
   newRegistrationStudentIds: Set<string>
-  /** Aktif akademik yıla sözleşmesi eşleşen yeni kayıtlar (bu yıl okula başlayan / bu yıl için kayıt). */
+  /**
+   * Aktif akademik yıla sözleşmesi eşleşen yeni kayıtlar (bu yıl okula başlayan / bu yıl için kayıt).
+   * periodAfterActiveYear iken eski öğrenci sayılanlar bu kümede yer almaz.
+   */
   newRegistrationActiveYearStudentIds: Set<string>
   /**
    * Yalnızca bir sonraki akademik yıl için yeni kaydı olan, aktif yıla ait yeni kaydı olmayan öğrenciler.
@@ -434,6 +451,21 @@ export async function getRenewalTargetContext(client: PrismaClient): Promise<{
     }
   }
 
+  // Ön kayıt kümesi (yukarıda) sözleşmelerin tamamından hesaplanır; aşağıdaki daraltma onu etkilemez.
+  const periodStart = renewalTarget ? inferFirstAcademicStartYearFromLabel(renewalTarget.label) : null
+  const activeStart = activeLabel ? inferFirstAcademicStartYearFromLabel(activeLabel) : null
+  const periodAfterActiveYear = periodStart != null && activeStart != null && periodStart > activeStart
+  if (periodAfterActiveYear) {
+    const newForPeriod = new Set<string>()
+    for (const r of newRegs) {
+      const start = contractStartYear(r.contractData, yearRows)
+      if (start != null && start >= periodStart) newForPeriod.add(r.studentId)
+    }
+    for (const set of [newRegistrationStudentIds, newRegistrationActiveYearStudentIds]) {
+      for (const id of [...set]) if (!newForPeriod.has(id)) set.delete(id)
+    }
+  }
+
   applyManualRegistrationOverrides({
     periodLabel: renewalTarget?.label ?? null,
     activeLabel,
@@ -446,6 +478,7 @@ export async function getRenewalTargetContext(client: PrismaClient): Promise<{
 
   return {
     target: renewalTarget,
+    periodAfterActiveYear,
     renewedStudentIds,
     newRegistrationStudentIds,
     newRegistrationActiveYearStudentIds,

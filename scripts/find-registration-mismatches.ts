@@ -68,6 +68,7 @@ async function main() {
   }
 
   const breakdown = buildEnrollmentRegistrationGradeBreakdown({
+    periodAfterActiveYear: ctx.periodAfterActiveYear,
     students,
     renewedStudentIds,
     newRegistrationStudentIds,

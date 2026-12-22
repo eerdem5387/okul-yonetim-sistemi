@@ -5,6 +5,7 @@ export const AUDIT_MODEL_LABELS: Record<string, string> = {
   ParentStudent: "Veli–öğrenci bağı",
   NewRegistration: "Yeni kayıt",
   Renewal: "Kayıt yenileme",
+  RenewalAppointment: "Yenileme randevusu",
   UniformContract: "Kıyafet sözleşmesi",
   MealContract: "Yemek sözleşmesi",
   ServiceContract: "Servis sözleşmesi",

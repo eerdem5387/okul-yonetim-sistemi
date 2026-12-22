@@ -60,7 +60,10 @@ export type NotRenewedStudentBrief = {
 
 /** Kayıt yenileme / yeni kayıt sayfalarında ortak sınıf kartı kırılımı. */
 export type EnrollmentRegistrationGradeBreakdown = {
-  /** Yeni kayıt + kayıt yenileyen (kayıt yenilemeyen dahil değil) */
+  /**
+   * Yeni kayıt + kayıt yenileyen. Yenileme dönemi aktif yıldan sonraysa kayıt yenilemeyenler de
+   * dahildir: bu yıl hâlâ okuldadırlar, yalnızca gelecek yılın sözleşmesi eksiktir.
+   */
   mevcut: number
   newRegistration: number
   renewed: number
@@ -90,6 +93,7 @@ export function buildEnrollmentRegistrationGradeBreakdown(params: {
   newRegistrationStudentIds: Set<string>
   newRegistrationActiveYearStudentIds: Set<string>
   futureYearOnlyNewRegistrationStudentIds: Set<string>
+  periodAfterActiveYear: boolean
 }): Record<string, EnrollmentRegistrationGradeBreakdown> {
   const {
     students,
@@ -97,6 +101,7 @@ export function buildEnrollmentRegistrationGradeBreakdown(params: {
     newRegistrationStudentIds,
     newRegistrationActiveYearStudentIds,
     futureYearOnlyNewRegistrationStudentIds,
+    periodAfterActiveYear,
   } = params
 
   const out: Record<string, EnrollmentRegistrationGradeBreakdown> = {}
@@ -138,6 +143,10 @@ export function buildEnrollmentRegistrationGradeBreakdown(params: {
       row.total += 1
     } else {
       row.notRenewed += 1
+      if (periodAfterActiveYear) {
+        row.mevcut += 1
+        row.total += 1
+      }
       row.notRenewedStudents.push({
         id: s.id,
         firstName: s.firstName ?? "",

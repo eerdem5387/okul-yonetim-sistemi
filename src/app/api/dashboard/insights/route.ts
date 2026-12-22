@@ -2,12 +2,7 @@ import { requireStaff } from "@/lib/auth/api-guard"
 import type { NextRequest } from "next/server"
 import { NextResponse } from "next/server"
 import { INCLUDE_PRE_ENROLLMENT, prisma } from "@/lib/prisma"
-import {
-  buildNewRegistrationMatchTargets,
-  contractMatchesAcademicYearTargets,
-  getRenewalTargetContext,
-  resolveRenewalYearTargetForStats,
-} from "@/lib/student-registration-meta"
+import { getRenewalTargetContext } from "@/lib/student-registration-meta"
 import { gradeLevelLabel, k12GradeWhereClause } from "@/lib/student-grade-level"
 import { buildEnrollmentRegistrationGradeBreakdown } from "@/lib/enrolled-grade-counts"
 
@@ -38,17 +33,11 @@ export async function GET(request: NextRequest) {
       }) ??
       null
 
-    const [allStudentsForRenewal, allRenewals, allNewRegs, k12Students] = await Promise.all([
+    const [allStudentsForRenewal, k12Students] = await Promise.all([
       prisma.student.findMany({
         where: INCLUDE_PRE_ENROLLMENT,
         select: { id: true, firstName: true, lastName: true, grade: true },
         orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
-      }),
-      prisma.renewal.findMany({
-        select: { studentId: true, contractData: true },
-      }),
-      prisma.newRegistration.findMany({
-        select: { studentId: true, contractData: true },
       }),
       prisma.student.findMany({
         where: { AND: [k12GradeWhereClause(), INCLUDE_PRE_ENROLLMENT] },
@@ -64,27 +53,14 @@ export async function GET(request: NextRequest) {
       grade: string | null
     }> = []
 
-    const renewalTarget = resolveRenewalYearTargetForStats(yearRows, allRenewals)
-    const renewalMatchTargets = renewalTarget
-      ? [{ id: renewalTarget.id, label: renewalTarget.label }]
-      : []
-    const newRegTargets = buildNewRegistrationMatchTargets(yearRows, allNewRegs)
-
-    if (renewalMatchTargets.length > 0 || newRegTargets.length > 0) {
-      const hasRenewalForTarget = (studentId: string) =>
-        allRenewals.some((r) => {
-          if (r.studentId !== studentId) return false
-          return contractMatchesAcademicYearTargets(r.contractData, renewalMatchTargets)
-        })
-
-      const hasNewRegCoveringActiveWindow = (studentId: string) =>
-        allNewRegs.some((r) => {
-          if (r.studentId !== studentId) return false
-          return contractMatchesAcademicYearTargets(r.contractData, newRegTargets)
-        })
-
+    const renewalTarget = regCtx.target
+    if (renewalTarget) {
+      // Sınıf kartlarıyla aynı tanım: yenileme ya da bu dönemi kapsayan yeni kaydı olmayanlar
       const pending = allStudentsForRenewal.filter(
-        (s) => !hasRenewalForTarget(s.id) && !hasNewRegCoveringActiveWindow(s.id)
+        (s) =>
+          !regCtx.renewedStudentIds.has(s.id) &&
+          !regCtx.newRegistrationStudentIds.has(s.id) &&
+          !regCtx.futureYearOnlyNewRegistrationStudentIds.has(s.id)
       )
       studentsWithoutRenewalCount = pending.length
       studentsWithoutRenewalSample = pending.slice(0, 12).map((s) => ({
@@ -103,13 +79,16 @@ export async function GET(request: NextRequest) {
       newRegistrationActiveYearStudentIds: regCtx.newRegistrationActiveYearStudentIds,
       futureYearOnlyNewRegistrationStudentIds:
         regCtx.futureYearOnlyNewRegistrationStudentIds,
+      periodAfterActiveYear: regCtx.periodAfterActiveYear,
     })
     let totalStudents = 0
     let notRenewedStudents = 0
+    let totalRoster = 0
     for (let g = 5; g <= 12; g++) {
       const row = gradeBreakdown[gradeLevelLabel(g)]
       totalStudents += row?.mevcut ?? 0
       notRenewedStudents += row?.notRenewed ?? 0
+      totalRoster += row ? row.newRegistration + row.renewed + row.notRenewed : 0
     }
 
     const [newRegCount, renewalCount, classCount] = await Promise.all([
@@ -132,7 +111,7 @@ export async function GET(request: NextRequest) {
       counts: {
         students: totalStudents,
         notRenewed: notRenewedStudents,
-        totalRoster: totalStudents + notRenewedStudents,
+        totalRoster,
         newRegistrations: newRegCount,
         renewals: renewalCount,
         classes: classCount,

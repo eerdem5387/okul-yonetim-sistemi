@@ -58,6 +58,7 @@ export async function GET(request: NextRequest) {
     newRegistrationStudentIds: ctx.newRegistrationStudentIds,
     newRegistrationActiveYearStudentIds: ctx.newRegistrationActiveYearStudentIds,
     futureYearOnlyNewRegistrationStudentIds: ctx.futureYearOnlyNewRegistrationStudentIds,
+    periodAfterActiveYear: ctx.periodAfterActiveYear,
   })
   let newRegistrationCount = 0
   let renewalCount = 0

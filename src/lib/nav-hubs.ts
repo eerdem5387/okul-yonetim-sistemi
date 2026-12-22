@@ -31,6 +31,7 @@ export const NAV_HUBS: NavHub[] = [
       { href: "/new-registration", label: "Yeni Kayıt" },
       { href: "/renewal", label: "Kayıt Yenileme" },
       { href: "/renewal/list", label: "Yenileme Listesi" },
+      { href: "/renewal/randevular", label: "Randevular" },
     ],
   },
   {
