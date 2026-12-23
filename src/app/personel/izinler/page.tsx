@@ -14,7 +14,8 @@ export default function HrLeavesPage() {
   const [authChecked, setAuthChecked] = useState(false)
   const [leaves, setLeaves] = useState<LeaveItem[]>([])
   const [loading, setLoading] = useState(true)
-  const [tab, setTab] = useState<"PENDING" | "ALL">("PENDING")
+  const [failed, setFailed] = useState(false)
+  const [tab, setTab] = useState<LeaveStatus | "ALL">("PENDING")
 
   useEffect(() => {
     if (typeof window === "undefined") return
@@ -26,18 +27,18 @@ export default function HrLeavesPage() {
   }, [router])
 
   const load = useCallback(async () => {
-    setLoading(true)
     try {
-      const url = tab === "PENDING" ? "/api/hr/leaves?status=PENDING" : "/api/hr/leaves"
-      const res = await fetch(url, { headers: getAuthHeaders(), cache: "no-store" })
-      if (res.ok) {
-        const data = await res.json()
-        setLeaves(data.leaves || [])
-      }
+      const res = await fetch("/api/hr/leaves", { headers: getAuthHeaders(), cache: "no-store" })
+      if (!res.ok) throw new Error()
+      const data = await res.json()
+      setLeaves(data.leaves || [])
+      setFailed(false)
+    } catch {
+      setFailed(true)
     } finally {
       setLoading(false)
     }
-  }, [tab])
+  }, [])
 
   useEffect(() => {
     if (!authChecked) return
@@ -56,6 +57,9 @@ export default function HrLeavesPage() {
       })),
     [leaves]
   )
+
+  const count = (s: LeaveStatus) => leaves.filter((l) => l.status === s).length
+  const shown = tab === "ALL" ? leaves : leaves.filter((l) => l.status === tab)
 
   if (!authChecked) {
     return (
@@ -76,17 +80,21 @@ export default function HrLeavesPage() {
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)} className="space-y-4">
         <TabsList>
-          <TabsTrigger value="PENDING">Bekleyen</TabsTrigger>
+          <TabsTrigger value="PENDING">Bekleyen ({count("PENDING")})</TabsTrigger>
+          <TabsTrigger value="APPROVED">Onaylanan ({count("APPROVED")})</TabsTrigger>
+          <TabsTrigger value="REJECTED">Reddedilen ({count("REJECTED")})</TabsTrigger>
           <TabsTrigger value="ALL">Tümü</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="PENDING" className="space-y-3">
-          <ListSection loading={loading} leaves={leaves} onChanged={load} />
-        </TabsContent>
-
-        <TabsContent value="ALL" className="space-y-4">
-          <LeaveMonthCalendar items={calendarItems} height={500} />
-          <ListSection loading={loading} leaves={leaves} onChanged={load} />
+        <TabsContent value={tab} className="space-y-4">
+          {tab === "ALL" ? <LeaveMonthCalendar items={calendarItems} height={500} /> : null}
+          {failed ? (
+            <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">
+              İzinler yüklenemedi. Sayfayı yenileyip tekrar deneyin.
+            </p>
+          ) : (
+            <ListSection loading={loading} leaves={shown} onChanged={load} />
+          )}
         </TabsContent>
       </Tabs>
     </div>

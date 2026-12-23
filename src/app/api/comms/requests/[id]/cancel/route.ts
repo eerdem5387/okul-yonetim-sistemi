@@ -17,7 +17,7 @@ export async function POST(request: NextRequest, context: Ctx) {
     data: { status: "CANCELLED", decidedAt: new Date(), decisionSeenAt: new Date() },
   })
   if (!res.count) {
-    return NextResponse.json({ error: "Yalnızca bekleyen kendi talebinizi geri çekebilirsiniz" }, { status: 400 })
+    return NextResponse.json({ error: "Talebiniz yanıtlandığı için geri çekilemez" }, { status: 409 })
   }
   return NextResponse.json({ ok: true })
 }

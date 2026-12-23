@@ -1,4 +1,4 @@
-import type { LeaveType, LeaveStatus, Prisma } from "@prisma/client"
+import { Prisma, type LeaveType, type LeaveStatus } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 
 export interface LeaveFilter {
@@ -68,10 +68,17 @@ export interface DecideLeaveInput {
   decisionNote?: string | null
 }
 
+/** Koşula uyan kayıt yoksa (P2025) null */
+function nullIfNotFound(e: unknown): null {
+  if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2025") return null
+  throw e
+}
+
+/** Yalnızca bekleyen talep karara bağlanır; bu arada yanıtlanmışsa null döner (ilk karar korunur) */
 export async function decideLeave(input: DecideLeaveInput) {
   const now = new Date()
   return prisma.staffLeave.update({
-    where: { id: input.leaveId },
+    where: { id: input.leaveId, status: "PENDING" },
     data:
       input.decision === "APPROVE"
         ? {
@@ -88,11 +95,14 @@ export async function decideLeave(input: DecideLeaveInput) {
             approvedAt: null,
             decisionNote: input.decisionNote ?? null,
           },
-  })
+  }).catch(nullIfNotFound)
 }
 
-export async function deleteLeave(leaveId: string) {
-  return prisma.staffLeave.delete({ where: { id: leaveId } })
+/** onlyPending: talep bu arada yanıtlandıysa silinmez, null döner */
+export async function deleteLeave(leaveId: string, opts: { onlyPending?: boolean } = {}) {
+  return prisma.staffLeave
+    .delete({ where: { id: leaveId, ...(opts.onlyPending ? { status: "PENDING" as const } : {}) } })
+    .catch(nullIfNotFound)
 }
 
 /**

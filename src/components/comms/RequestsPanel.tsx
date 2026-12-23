@@ -1,11 +1,13 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import Link from "next/link"
 import { Check, Loader2, Plus, Trash2, Undo2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { notify } from "@/lib/notify"
+import { isHrAdminClient } from "@/components/hr/hr-utils"
 import { formatCommsDate, REQUEST_STATUS_LABEL } from "@/lib/comms/labels"
 import { analyzeTemplate, formatFills, missingFills, type FillValues } from "@/lib/comms/placeholders"
 import { AttachmentList, AttachmentPicker } from "./Attachments"
@@ -168,6 +170,15 @@ export function RequestsPanel({
             ) : null}
           </div>
         </div>
+        {canApprove && isHrAdminClient() ? (
+          <p className="text-xs text-slate-500">
+            Personelin “İzinlerim” ekranından gönderdiği izin talepleri burada değil,{" "}
+            <Link href="/personel/izinler" className="font-semibold text-blue-700 underline">
+              İzin Yönetimi
+            </Link>{" "}
+            sayfasındadır.
+          </p>
+        ) : null}
         {canApprove && checked.size > 0 ? (
           <div className="flex flex-wrap items-center gap-2 rounded-lg bg-blue-50 px-3 py-2 text-sm">
             <span className="font-semibold text-blue-900">{checked.size} talep seçildi</span>
@@ -397,7 +408,8 @@ function RequestDetail({
   onChanged: () => Promise<void>
 }) {
   const [note, setNote] = useState("")
-  const [busy, setBusy] = useState<null | "approve" | "reject" | "cancel" | "delete">(null)
+  const [busy, setBusy] = useState<Decision | "cancel" | null>(null)
+  const [confirmCancel, setConfirmCancel] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [asking, setAsking] = useState<Decision | null>(null)
 
@@ -453,14 +465,16 @@ function RequestDetail({
     setBusy("cancel")
     try {
       await commsApi(`/api/comms/requests/${request.id}/cancel`, { method: "POST" })
-      notify("Talep geri çekildi")
+      notify("Talep geri çekildi", "success")
       onClose()
-      await onChanged()
     } catch (e) {
-      notify(e instanceof Error ? e.message : "İşlem başarısız")
+      // Bu arada yanıtlanmış olabilir: liste yenilenir, verilen karar görünür
+      notify(e instanceof Error ? e.message : "İşlem başarısız", "error")
     } finally {
       setBusy(null)
+      setConfirmCancel(false)
     }
+    await onChanged()
   }
 
   const remove = async () => {
@@ -534,7 +548,7 @@ function RequestDetail({
 
           <div className="flex flex-wrap justify-between gap-2">
             {!canApprove && request.status === "PENDING" ? (
-              <Button variant="outline" disabled={busy !== null} onClick={() => void cancel()}>
+              <Button variant="outline" disabled={busy !== null} onClick={() => setConfirmCancel(true)}>
                 <Undo2 className="mr-1 h-4 w-4" /> Talebi geri çek
               </Button>
             ) : (
@@ -548,6 +562,16 @@ function RequestDetail({
           </div>
         </div>
         <DecideConfirm decision={asking} onCancel={() => setAsking(null)} onConfirm={decide} />
+        <ConfirmDialog
+          open={confirmCancel}
+          title="Talebi geri çek"
+          description="Bu talebi geri çekmek üzeresiniz. Emin misiniz?"
+          confirmLabel="Evet"
+          cancelLabel="Hayır"
+          destructive
+          onCancel={() => setConfirmCancel(false)}
+          onConfirm={cancel}
+        />
         <ConfirmDialog
           open={confirmDelete}
           title="Talep kalıcı olarak silinsin mi?"

@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Loader2, Plus, Trash2 } from "lucide-react"
+import { Loader2, Plus, Undo2 } from "lucide-react"
 import type { LeaveStatus, LeaveType, StaffDepartment } from "@prisma/client"
 import { Button } from "@/components/ui/button"
+import { notify } from "@/lib/notify"
+import { ConfirmDialog } from "@/components/comms/shared"
 import { LeaveMonthCalendar } from "@/components/hr/LeaveMonthCalendar"
 import { LeaveRequestDialog } from "@/components/hr/LeaveRequestDialog"
 import {
@@ -39,6 +41,7 @@ export default function TeacherLeavesPage() {
   const [leaves, setLeaves] = useState<LeaveRow[]>([])
   const [loading, setLoading] = useState(true)
   const [showDialog, setShowDialog] = useState(false)
+  const [cancelId, setCancelId] = useState<string | null>(null)
   const [authChecked, setAuthChecked] = useState(false)
 
   useEffect(() => {
@@ -69,13 +72,18 @@ export default function TeacherLeavesPage() {
     void load()
   }, [authChecked, load])
 
-  async function handleCancel(id: string) {
-    if (!confirm("Bu izin talebini iptal etmek istiyor musunuz?")) return
-    const res = await fetch(`/api/hr/leaves/${id}`, {
-      method: "DELETE",
-      headers: getAuthHeaders(),
-    })
-    if (res.ok) void load()
+  async function handleCancel() {
+    if (!cancelId) return
+    try {
+      const res = await fetch(`/api/hr/leaves/${cancelId}`, { method: "DELETE", headers: getAuthHeaders() })
+      const data = (await res.json().catch(() => ({}))) as { error?: string }
+      if (res.ok) notify("İzin talebi geri çekildi", "success")
+      else notify(data.error || "Talep geri çekilemedi", "error")
+    } catch {
+      notify("Bağlantı kurulamadı, talep geri çekilemedi", "error")
+    }
+    setCancelId(null)
+    await load()
   }
 
   const calendarItems = useMemo(
@@ -148,10 +156,10 @@ export default function TeacherLeavesPage() {
                   {l.status === "PENDING" && (
                     <button
                       type="button"
-                      onClick={() => handleCancel(l.id)}
+                      onClick={() => setCancelId(l.id)}
                       className="inline-flex items-center gap-1 text-xs text-rose-600 hover:text-rose-800"
                     >
-                      <Trash2 className="h-3 w-3" /> İptal Et
+                      <Undo2 className="h-3 w-3" /> Geri Çek
                     </button>
                   )}
                 </div>
@@ -161,6 +169,16 @@ export default function TeacherLeavesPage() {
         )}
       </div>
 
+      <ConfirmDialog
+        open={cancelId !== null}
+        title="İzin talebini geri çek"
+        description="Bu izin talebini geri çekmek üzeresiniz. Emin misiniz?"
+        confirmLabel="Evet"
+        cancelLabel="Hayır"
+        destructive
+        onCancel={() => setCancelId(null)}
+        onConfirm={handleCancel}
+      />
       <LeaveRequestDialog
         open={showDialog}
         onOpenChange={setShowDialog}

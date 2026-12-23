@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import type { LeaveStatus, LeaveType, StaffDepartment } from "@prisma/client"
 import { AlertTriangle, Check, X, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { notify } from "@/lib/notify"
 import {
   Dialog,
   DialogContent,
@@ -111,10 +112,18 @@ export function LeaveApprovalRow({
         }),
       })
       if (res.ok) {
-        setShowDecide(null)
+        notify(showDecide === "APPROVE" ? "İzin onaylandı" : "İzin reddedildi", "success")
         setDecisionNote("")
-        onChanged?.()
+      } else {
+        const data = (await res.json().catch(() => ({}))) as { error?: string }
+        notify(data.error || "Karar kaydedilemedi", "error")
+        // 409: başka bir yönetici yanıtlamış; pencere kapanır, liste güncel kararı gösterir
+        if (res.status !== 409) return
       }
+      setShowDecide(null)
+      onChanged?.()
+    } catch {
+      notify("Bağlantı kurulamadı, karar kaydedilemedi", "error")
     } finally {
       setSubmitting(false)
     }

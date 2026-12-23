@@ -32,10 +32,13 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     decision,
     decisionNote: typeof body.decisionNote === "string" ? body.decisionNote : null,
   })
+  if (!updated) {
+    return NextResponse.json({ error: "Bu izin talebi daha önce yanıtlanmış" }, { status: 409 })
+  }
   return NextResponse.json(updated)
 }
 
-/** DELETE /api/hr/leaves/[id] - sahibi PENDING ise iptal edebilir, admin her zaman silebilir */
+/** DELETE /api/hr/leaves/[id] - sahibi yalnızca bekleyen talebini geri çekebilir, yönetim her zaman silebilir */
 export async function DELETE(request: NextRequest, context: RouteContext) {
   const actor = await resolveStaffActor(request)
   if (!actor) return NextResponse.json({ error: "Yetkisiz" }, { status: 401 })
@@ -43,12 +46,14 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
   const { id } = await context.params
   const existing = await getLeaveById(id)
   if (!existing) return NextResponse.json({ error: "Bulunamadı" }, { status: 404 })
-
-  const isOwner = existing.staffId === actor.staffId
-  if (!actor.isAdmin && !(isOwner && existing.status === "PENDING")) {
+  if (!actor.isAdmin && existing.staffId !== actor.staffId) {
     return NextResponse.json({ error: "Yetkisiz" }, { status: 403 })
   }
 
-  await deleteLeave(id)
+  // Durum, silme sorgusunun içinde de kontrol edilir: aynı anda verilen karar silinmesin
+  const deleted = await deleteLeave(id, { onlyPending: !actor.isAdmin })
+  if (!deleted) {
+    return NextResponse.json({ error: "İzin talebiniz yanıtlandığı için geri çekilemez" }, { status: 409 })
+  }
   return NextResponse.json({ ok: true })
 }
