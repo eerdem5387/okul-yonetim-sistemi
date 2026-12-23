@@ -76,6 +76,7 @@ export async function GET(request: NextRequest) {
           title: true,
           subtitle: true,
           topic: true,
+          teacherName: true,
         },
       }),
     ])
@@ -91,6 +92,7 @@ export async function GET(request: NextRequest) {
       title: r.title,
       subtitle: r.subtitle,
       topic: r.topic?.trim() || null,
+      teacherName: r.teacherName?.trim() || null,
       planned: isPlanned,
     })
 

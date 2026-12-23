@@ -15,6 +15,8 @@ export type WeeklyEtutRow = {
   title: string
   subtitle: string | null
   topic: string | null
+  /** Denemede birden çok gözetmen virgülle gelir */
+  teacherName: string | null
   /** Henüz yapılmadı: programdaki güncel konu */
   planned: boolean
 }
@@ -38,7 +40,7 @@ const lineCount = (text: string, width: number) =>
 /**
  * Öğrencilerin haftalık etüt programı: 5–12. sınıfların her biri ayrı sayfa.
  * Satır = öğrenci (birden çok haftada öğrenci × hafta), sütun = gün × etüt saati,
- * hücre = ÖÇG/kulüp adı ve altında ÖÇG'nin konusu.
+ * hücre = ÖÇG/kulüp adı, altında ÖÇG'nin konusu ve öğretmenin adı soyadı.
  */
 export async function buildStudentWeeklyEtutWorkbook(
   weeks: string[],
@@ -165,6 +167,12 @@ export async function buildStudentWeeklyEtutWorkbook(
                 richText.push({
                   text: `\n${item.topic || "Konu girilmemiş"}`,
                   font: { name: "Calibri", size: 9, italic: item.planned, color: { argb: item.topic ? "FF334155" : "FFB45309" } },
+                })
+              }
+              if (item.teacherName) {
+                richText.push({
+                  text: `\n${item.teacherName}`,
+                  font: { name: "Calibri", size: 9, bold: true, color: { argb: "FF4338CA" } },
                 })
               }
             })
