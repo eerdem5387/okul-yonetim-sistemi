@@ -967,6 +967,7 @@ type GradeBookPaymentStat = {
 }
 
 type BookPaymentStats = {
+  periodLabel?: string | null
   grades: GradeBookPaymentStat[]
   totals: {
     received: number
@@ -1093,7 +1094,8 @@ function StudentsWithoutBookPaymentSection() {
           <CardTitle className="text-base text-rose-950">Kitap almayan öğrenciler</CardTitle>
         </div>
         <CardDescription className="text-rose-900/80 text-sm">
-          Kitabı almayan öğrenciler (Aldı olarak işaretlenmemiş). Toplam{" "}
+          {stats?.periodLabel ? `${stats.periodLabel} dönemi için kitabı` : "Kitabı"} almayan öğrenciler (Aldı olarak
+          işaretlenmemiş). Toplam{" "}
           <strong>{loading ? "…" : total}</strong> kayıt.
         </CardDescription>
       </CardHeader>

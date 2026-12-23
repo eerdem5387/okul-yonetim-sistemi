@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label"
 import { ArrowLeft, Save, ExternalLink } from "lucide-react"
 import Link from "next/link"
 import { getRenewalTargetYearFromList, type AcademicYearListItem } from "@/lib/academic-year-ui"
+import { BookStatusPicker } from "@/components/registration/BookStatusPicker"
 import { RenewalGradeExplainer } from "@/components/registration/RenewalGradeExplainer"
 
 interface ContractData {
@@ -159,6 +160,7 @@ export default function EditRenewalPage({ params }: { params: Promise<{ id: stri
     paymentReceived: false,
     paymentNotReceived: false,
   })
+  const [bookReceived, setBookReceived] = useState<boolean | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [contractId, setContractId] = useState<string>("")
@@ -362,6 +364,7 @@ export default function EditRenewalPage({ params }: { params: Promise<{ id: stri
       }
       
       setContract(updatedContractData)
+      setBookReceived(typeof contractData.bookReceived === "boolean" ? contractData.bookReceived : null)
       
       // Yan sözleşmeleri çek
       const uniformRes = await fetch(`/api/uniform-contracts?studentId=${fetchedStudentId}`)
@@ -449,7 +452,7 @@ export default function EditRenewalPage({ params }: { params: Promise<{ id: stri
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ contractData: contract }),
+        body: JSON.stringify({ contractData: { ...contract, ...(bookReceived !== null && { bookReceived }) } }),
       })
 
       if (!response.ok) {
@@ -1011,6 +1014,8 @@ export default function EditRenewalPage({ params }: { params: Promise<{ id: stri
                   Ödeme Yapmak İçin Tıklayın
                 </Button>
               </div>
+
+              <BookStatusPicker value={bookReceived} onChange={setBookReceived} />
 
               {/* Ödeme Durumu Checkboxları */}
               <div className="space-y-2">

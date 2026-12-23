@@ -34,6 +34,7 @@ import {
   Users,
   FileCheck,
   UserPlus,
+  BookOpen,
   AlertCircle,
   LayoutDashboard,
   UserMinus,
@@ -107,6 +108,7 @@ interface StudentsOverview {
     newRegistrationNextYear: number
     notRenewed: number
   }
+  bookCounts: { received: number; notReceived: number }
   renewalFractionByGrade: Record<
     string,
     { renewed: number; total: number; percent: number }
@@ -949,7 +951,7 @@ function StudentManagement() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3 items-stretch">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 sm:gap-3 items-stretch">
               <button
                 type="button"
                 onClick={() => router.push("/renewal/list")}
@@ -1040,6 +1042,25 @@ function StudentManagement() {
                   Listeyi ayrı pencerede görmek için tıklayın
                 </p>
               </button>
+              <div className="flex h-full min-h-0 flex-col rounded-xl border border-gray-200 bg-white p-3 sm:p-4 shadow-sm">
+                <div className="flex items-center gap-2 text-violet-800 text-xs font-medium uppercase tracking-wide">
+                  <BookOpen className="h-4 w-4 shrink-0" />
+                  Kitap alımı
+                </div>
+                <div className="mt-1 flex gap-5">
+                  <div>
+                    <p className="text-2xl font-bold text-green-700 tabular-nums">{overview.bookCounts.received}</p>
+                    <p className="text-[10px] sm:text-xs text-gray-600">Alan</p>
+                  </div>
+                  <div>
+                    <p className="text-2xl font-bold text-red-700 tabular-nums">{overview.bookCounts.notReceived}</p>
+                    <p className="text-[10px] sm:text-xs text-gray-600">Almayan</p>
+                  </div>
+                </div>
+                <p className="mt-auto text-[10px] sm:text-xs text-gray-500 pt-1">
+                  {overview.renewalTargetYear ? `${overview.renewalTargetYear.label} dönemi` : "Tüm öğrenciler"}
+                </p>
+              </div>
             </div>
 
             <Card className="border-gray-200 shadow-sm">

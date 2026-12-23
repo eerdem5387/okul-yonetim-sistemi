@@ -4,9 +4,11 @@ import { INCLUDE_PRE_ENROLLMENT, prisma } from "@/lib/prisma"
 import { resolveStaffActor } from "@/lib/hr/actor"
 import { canViewFinance } from "@/lib/finance/access"
 import { fetchMuhasebeFinanceSummary } from "@/lib/finance/muhasebe-sync"
+import { getBookPeriodLabel } from "@/lib/academic-year-contract-server"
+import { bookCounts } from "@/lib/student-book-payment"
 import { getRenewalTargetContext } from "@/lib/student-registration-meta"
 import { buildEnrollmentRegistrationGradeBreakdown } from "@/lib/enrolled-grade-counts"
-import { k12GradeWhereClause } from "@/lib/student-grade-level"
+import { k12GradeWhereClause, parseStudentGradeLevel } from "@/lib/student-grade-level"
 import {
   contractYearLabelFromAcademicYear,
   resolveActiveAndNextAcademicYear,
@@ -38,7 +40,7 @@ export async function GET(request: NextRequest) {
     getRenewalTargetContext(prisma),
     prisma.student.findMany({
       where: { AND: [k12GradeWhereClause(), INCLUDE_PRE_ENROLLMENT] },
-      select: { id: true, grade: true },
+      select: { id: true, grade: true, bookPaymentPaid: true, bookPaymentPeriodLabel: true },
     }),
     prisma.academicYear.findMany({
       where: { parentActiveYearId: null },
@@ -66,6 +68,18 @@ export async function GET(request: NextRequest) {
     newRegistrationCount += row.newRegistration
     renewalCount += row.renewed
   }
+  // Kayıt yenileme sayısıyla aynı öğrenciler (bkz. buildEnrollmentRegistrationGradeBreakdown)
+  const renewalBooks = bookCounts(
+    students.filter(
+      (s) =>
+        ctx.renewedStudentIds.has(s.id) &&
+        !ctx.newRegistrationStudentIds.has(s.id) &&
+        !ctx.newRegistrationActiveYearStudentIds.has(s.id) &&
+        !ctx.futureYearOnlyNewRegistrationStudentIds.has(s.id) &&
+        parseStudentGradeLevel(s.grade) != null
+    ),
+    await getBookPeriodLabel()
+  )
 
   const { next: nextAcademicYear } = resolveActiveAndNextAcademicYear(
     yearRows.map((r) => ({
@@ -144,6 +158,8 @@ export async function GET(request: NextRequest) {
       total: newRegistrationCount + renewalCount,
       newRegistrations: newRegistrationCount,
       renewals: renewalCount,
+      /** Kaydını yenileyenlerden kitap alan / almayan */
+      renewalBooks,
       /** Bir sonraki yıl için kayıtlı; henüz eğitim-öğretime başlamamış (mevcut öğrenci sayılmaz) */
       preEnrollmentNextYear,
       preEnrollmentTargetYear,

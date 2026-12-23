@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
 import { requireStaffAccess } from "@/lib/auth/api-guard"
 import { prisma } from "@/lib/prisma"
+import { getBookPeriodLabel } from "@/lib/academic-year-contract-server"
+import { bookStatusData, syncBookStatusToRenewal } from "@/lib/student-book-payment"
 
 /** PATCH /api/students/[id]/book-payment — öğrenciyi kitap aldı olarak işaretle */
 export async function PATCH(
@@ -25,15 +27,20 @@ export async function PATCH(
       return NextResponse.json({ error: "Öğrenci bulunamadı" }, { status: 404 })
     }
 
-    const student = await prisma.student.update({
-      where: { id },
-      data: { bookPaymentPaid: true },
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        bookPaymentPaid: true,
-      },
+    const periodLabel = await getBookPeriodLabel()
+    const student = await prisma.$transaction(async (tx) => {
+      const updated = await tx.student.update({
+        where: { id },
+        data: bookStatusData(true, periodLabel),
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          bookPaymentPaid: true,
+        },
+      })
+      await syncBookStatusToRenewal(tx, id, true, periodLabel)
+      return updated
     })
 
     return NextResponse.json({ success: true, student })

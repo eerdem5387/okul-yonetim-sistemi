@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma"
 import { requireStaffAccess } from "@/lib/auth/api-guard"
 import { getRenewalTargetYear, validateRenewalAcademicYear } from "@/lib/academic-year-contract-server"
 import { academicYearLabelsEquivalent } from "@/lib/student-registration-meta"
+import { bookStatusData } from "@/lib/student-book-payment"
 import { renewalTargetClassLabel } from "@/lib/student-grade-level"
 
 export async function GET(request: NextRequest) {
@@ -113,6 +114,10 @@ export async function POST(request: NextRequest) {
         }
         mergedContractData.studentClass = renewalClassLabel
 
+        // Kitap Alındı / Alınmadı (eski uygulama sürümleri göndermez; o zaman öğrencinin durumu değişmez)
+        const bookReceived = mergedContractData.bookReceived
+        if (typeof bookReceived !== "boolean") delete mergedContractData.bookReceived
+
         const academicYear = mergedContractData.academicYear as string | undefined
         const academicYearId = mergedContractData.academicYearId as string | undefined
 
@@ -158,6 +163,12 @@ export async function POST(request: NextRequest) {
                     },
                 },
             })
+            if (typeof bookReceived === "boolean") {
+                await tx.student.update({
+                    where: { id: studentId },
+                    data: bookStatusData(bookReceived, targetYear.label),
+                })
+            }
             // Aktif sınıf düzeyi yalnızca akademik yıl devrinde güncellenir; yenileme sadece
             // sözleşmede hedef yılı/sınıfı (studentClass) kayıt altına alır.
             if (selectedClubs && Array.isArray(selectedClubs) && selectedClubs.length > 0) {

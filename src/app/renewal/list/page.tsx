@@ -639,6 +639,7 @@ export default function RenewalsListPage() {
                           'selectedClubs': 'Seçilen Kulüpler',
                           'serviceRegion': 'Servis Bölgesi',
                           'announcedTotal': 'İlan Edilen Toplam',
+                          'bookReceived': 'Kitap',
                           'studentBookFee': 'Öğrenci Kitap Ücreti',
                           'studentMealFee': 'Öğrenci Yemek Ücreti',
                           'parentSignature': 'Veli İmzası',
@@ -658,7 +659,9 @@ export default function RenewalsListPage() {
                         let displayValue: string = safeString(value)
                         
                         // Özel formatlamalar
-                        if (key === 'installments' && Array.isArray(value)) {
+                        if (key === 'bookReceived') {
+                          displayValue = value === true ? 'Alındı' : 'Alınmadı'
+                        } else if (key === 'installments' && Array.isArray(value)) {
                           displayValue = value.length > 0 
                             ? `${value.length} taksit` 
                             : 'Taksit yok'
@@ -685,7 +688,7 @@ export default function RenewalsListPage() {
                           displayValue = 'Belirtilmemiş'
                         }
                         
-                        const isEmpty = !value || (typeof value === 'string' && value.trim() === '') || 
+                        const isEmpty = (!value && value !== false) || (typeof value === 'string' && value.trim() === '') || 
                                        (Array.isArray(value) && value.length === 0) ||
                                        displayValue === 'Belirtilmemiş' || displayValue === 'Taksit yok' || 
                                        displayValue === 'Kulüp seçilmemiş'

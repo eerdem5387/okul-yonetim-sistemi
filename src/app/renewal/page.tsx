@@ -34,6 +34,7 @@ import {
 import { renewalTargetClassLabel } from "@/lib/student-grade-level"
 import { RenewalGradeExplainer } from "@/components/registration/RenewalGradeExplainer"
 import { StudentPicker } from "@/components/registration/StudentPicker"
+import { BookStatusPicker } from "@/components/registration/BookStatusPicker"
 import { GradeStatCard } from "@/components/registration/GradeStatCard"
 
 interface Student {
@@ -56,6 +57,7 @@ interface Student {
   fatherOccupation: string
   announcedTuitionFee?: string | null
   studentTuitionFee?: string | null
+  bookPaymentPaid?: boolean | null
 }
 
 const siniflar = [
@@ -153,6 +155,9 @@ export default function RenewalPage() {
     
     // Servis Bilgileri
   })
+
+  /** Kitap Alındı / Alınmadı; seçilmeden sözleşme kaydedilmez */
+  const [bookReceived, setBookReceived] = useState<boolean | null>(null)
 
   // Diğer Sözleşme Form Verileri
   const [otherContractData, setOtherContractData] = useState({
@@ -560,6 +565,7 @@ export default function RenewalPage() {
     const contractErrors = validateContractFields(contractPayload)
     const uniformErrors = validateUniformFields(otherContractData)
     const allErrors = [...contractErrors, ...uniformErrors]
+    if (bookReceived === null) allErrors.push("Kitap durumu seçilmelidir (Kitap Alındı veya Kitap Alınmadı).")
     if (allErrors.length > 0) {
       notify(formatValidationAlert(allErrors))
       return
@@ -581,7 +587,8 @@ export default function RenewalPage() {
               studentClass: renewalClass,
               studentBirthDate: formatDate(selectedStudent.birthDate),
               contractStudentName: `${selectedStudent.firstName} ${selectedStudent.lastName}`,
-              contractParentName: ""
+              contractParentName: "",
+              bookReceived,
             },
           }
         },
@@ -690,6 +697,8 @@ export default function RenewalPage() {
     setSelectedStudent(student)
     setHasExistingRenewal(false)
     setExistingRenewalInfo("")
+    // Bu dönem için önceden "Aldı" işaretlendiyse seçili gelir
+    setBookReceived(student.bookPaymentPaid === true ? true : null)
     
     const formattedBirthDate = formatDate(student.birthDate)
     const nextClass = renewalTargetClassLabel(student.grade) ?? ""
@@ -1342,6 +1351,8 @@ export default function RenewalPage() {
                       Ödeme Yapmak İçin Tıklayın
                     </Button>
                   </div>
+
+                  <BookStatusPicker value={bookReceived} onChange={setBookReceived} />
 
                   {/* Ödeme Durumu Checkboxları */}
                   <div className="space-y-2">

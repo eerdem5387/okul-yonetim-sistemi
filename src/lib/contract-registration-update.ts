@@ -5,11 +5,13 @@ import {
   resolveActiveAndNextAcademicYear,
 } from "@/lib/academic-year-ui"
 import {
+  getBookPeriodLabel,
   getRenewalTargetYear,
   listAcademicYearsForContract,
   validateNewRegistrationAcademicYear,
   validateRenewalAcademicYear,
 } from "@/lib/academic-year-contract-server"
+import { bookStatusData } from "@/lib/student-book-payment"
 import { academicYearLabelsEquivalent } from "@/lib/student-registration-meta"
 
 type PutError = { status: number; error: string; code?: string }
@@ -122,6 +124,11 @@ export async function updateRenewalContract(
   const oldRaw = (existing.contractData || {}) as Record<string, unknown>
   const merged: Record<string, unknown> = { ...oldRaw, ...incoming }
   merged.studentClass = oldRaw.studentClass
+  const bookReceived = incoming.bookReceived
+  if (typeof bookReceived !== "boolean") {
+    if (typeof oldRaw.bookReceived === "boolean") merged.bookReceived = oldRaw.bookReceived
+    else delete merged.bookReceived
+  }
 
   const oldLabel = String(oldRaw.academicYear ?? "").trim()
   const oldId = String(oldRaw.academicYearId ?? "").trim()
@@ -177,18 +184,29 @@ export async function updateRenewalContract(
     }
   }
 
-  const renewal = await prisma.renewal.update({
-    where: { id: renewalId },
-    data: { contractData: mergedContractData as Prisma.InputJsonValue },
-    include: {
-      student: {
-        select: {
-          firstName: true,
-          lastName: true,
-          tcNumber: true,
+  // Eski bir yılın sözleşmesi düzenlenirken öğrencinin bu dönemki kitap durumu değişmez
+  const bookPeriodLabel = await getBookPeriodLabel()
+  const renewal = await prisma.$transaction(async (tx) => {
+    const updated = await tx.renewal.update({
+      where: { id: renewalId },
+      data: { contractData: mergedContractData as Prisma.InputJsonValue },
+      include: {
+        student: {
+          select: {
+            firstName: true,
+            lastName: true,
+            tcNumber: true,
+          },
         },
       },
-    },
+    })
+    if (typeof bookReceived === "boolean" && academicYearLabelsEquivalent(academicYear, bookPeriodLabel)) {
+      await tx.student.update({
+        where: { id: existing.studentId },
+        data: bookStatusData(bookReceived, bookPeriodLabel),
+      })
+    }
+    return updated
   })
 
   return { ok: true, renewal }

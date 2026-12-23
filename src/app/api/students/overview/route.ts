@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
 import { requireStaff } from "@/lib/auth/api-guard"
 import { INCLUDE_PRE_ENROLLMENT, prisma } from "@/lib/prisma"
+import { getBookPeriodLabel } from "@/lib/academic-year-contract-server"
+import { bookCounts } from "@/lib/student-book-payment"
 import { getRenewalTargetContext } from "@/lib/student-registration-meta"
 import { contractYearLabelFromAcademicYear, resolveActiveAndNextAcademicYear } from "@/lib/academic-year-ui"
 import {
@@ -47,7 +49,7 @@ export async function GET(request: NextRequest) {
 
     const allStudents = await prisma.student.findMany({
       where: { AND: [k12GradeWhereClause(), INCLUDE_PRE_ENROLLMENT] },
-      select: { id: true, grade: true },
+      select: { id: true, grade: true, bookPaymentPaid: true, bookPaymentPeriodLabel: true },
     })
 
     /** Bu yıl okulda sayılan öğrenciler (gelecek yıl için ön kayıt olanlar hariç). */
@@ -230,8 +232,15 @@ export async function GET(request: NextRequest) {
         newRegistrationNextYear: newRegNextYearOnly,
         notRenewed: notRenewedCount,
       },
-      renewalFractionByGrade,
-      newRegistrationFractionByGrade,
+      /** Açık kayıt yenileme dönemi için kitap alan / almayan */
+      bookCounts: bookCounts(enrolledStudents, await getBookPeriodLabel()),
+      // Ekranlar (web ve mobil) payı `renewed` / `newRegistrations` adıyla okur
+      renewalFractionByGrade: Object.fromEntries(
+        Object.entries(renewalFractionByGrade).map(([k, r]) => [k, { ...r, renewed: r.numerator }])
+      ),
+      newRegistrationFractionByGrade: Object.fromEntries(
+        Object.entries(newRegistrationFractionByGrade).map(([k, r]) => [k, { ...r, newRegistrations: r.numerator }])
+      ),
     })
   } catch (e) {
     console.error("GET /api/students/overview", e)

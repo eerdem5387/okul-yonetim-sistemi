@@ -41,8 +41,10 @@ model Student {
   registrationStatusOverride    String?
   /// Override'ın geçerli olduğu kayıt yenileme dönemi etiketi (örn. 2026-2027)
   registrationStatusPeriodLabel String?
-  /// Kitap ödemesi alındı mı? (null = belirtilmemiş)
+  /// Kitap ödemesi alındı mı? (null = belirtilmemiş) Yalnızca bookPaymentPeriodLabel dönemi için geçerlidir.
   bookPaymentPaid               Boolean?
+  /// Kitap bilgisinin ait olduğu kayıt yenileme dönemi (örn. 2027-2028), bkz. src/lib/student-book-payment.ts
+  bookPaymentPeriodLabel        String?
   /// Okuldan ayrıldıysa tarih. Dolu olan öğrenciler varsayılan olarak tüm listelerden gizlenir
   /// (bkz. src/lib/prisma.ts); sözleşme, ödeme, yoklama ve sınav geçmişi korunur.
   leftAt                        DateTime?

@@ -38,6 +38,11 @@ export async function getRenewalTargetYear(): Promise<{
   return getRenewalTargetYearFromList(rows)
 }
 
+/** Kitap durumunun ait olduğu dönem: açık kayıt yenileme dönemi (bkz. lib/student-book-payment.ts). */
+export async function getBookPeriodLabel(): Promise<string | null> {
+  return (await getRenewalTargetYear())?.label ?? null
+}
+
 /** Yeni kayıt: yalnızca aktif veya bir sonraki yıl. */
 export async function validateNewRegistrationAcademicYear(contractData: Record<string, unknown>): Promise<{
   ok: true

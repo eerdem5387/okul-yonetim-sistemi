@@ -1,8 +1,14 @@
 import { NextRequest, NextResponse } from "next/server"
 import { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
-import { getRenewalTargetYear } from "@/lib/academic-year-contract-server"
+import { getBookPeriodLabel, getRenewalTargetYear } from "@/lib/academic-year-contract-server"
 import { normalizeRegistrationStatusOverride } from "@/lib/student-registration-meta"
+import {
+    bookStatusData,
+    isStudentBookReceived,
+    syncBookStatusToRenewal,
+    withBookStatus,
+} from "@/lib/student-book-payment"
 import { requireStaff, requireStaffAccess } from "@/lib/auth/api-guard"
 import { canEditTuitionFees } from "@/lib/students/tuition-access"
 import { normalizeTcInput, parseBirthDateInput } from "@/lib/students/student-input"
@@ -22,13 +28,14 @@ export async function GET(
         const { searchParams } = new URL(request.url)
         const format = searchParams.get("format") // "legacy" veya null
 
-        const student = await prisma.student.findUnique({
+        const row = await prisma.student.findUnique({
             where: { id: params.id }
         })
 
-        if (!student) {
+        if (!row) {
             return NextResponse.json({ error: "Student not found" }, { status: 404 })
         }
+        const student = withBookStatus(row, await getBookPeriodLabel())
 
         // ?format=legacy → doğrudan öğrenci nesnesi (kayıt yenileme ekranları kullanıyor)
         if (format === "legacy") {
@@ -63,7 +70,7 @@ export async function PUT(
 
         const current = await prisma.student.findUnique({
             where: { id: params.id },
-            select: { id: true, tcNumber: true },
+            select: { id: true, tcNumber: true, bookPaymentPaid: true, bookPaymentPeriodLabel: true },
         })
         if (!current) {
             return NextResponse.json({ error: "Öğrenci bulunamadı" }, { status: 404 })
@@ -136,11 +143,15 @@ export async function PUT(
             updateData.birthDate = parsed
         }
 
+        // Kitap: yalnızca gerçekten değişiyorsa yazılır; form her kayıtta gönderdiği için aksi halde
+        // önceki dönemin "Aldı" kaydı, başka bir alan düzeltilirken ezilirdi.
+        const bookPeriodLabel = await getBookPeriodLabel()
+        let bookChangedTo: boolean | null = null
         if (bookPaymentPaid !== undefined) {
-            if (bookPaymentPaid === null || bookPaymentPaid === "") {
-                updateData.bookPaymentPaid = null
-            } else {
-                updateData.bookPaymentPaid = bookPaymentPaid === true || bookPaymentPaid === "true"
+            const received = bookPaymentPaid === true || bookPaymentPaid === "true"
+            if (received !== isStudentBookReceived(current, bookPeriodLabel)) {
+                bookChangedTo = received
+                Object.assign(updateData, bookStatusData(received, bookPeriodLabel))
             }
         }
 
@@ -172,13 +183,22 @@ export async function PUT(
         // Hiçbir alan değişmiyorsa mevcut kaydı döndür (ör. yalnızca TC'si aynı gönderilen istek)
         if (Object.keys(updateData).length === 0) {
             const unchangedStudent = await prisma.student.findUnique({ where: { id: params.id } })
-            return NextResponse.json({ student: unchangedStudent })
+            return NextResponse.json({
+                student: unchangedStudent && withBookStatus(unchangedStudent, bookPeriodLabel),
+            })
         }
 
-        const student = await prisma.student.update({
-            where: { id: params.id },
-            data: updateData
+        const updated = await prisma.$transaction(async (tx) => {
+            const row = await tx.student.update({
+                where: { id: params.id },
+                data: updateData
+            })
+            if (bookChangedTo !== null) {
+                await syncBookStatusToRenewal(tx, params.id, bookChangedTo, bookPeriodLabel)
+            }
+            return row
         })
+        const student = withBookStatus(updated, bookPeriodLabel)
 
         // Elle verilen kayıt durumu (örn. sonraki yıl "yeni kayıt") ön kayıt bayrağını etkiler
         if (registrationStatusOverride !== undefined) await syncPreEnrollmentFlagsSafe()

@@ -6,6 +6,8 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   BadgeCheck,
+  BookCheck,
+  BookX,
   CalendarDays,
   CalendarRange,
   ClipboardList,
@@ -102,6 +104,7 @@ type Payload = {
     total: number
     newRegistrations: number
     renewals: number
+    renewalBooks?: { received: number; notReceived: number }
     preEnrollmentNextYear?: number
     preEnrollmentTargetYear?: { id: string; name: string; label: string } | null
   }
@@ -442,7 +445,7 @@ export function KurucuFinanceDashboard() {
 
         {loading && !data ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 xl:gap-5">
-            {Array.from({ length: 11 }).map((_, index) => (
+            {Array.from({ length: 13 }).map((_, index) => (
               <div
                 key={index}
                 className="h-44 animate-pulse rounded-2xl border border-white/60 bg-white/50 xl:h-52"
@@ -468,6 +471,18 @@ export function KurucuFinanceDashboard() {
               label="Kayıt yenileme sayısı"
               value={regs ? String(regs.renewals) : "—"}
               hint={renewalShare == null ? undefined : `Pay %${renewalShare}`}
+            />
+            <Metric
+              icon={<BookCheck className="h-5 w-5" />}
+              label="Kayıt yenileyen, kitap alan"
+              value={regs?.renewalBooks ? String(regs.renewalBooks.received) : "—"}
+              hint={regs ? `Kaydını yenileyen ${regs.renewals} öğrenciden` : undefined}
+            />
+            <Metric
+              icon={<BookX className="h-5 w-5" />}
+              label="Kayıt yenileyen, kitap almayan"
+              value={regs?.renewalBooks ? String(regs.renewalBooks.notReceived) : "—"}
+              hint={regs ? `Kaydını yenileyen ${regs.renewals} öğrenciden` : undefined}
             />
             <Metric
               icon={<CalendarRange className="h-5 w-5" />}

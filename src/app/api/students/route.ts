@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { Prisma } from "@prisma/client"
 import { INCLUDE_PRE_ENROLLMENT, prisma } from "@/lib/prisma"
-import { getRenewalTargetYear } from "@/lib/academic-year-contract-server"
+import { getBookPeriodLabel, getRenewalTargetYear } from "@/lib/academic-year-contract-server"
 import {
   getRenewalTargetContext,
   normalizeRegistrationStatusOverride,
@@ -9,6 +9,7 @@ import {
 } from "@/lib/student-registration-meta"
 import { graduatesWhereClause, gradeLevelWhereClause, k12GradeWhereClause } from "@/lib/student-grade-level"
 import { buildStudentSearchWhere } from "@/lib/turkish-search"
+import { bookStatusData, withBookStatus } from "@/lib/student-book-payment"
 import { requireStaff, requireStaffAccess } from "@/lib/auth/api-guard"
 import { canEditTuitionFees } from "@/lib/students/tuition-access"
 import { gradeBandWhereClause } from "@/lib/student-grade-level"
@@ -141,14 +142,18 @@ export async function GET(request: NextRequest) {
         const total = await prisma.student.count({ where })
 
         // Öğrencileri çek (pagination + arama)
-        const students = await prisma.student.findMany({
-            where,
-            orderBy: {
-                createdAt: "desc"
-            },
-            skip,
-            take: limit
-        })
+        const [rows, bookPeriodLabel] = await Promise.all([
+            prisma.student.findMany({
+                where,
+                orderBy: {
+                    createdAt: "desc"
+                },
+                skip,
+                take: limit
+            }),
+            getBookPeriodLabel(),
+        ])
+        const students = rows.map((s) => withBookStatus(s, bookPeriodLabel))
 
         let studentsOut: Array<Record<string, unknown>> = students as unknown as Array<Record<string, unknown>>
         if (registrationMeta) {
@@ -287,10 +292,10 @@ export async function POST(request: NextRequest) {
                 registrationStatusOverride: statusOverride,
                 registrationStatusPeriodLabel: statusPeriodLabel,
                 ...(bookPaymentPaid !== undefined && bookPaymentPaid !== null && bookPaymentPaid !== ""
-                    ? {
-                          bookPaymentPaid:
-                              bookPaymentPaid === true || bookPaymentPaid === "true",
-                      }
+                    ? bookStatusData(
+                          bookPaymentPaid === true || bookPaymentPaid === "true",
+                          await getBookPeriodLabel()
+                      )
                     : {}),
                 ...(canSetTuition
                     ? {

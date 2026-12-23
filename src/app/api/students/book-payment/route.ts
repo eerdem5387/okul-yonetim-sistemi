@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { requireStaff } from "@/lib/auth/api-guard"
 import { prisma } from "@/lib/prisma"
+import { getBookPeriodLabel } from "@/lib/academic-year-contract-server"
 import { getRenewalTargetContext } from "@/lib/student-registration-meta"
 import { gradeBandWhereClause, gradeLevelWhereClause, k12GradeWhereClause } from "@/lib/student-grade-level"
 import { studentBookNotReceivedWhere } from "@/lib/student-book-payment"
@@ -8,7 +9,7 @@ import { buildStudentSearchWhere } from "@/lib/turkish-search"
 
 export const dynamic = "force-dynamic"
 
-/** Kitap almadı olarak işaretlenmemiş öğrenciler (bookPaymentPaid !== true). */
+/** Açık kayıt yenileme döneminde kitap almamış öğrenciler. */
 export async function GET(request: NextRequest) {
   const auth = await requireStaff(request)
   if (!auth.ok) return auth.response
@@ -20,9 +21,10 @@ export async function GET(request: NextRequest) {
     const grade = searchParams.get("grade") || ""
     const gradeBand = searchParams.get("gradeBand") || ""
 
+    const periodLabel = await getBookPeriodLabel()
     const whereConditions: Array<Record<string, unknown>> = [
       k12GradeWhereClause(),
-      studentBookNotReceivedWhere(),
+      studentBookNotReceivedWhere(periodLabel),
     ]
 
     const regCtx = await getRenewalTargetContext(prisma)
@@ -63,13 +65,12 @@ export async function GET(request: NextRequest) {
           firstName: true,
           lastName: true,
           grade: true,
-          bookPaymentPaid: true,
         },
       }),
     ])
 
     return NextResponse.json({
-      students,
+      students: students.map((s) => ({ ...s, bookPaymentPaid: false })),
       pagination: {
         page,
         limit,

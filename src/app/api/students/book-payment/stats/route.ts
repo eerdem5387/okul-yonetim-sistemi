@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { requireStaff } from "@/lib/auth/api-guard"
 import { prisma } from "@/lib/prisma"
+import { getBookPeriodLabel } from "@/lib/academic-year-contract-server"
 import { getRenewalTargetContext } from "@/lib/student-registration-meta"
 import {
   gradeLevelLabel,
@@ -16,6 +17,7 @@ export async function GET(request: NextRequest) {
   const auth = await requireStaff(request)
   if (!auth.ok) return auth.response
   try {
+    const periodLabel = await getBookPeriodLabel()
     const whereConditions: Array<Record<string, unknown>> = [k12GradeWhereClause()]
 
     const regCtx = await getRenewalTargetContext(prisma)
@@ -27,7 +29,7 @@ export async function GET(request: NextRequest) {
 
     const students = await prisma.student.findMany({
       where: { AND: whereConditions },
-      select: { grade: true, bookPaymentPaid: true },
+      select: { grade: true, bookPaymentPaid: true, bookPaymentPeriodLabel: true },
     })
 
     const byGrade: Record<number, { received: number; notReceived: number }> = {}
@@ -38,7 +40,7 @@ export async function GET(request: NextRequest) {
     for (const s of students) {
       const level = parseStudentGradeLevel(s.grade)
       if (level == null || level < 5 || level > 12) continue
-      if (isStudentBookReceived(s.bookPaymentPaid)) byGrade[level].received++
+      if (isStudentBookReceived(s, periodLabel)) byGrade[level].received++
       else byGrade[level].notReceived++
     }
 
@@ -61,6 +63,7 @@ export async function GET(request: NextRequest) {
     }
 
     return NextResponse.json({
+      periodLabel,
       grades,
       totals: {
         received: totalsReceived,

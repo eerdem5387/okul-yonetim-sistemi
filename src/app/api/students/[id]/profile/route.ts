@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
 import { requireStaff } from "@/lib/auth/api-guard"
 import { prisma } from "@/lib/prisma"
+import { getBookPeriodLabel } from "@/lib/academic-year-contract-server"
+import { withBookStatus } from "@/lib/student-book-payment"
 import {
   getRenewalTargetContext,
   registrationStatusText,
@@ -118,7 +120,7 @@ export async function GET(
 
     return NextResponse.json({
       student: {
-        ...student,
+        ...withBookStatus(student, await getBookPeriodLabel()),
         registrationStatusText: statusText,
       },
       classAssignments: classAssignments.map((a) => ({
