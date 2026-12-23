@@ -1,7 +1,7 @@
-/** Detaylı rapor tablosunu (okul × sınıf) seçilen tarih aralığı için Excel olarak indirir. Tarayıcıda üretilir. */
+/** Detaylı rapor tablosu (okul × sınıf), seçilen tarih aralığı için Excel. Web tarayıcıda, mobil /api/basvurular/rapor-excel ile üretir. */
 
 import { grafikleriEkle, type GrafikTanim } from "./raporExcelGrafik"
-import { SINIF_RENK } from "./SinifOkulSutunGrafigi"
+import { SINIF_RENK } from "./sinifRenkleri"
 
 export type ExcelBasvuru = { okul: string; ogrenciSinifi: string; createdAt: string }
 
@@ -37,21 +37,23 @@ export function araliktakiler<T extends ExcelBasvuru>(liste: T[], baslangic: str
   })
 }
 
-export async function raporExceliIndir({
-  basvurular,
-  siniflar,
-  donemEtiket,
-  baslangic,
-  bitis,
-  filtreAciklama,
-}: {
+export type RaporExcelGirdisi = {
   basvurular: ExcelBasvuru[]
   siniflar: string[]
   donemEtiket: string
   baslangic: string
   bitis: string
   filtreAciklama: string
-}) {
+}
+
+export async function raporExceliOlustur({
+  basvurular,
+  siniflar,
+  donemEtiket,
+  baslangic,
+  bitis,
+  filtreAciklama,
+}: RaporExcelGirdisi): Promise<{ blob: Blob; dosyaAdi: string }> {
   const ExcelJS = (await import("exceljs")).default
   const liste = araliktakiler(basvurular, baslangic, bitis)
 
@@ -82,7 +84,7 @@ export async function raporExceliIndir({
   const ustBilgi = (ws: import("exceljs").Worksheet, baslik: string, sutunSayisi: number) => {
     ws.addRow([baslik]).font = { bold: true, size: 14 }
     ws.addRow([`${donemEtiket} dönemi · Başvuru tarihi: ${trTarih(baslangic)} – ${trTarih(bitis)}`]).font = { color: { argb: "FF4B5563" } }
-    ws.addRow([`${filtreAciklama} · Toplam ${liste.length} başvuru · Oluşturulma: ${new Date().toLocaleString("tr-TR")}`]).font = {
+    ws.addRow([`${filtreAciklama} · Toplam ${liste.length} başvuru · Oluşturulma: ${new Date().toLocaleString("tr-TR", { timeZone: "Europe/Istanbul" })}`]).font = {
       color: { argb: "FF6B7280" },
       size: 9,
     }
@@ -273,13 +275,17 @@ export async function raporExceliIndir({
     },
   ]
   const blob = await grafikleriEkle(buf, "xl/worksheets/sheet1.xml", grafikler)
+  return { blob, dosyaAdi: `bursluluk-rapor_${baslangic}_${bitis}.xlsx` }
+}
+
+export async function raporExceliIndir(girdi: RaporExcelGirdisi) {
+  const { blob, dosyaAdi } = await raporExceliOlustur(girdi)
   const url = URL.createObjectURL(blob)
   const a = document.createElement("a")
   a.href = url
-  a.download = `bursluluk-rapor_${baslangic}_${bitis}.xlsx`
+  a.download = dosyaAdi
   document.body.appendChild(a)
   a.click()
   a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
-  return liste.length
 }
