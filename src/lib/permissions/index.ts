@@ -102,7 +102,7 @@ export async function hasPermission(
   }
 
   // Tüm aktif personel: iç haberleşme menüsü / görüntüleme
-  // (resmi gönderim — messaging.create — ayrıca grant ister)
+  // (resmi gönderim yalnızca kurucu / müdürde; bkz. lib/comms/access)
   return module === "messaging" && action === "view"
 }
 
@@ -138,7 +138,7 @@ export async function getEffectivePermissionKeys(
     if (staff?.hasIbAccess) LEGACY_IB_ACTIONS.forEach((a) => addUnlessRevoked(permissionKey("activity_events", a)))
   }
 
-  // İç haberleşme her personelde görünür; gönderim (messaging.create) yalnızca native/grant
+  // İç haberleşme her personelde görünür; gönderim yalnızca kurucu / müdürde
   keys.add(permissionKey("messaging", "view"))
 
   for (const [child, parent] of Object.entries(IMPLIED_BY)) {

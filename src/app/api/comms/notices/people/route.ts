@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { resolveStaffActor } from "@/lib/hr/actor"
-import { isCommsManager } from "@/lib/comms/access"
+import { isCommsManager, nonRecipientDepartments, visibleNoticesWhere } from "@/lib/comms/access"
 
 export const dynamic = "force-dynamic"
 
@@ -12,11 +12,12 @@ export async function GET(request: NextRequest) {
   if (!actor) return NextResponse.json({ error: "Yetkisiz" }, { status: 401 })
   if (!isCommsManager(actor.department)) return NextResponse.json({ error: "Yetkisiz" }, { status: 403 })
 
+  const visible = visibleNoticesWhere(actor)
   const [totals, unread] = await Promise.all([
-    prisma.officialNotice.groupBy({ by: ["recipientStaffId"], _count: { _all: true }, _max: { createdAt: true } }),
+    prisma.officialNotice.groupBy({ by: ["recipientStaffId"], where: visible, _count: { _all: true }, _max: { createdAt: true } }),
     prisma.officialNotice.groupBy({
       by: ["recipientStaffId"],
-      where: { seenAt: null, deletedAt: null },
+      where: { ...visible, seenAt: null, deletedAt: null },
       _count: { _all: true },
     }),
   ])
@@ -27,7 +28,7 @@ export async function GET(request: NextRequest) {
   const staff = await prisma.staff.findMany({
     where: {
       OR: [
-        { isActive: true, department: { notIn: ["KURUCU", "MUDUR", "SUPER_ADMIN"] } },
+        { isActive: true, id: { not: actor.staffId }, department: { notIn: nonRecipientDepartments(actor.department) } },
         { id: { in: [...totalMap.keys()] } },
       ],
     },

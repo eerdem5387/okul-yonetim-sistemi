@@ -5,11 +5,10 @@ import { resolveChatActor } from "@/lib/comms/identity"
 import {
   canCreateClassGroup,
   canDeleteComms,
-  canManageGrants,
+  canCreateRequest,
   canManageTemplates,
   canSendClassAnnouncement,
   canSendOfficialNotice,
-  isNativeOfficialSender,
   isRequestApprover,
 } from "@/lib/comms/access"
 import { parentBadges, staffBadges } from "@/lib/comms/unread"
@@ -28,7 +27,6 @@ export async function GET(request: NextRequest) {
         sendOfficial: false,
         sendClassAnnouncement: false,
         manageTemplates: false,
-        manageGrants: false,
         approveRequests: false,
         createClassGroup: false,
         createRequest: false,
@@ -50,11 +48,7 @@ export async function GET(request: NextRequest) {
   if (!actor) return NextResponse.json({ error: "Yetkisiz" }, { status: 401 })
 
   const approveRequests = isRequestApprover(actor.department)
-  const [sendOfficial, sendClassAnnouncement, badges] = await Promise.all([
-    canSendOfficialNotice(actor.staffId, actor.department),
-    canSendClassAnnouncement(actor.staffId, actor.department),
-    staffBadges(actor.staffId, approveRequests),
-  ])
+  const badges = await staffBadges(actor)
 
   return NextResponse.json({
     actor: {
@@ -64,18 +58,17 @@ export async function GET(request: NextRequest) {
       name: `${actor.firstName} ${actor.lastName}`.trim(),
     },
     capabilities: {
-      sendOfficial,
-      sendClassAnnouncement,
+      sendOfficial: canSendOfficialNotice(actor.department),
+      sendClassAnnouncement: canSendClassAnnouncement(actor.department),
       manageTemplates: canManageTemplates(actor.department),
-      manageGrants: canManageGrants(actor.department),
       approveRequests,
       createClassGroup: canCreateClassGroup(actor.department),
-      // Onay mercileri talep oluşturmaz; diğer tüm personel (yetkililer dahil) talep açabilir
-      createRequest: !approveRequests,
+      // Müdür hem personelin taleplerini yanıtlar hem kurucuya talep açar
+      createRequest: canCreateRequest(actor.department),
       deleteComms: canDeleteComms(actor.department),
-      // Yönetim hiyerarşide alıcı değildir; diğer herkes gelen kutusunu görür
-      showInbox: !isNativeOfficialSender(actor.department),
-      // Yönetim tüm gönderimleri (yetki verilen personelinkiler dahil) denetleyebilir
+      // Müdür ve kurucu da ileti alabilir; yalnızca sistem yöneticisi alıcı değildir
+      showInbox: actor.department !== "SUPER_ADMIN",
+      // Yönetim personele giden tüm gönderimleri izler; kurucu istisnasız hepsini görür
       viewAllNotices: approveRequests,
     },
     badges: { ...badges, unreadAnnouncements: 0 },

@@ -5,7 +5,6 @@ export type CommsCapabilities = {
   sendOfficial: boolean
   sendClassAnnouncement: boolean
   manageTemplates: boolean
-  manageGrants: boolean
   approveRequests: boolean
   createClassGroup: boolean
   createRequest: boolean
@@ -74,6 +73,8 @@ export type NoticeBatch = {
   unseen: number
   lastRemindedAt: string | null
   mine: boolean
+  /** Geri çekme ve hatırlatma yetkisi */
+  canManage: boolean
 }
 
 export type BatchRecipient = {

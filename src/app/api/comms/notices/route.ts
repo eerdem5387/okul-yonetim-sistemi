@@ -8,13 +8,12 @@ import {
   canSendOfficialNotice,
   clampText,
   COMMS_LIMITS,
-  filterOfficialNoticeRecipientIds,
   listOfficialNoticeRecipients,
 } from "@/lib/comms/access"
 import { analyzeTemplate, autoLabel, formatFills, missingAutos, missingFills, renderTemplate } from "@/lib/comms/placeholders"
 import { PERSON_SELECT, readFills, recipientValues, senderValues } from "@/lib/comms/personalize"
 import { NOTICE_TYPE_LABEL } from "@/lib/comms/labels"
-import { notifyStaffComms } from "@/lib/comms/notify"
+import { notifyFoundersOfNotice, notifyStaffComms } from "@/lib/comms/notify"
 import {
   AttachmentError,
   assertDraftAttachments,
@@ -60,7 +59,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const actor = await resolveStaffActor(request)
   if (!actor) return NextResponse.json({ error: "Yetkisiz" }, { status: 401 })
-  if (!(await canSendOfficialNotice(actor.staffId, actor.department))) {
+  if (!canSendOfficialNotice(actor.department)) {
     return NextResponse.json({ error: "Resmi ileti gönderme yetkiniz yok" }, { status: 403 })
   }
 
@@ -81,21 +80,13 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Tür, konu ve metin zorunlu" }, { status: 400 })
   }
 
-  let targets: string[]
-  if (allStaff || departments.length) {
-    const rows = await listOfficialNoticeRecipients(actor.staffId)
-    const deptSet = new Set(departments)
-    const fromDepts = rows.filter((r) => allStaff || deptSet.has(r.department)).map((r) => r.id)
-    const extra = recipientIds.length ? await filterOfficialNoticeRecipientIds(recipientIds, actor.staffId) : []
-    targets = [...new Set([...fromDepts, ...extra])]
-  } else {
-    targets = await filterOfficialNoticeRecipientIds(recipientIds, actor.staffId)
-  }
+  const deptSet = new Set(departments)
+  const idSet = new Set(recipientIds)
+  const targets = (await listOfficialNoticeRecipients(actor))
+    .filter((r) => allStaff || deptSet.has(r.department) || idSet.has(r.id))
+    .map((r) => r.id)
   if (targets.length === 0) {
-    return NextResponse.json(
-      { error: "En az bir alıcı seçin (gönderim yetkilileri alıcı olamaz)" },
-      { status: 400 }
-    )
+    return NextResponse.json({ error: "En az bir alıcı seçin" }, { status: 400 })
   }
 
   if (templateId) {
@@ -180,6 +171,15 @@ export async function POST(request: NextRequest) {
     priority: type === "IHTAR" ? "HIGH" : "NORMAL",
     official: true,
   })
+
+  // Kurucu alıcı olmasa da yayınlanan her iletiden haberdar olur
+  await notifyFoundersOfNotice({
+    batchId,
+    typeLabel: label,
+    sender: actor,
+    recipients: rendered.map((r) => ({ id: r.id })),
+    subject: rendered.every((r) => r.subject === rendered[0].subject) ? rendered[0].subject : label,
+  }).catch((e) => console.error("[comms/notices] kurucu bildirimi", e))
 
   // Resmi ileti e-posta ile de tebliğ edilir (yanıtı bekletmez; başarısızlar cron ile yeniden denenir)
   after(async () => {

@@ -237,15 +237,17 @@ export function SentPanel({
                   {fullName(current.sender)} · {formatCommsDate(current.createdAt)}
                 </p>
               </div>
-              <Button
-                variant="outline"
-                size="sm"
-                className="text-red-700"
-                onClick={() => setConfirmWithdraw(true)}
-              >
-                <Undo2 className="mr-2 h-4 w-4" />
-                Geri çek
-              </Button>
+              {current.canManage ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="text-red-700"
+                  onClick={() => setConfirmWithdraw(true)}
+                >
+                  <Undo2 className="mr-2 h-4 w-4" />
+                  Geri çek
+                </Button>
+              ) : null}
             </div>
 
             <div className="grid gap-3 sm:grid-cols-3">
@@ -279,14 +281,14 @@ export function SentPanel({
                     </button>
                   ))}
                 </div>
-                {current.total - current.seen > 0 ? (
+                {current.total === current.seen ? (
+                  <span className="text-xs font-semibold text-emerald-700">Herkes gördü ✓</span>
+                ) : current.canManage ? (
                   <Button size="sm" disabled={reminding} onClick={() => void remind()}>
                     {reminding ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <BellRing className="mr-2 h-4 w-4" />}
                     Görmeyenlere hatırlat ({current.total - current.seen})
                   </Button>
-                ) : (
-                  <span className="text-xs font-semibold text-emerald-700">Herkes gördü ✓</span>
-                )}
+                ) : null}
               </div>
               <ul className="divide-y">
                 {recipients.map((r) => (
@@ -304,15 +306,17 @@ export function SentPanel({
                     ) : (
                       <>
                         <Pill className="bg-amber-50 text-amber-800 ring-amber-200">Bekliyor</Pill>
-                        <button
-                          type="button"
-                          title="Bu kişiye hatırlat"
-                          disabled={reminding}
-                          onClick={() => void remind([r.noticeId])}
-                          className="rounded-full p-1.5 text-slate-500 hover:bg-slate-100 hover:text-blue-700"
-                        >
-                          <BellRing className="h-4 w-4" />
-                        </button>
+                        {current.canManage ? (
+                          <button
+                            type="button"
+                            title="Bu kişiye hatırlat"
+                            disabled={reminding}
+                            onClick={() => void remind([r.noticeId])}
+                            className="rounded-full p-1.5 text-slate-500 hover:bg-slate-100 hover:text-blue-700"
+                          >
+                            <BellRing className="h-4 w-4" />
+                          </button>
+                        ) : null}
                       </>
                     )}
                     <button

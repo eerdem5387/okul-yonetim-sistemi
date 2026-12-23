@@ -2,14 +2,14 @@ import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { resolveStaffActor } from "@/lib/hr/actor"
-import { GROUP_STAFF_DEPARTMENTS } from "@/lib/comms/access"
+import { GROUP_STAFF_WHERE } from "@/lib/comms/access"
 import { resolveGroupAccess } from "@/lib/comms/groups"
 
 export const dynamic = "force-dynamic"
 
 type Ctx = { params: Promise<{ id: string }> }
 
-/** Gruba eklenebilecek personel adayları (öğretmen + rehberlik) */
+/** Gruba eklenebilecek personel adayları (tüm birimler) */
 export async function GET(request: NextRequest, context: Ctx) {
   const actor = await resolveStaffActor(request)
   if (!actor) return NextResponse.json({ error: "Yetkisiz" }, { status: 401 })
@@ -23,7 +23,7 @@ export async function GET(request: NextRequest, context: Ctx) {
   })
   const taken = new Set(existing.map((e) => e.staffId))
   const staff = await prisma.staff.findMany({
-    where: { isActive: true, department: { in: GROUP_STAFF_DEPARTMENTS } },
+    where: GROUP_STAFF_WHERE,
     select: { id: true, firstName: true, lastName: true, department: true, subject: true },
     orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
   })
@@ -37,7 +37,7 @@ export async function POST(request: NextRequest, context: Ctx) {
   const access = await resolveGroupAccess(id, { kind: "staff", ...actor })
   if (!access) return NextResponse.json({ error: "Grup bulunamadı" }, { status: 404 })
   if (!access.canManage) {
-    return NextResponse.json({ error: "Öğretmen ekleme yetkiniz yok" }, { status: 403 })
+    return NextResponse.json({ error: "Personel ekleme yetkiniz yok" }, { status: 403 })
   }
 
   const body = await request.json().catch(() => null)
@@ -47,11 +47,11 @@ export async function POST(request: NextRequest, context: Ctx) {
   }
 
   const valid = await prisma.staff.findMany({
-    where: { id: { in: staffIds }, isActive: true, department: { in: GROUP_STAFF_DEPARTMENTS } },
+    where: { id: { in: staffIds }, ...GROUP_STAFF_WHERE },
     select: { id: true },
   })
   if (!valid.length) {
-    return NextResponse.json({ error: "Yalnızca öğretmen ve rehberlik personeli eklenebilir" }, { status: 400 })
+    return NextResponse.json({ error: "Seçilen personel gruba eklenemez" }, { status: 400 })
   }
   const res = await prisma.classGroupMember.createMany({
     data: valid.map((s) => ({ classGroupId: id, staffId: s.id, role: "TEACHER" as const })),

@@ -1,9 +1,5 @@
-import type { StaffDepartment } from "@prisma/client"
+import type { Prisma, StaffDepartment } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
-import { hasPermission } from "@/lib/permissions"
-
-export const COMMS_MODULE = "messaging"
-export const SEND_OFFICIAL_ACTION = "create" // StaffPermission: messaging.create = resmi gönderim yetkisi
 
 /** Mesaj/ileti metin sınırları */
 export const COMMS_LIMITS = {
@@ -13,19 +9,64 @@ export const COMMS_LIMITS = {
   note: 1_000,
 } as const
 
+/**
+ * Hiyerarşi: Kurucu > Müdür > Rehberlik = Öğrenci İşleri > Öğretmen (ve diğer personel).
+ * Sistem yöneticisi teknik hesaptır: gönderimlerde kurucu gibi davranır, alıcı listesinde yer almaz.
+ */
 const MANAGEMENT: StaffDepartment[] = ["KURUCU", "MUDUR", "SUPER_ADMIN"]
+
+type Who = { staffId: string; department: StaffDepartment }
 
 /** Kurucu / Müdür / Sistem yöneticisi */
 export function isCommsManager(department: StaffDepartment): boolean {
   return MANAGEMENT.includes(department)
 }
 
-export function isNativeOfficialSender(department: StaffDepartment): boolean {
-  return isCommsManager(department)
+/** Tüm iletileri kısıtsız görür ve yönetir */
+function seesEverything(department: StaffDepartment): boolean {
+  return department === "KURUCU" || department === "SUPER_ADMIN"
 }
 
 export function isRequestApprover(department: StaffDepartment): boolean {
   return isCommsManager(department)
+}
+
+/** Kurucu hariç herkes talep açabilir */
+export function canCreateRequest(department: StaffDepartment): boolean {
+  return department !== "KURUCU"
+}
+
+/**
+ * Kişinin karara bağlayabileceği talepler. Yönetimden (müdür) gelen talep yalnızca kurucuya gider.
+ * Onay yetkisi yoksa null.
+ */
+export function decidableRequestsWhere(department: StaffDepartment): Prisma.StaffCommsRequestWhereInput | null {
+  if (department === "KURUCU") return {}
+  if (isRequestApprover(department)) return { requesterStaff: { department: { notIn: MANAGEMENT } } }
+  return null
+}
+
+/** Yeni talebin bildirimi kimlere gider */
+export function requestApproverDepartments(requester: StaffDepartment): StaffDepartment[] {
+  return isCommsManager(requester) ? ["KURUCU"] : MANAGEMENT
+}
+
+/**
+ * Gönderim takibinde görülebilen kayıtlar. Kurucu her şeyi görür; müdür kendi gönderdiklerini ve
+ * personele gidenleri görür (kurucunun ya da başka müdürün bir müdüre gönderdiğini görmez).
+ */
+export function visibleNoticesWhere(actor: Who): Prisma.OfficialNoticeWhereInput {
+  if (seesEverything(actor.department)) return {}
+  if (isCommsManager(actor.department)) {
+    return { OR: [{ senderStaffId: actor.staffId }, { recipientStaff: { department: { notIn: MANAGEMENT } } }] }
+  }
+  return { senderStaffId: actor.staffId }
+}
+
+/** Geri çekme ve hatırlatma: gönderen veya hiyerarşide gönderenin üstündeki kişi */
+export function canManageNotice(actor: Who, sender: { id: string; department: StaffDepartment }): boolean {
+  if (sender.id === actor.staffId || seesEverything(actor.department)) return true
+  return isCommsManager(actor.department) && !isCommsManager(sender.department)
 }
 
 export function isGuidanceDepartment(department: StaffDepartment): boolean {
@@ -35,11 +76,6 @@ export function isGuidanceDepartment(department: StaffDepartment): boolean {
 /** Şablon yönetimi: yönetim (Kurucu/Müdür) + sistem yöneticisi */
 export function canManageTemplates(department: StaffDepartment): boolean {
   return isCommsManager(department)
-}
-
-/** Resmi gönderim yetkisi (grant) dağıtımı: Kurucu + sistem yöneticisi */
-export function canManageGrants(department: StaffDepartment): boolean {
-  return department === "SUPER_ADMIN" || department === "KURUCU"
 }
 
 export function canCreateClassGroup(department: StaffDepartment): boolean {
@@ -59,19 +95,19 @@ export function canManageGroup(
   return isCommsManager(actor.department) || group.counselorStaffId === actor.staffId
 }
 
-/** İhtar / talimat / idari duyuru gönderme */
-export async function canSendOfficialNotice(staffId: string, department: StaffDepartment): Promise<boolean> {
-  if (isNativeOfficialSender(department)) return true
-  return hasPermission(staffId, department, COMMS_MODULE, SEND_OFFICIAL_ACTION)
+/** İhtar / talimat / idari duyuru gönderme: yalnızca Kurucu ve Müdür (+ sistem yöneticisi) */
+export function canSendOfficialNotice(department: StaffDepartment): boolean {
+  return isCommsManager(department)
 }
 
-/** Sınıf duyurusu: Kurucu/Müdür/yetkili + rehberlik */
-export async function canSendClassAnnouncement(
-  staffId: string,
-  department: StaffDepartment
-): Promise<boolean> {
-  if (isGuidanceDepartment(department)) return true
-  return canSendOfficialNotice(staffId, department)
+/** Sınıf duyurusu (velilere): Kurucu/Müdür + rehberlik */
+export function canSendClassAnnouncement(department: StaffDepartment): boolean {
+  return isGuidanceDepartment(department) || canSendOfficialNotice(department)
+}
+
+/** Gönderenin ileti yollayamayacağı birimler: müdür, üstü olan kurucuya göndermez */
+export function nonRecipientDepartments(sender: StaffDepartment): StaffDepartment[] {
+  return sender === "MUDUR" ? ["KURUCU", "SUPER_ADMIN"] : ["SUPER_ADMIN"]
 }
 
 export async function listActiveStaffIds(): Promise<string[]> {
@@ -92,15 +128,13 @@ export type OfficialRecipient = {
   position: string | null
 }
 
-/**
- * Resmi ileti alıcıları: gönderim yetkilileri (Kurucu/Müdür/grant) hiyerarşide alıcı değildir.
- */
-export async function listOfficialNoticeRecipients(excludeStaffId?: string): Promise<OfficialRecipient[]> {
-  const staff = await prisma.staff.findMany({
+/** Resmi ileti alıcıları: gönderenin kendisi ve üstü dışında tüm aktif personel (diğer müdürler dahil) */
+export async function listOfficialNoticeRecipients(sender: Who): Promise<OfficialRecipient[]> {
+  return prisma.staff.findMany({
     where: {
       isActive: true,
-      ...(excludeStaffId ? { id: { not: excludeStaffId } } : {}),
-      department: { notIn: MANAGEMENT },
+      id: { not: sender.staffId },
+      department: { notIn: nonRecipientDepartments(sender.department) },
     },
     select: {
       id: true,
@@ -112,31 +146,13 @@ export async function listOfficialNoticeRecipients(excludeStaffId?: string): Pro
     },
     orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
   })
-
-  const grants = await prisma.staffPermission.findMany({
-    where: {
-      module: COMMS_MODULE,
-      action: SEND_OFFICIAL_ACTION,
-      granted: true,
-      staffId: { in: staff.map((s) => s.id) },
-    },
-    select: { staffId: true },
-  })
-  const granted = new Set(grants.map((g) => g.staffId))
-  return staff.filter((s) => !granted.has(s.id))
 }
 
-export async function filterOfficialNoticeRecipientIds(
-  candidateIds: string[],
-  excludeStaffId?: string
-): Promise<string[]> {
-  const eligible = await listOfficialNoticeRecipients(excludeStaffId)
-  const allowed = new Set(eligible.map((s) => s.id))
-  return [...new Set(candidateIds)].filter((id) => id && allowed.has(id))
-}
-
-/** Sınıf grubuna eklenebilecek personel: öğretmen + rehberlik */
-export const GROUP_STAFF_DEPARTMENTS: StaffDepartment[] = ["OGRETMEN", "REHBERLIK", "BAS_REHBERLIK", "MUDUR_YARDIMCISI"]
+/** Sınıf grubuna eklenebilecek personel: tüm birimler (sistem yöneticisi hariç) */
+export const GROUP_STAFF_WHERE = {
+  isActive: true,
+  department: { not: "SUPER_ADMIN" },
+} satisfies Prisma.StaffWhereInput
 
 export function clampText(value: unknown, max: number): string {
   return String(value ?? "").trim().slice(0, max)

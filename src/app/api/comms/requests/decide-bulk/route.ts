@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 import { resolveStaffActor } from "@/lib/hr/actor"
-import { clampText, COMMS_LIMITS, isRequestApprover } from "@/lib/comms/access"
+import { clampText, COMMS_LIMITS, decidableRequestsWhere } from "@/lib/comms/access"
 import { decideRequests } from "@/lib/comms/requests"
 
 export const dynamic = "force-dynamic"
@@ -10,7 +10,8 @@ export const dynamic = "force-dynamic"
 export async function POST(request: NextRequest) {
   const actor = await resolveStaffActor(request)
   if (!actor) return NextResponse.json({ error: "Yetkisiz" }, { status: 401 })
-  if (!isRequestApprover(actor.department)) {
+  const scope = decidableRequestsWhere(actor.department)
+  if (!scope) {
     return NextResponse.json({ error: "Onay yetkiniz yok" }, { status: 403 })
   }
   const body = await request.json().catch(() => null)
@@ -20,6 +21,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "ids ve decision (approve | reject) zorunlu" }, { status: 400 })
   }
   const note = clampText(body?.note, COMMS_LIMITS.note) || null
-  const { updated } = await decideRequests({ ids, decision, note, decider: actor })
+  const { updated } = await decideRequests({ ids, decision, note, decider: actor, scope })
   return NextResponse.json({ ok: true, updated })
 }

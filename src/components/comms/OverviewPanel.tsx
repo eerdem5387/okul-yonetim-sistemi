@@ -55,23 +55,22 @@ export function OverviewPanel({
       tone: "text-amber-600 bg-amber-50",
       go: { tab: "inbox" } as Go,
     },
-    caps.approveRequests
-      ? {
-          key: "pending",
-          label: "Onay bekleyen talep",
-          value: b.pendingRequests,
-          icon: ClipboardList,
-          tone: "text-red-600 bg-red-50",
-          go: { tab: "requests" } as Go,
-        }
-      : caps.createRequest && {
-          key: "decided",
-          label: "Yeni talep kararı",
-          value: b.decidedRequests,
-          icon: ClipboardList,
-          tone: "text-blue-600 bg-blue-50",
-          go: { tab: "requests" } as Go,
-        },
+    caps.approveRequests && {
+      key: "pending",
+      label: "Onay bekleyen talep",
+      value: b.pendingRequests,
+      icon: ClipboardList,
+      tone: "text-red-600 bg-red-50",
+      go: { tab: "requests" } as Go,
+    },
+    caps.createRequest && {
+      key: "decided",
+      label: "Taleplerime gelen karar",
+      value: b.decidedRequests,
+      icon: ClipboardList,
+      tone: "text-blue-600 bg-blue-50",
+      go: { tab: "requests" } as Go,
+    },
     {
       key: "messages",
       label: "Okunmamış grup mesajı",
@@ -89,7 +88,7 @@ export function OverviewPanel({
           <section className="rounded-2xl border border-slate-200 bg-gradient-to-br from-slate-50 to-white p-4 sm:p-5">
             <p className="text-sm font-semibold text-slate-900">Personele ileti gönder</p>
             <p className="mt-0.5 text-xs text-slate-500">
-              Öğretmen, rehberlik ve diğer personele resmi ileti; kimin gördüğünü anlık izleyin.
+              Tüm birimlere resmi ileti; kimin gördüğünü anlık izleyin.
             </p>
             <div className="mt-3 grid gap-2 sm:grid-cols-3">
               {(["PERSONEL_DUYURU", "TALIMAT", "IHTAR"] as NoticeType[]).map((t) => (
@@ -110,7 +109,7 @@ export function OverviewPanel({
           </section>
         ) : null}
 
-        <section className="grid gap-3 sm:grid-cols-3">
+        <section className={`grid gap-3 ${stats.length > 3 ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"}`}>
           {stats.map((s) => (
             <button
               key={s.key}

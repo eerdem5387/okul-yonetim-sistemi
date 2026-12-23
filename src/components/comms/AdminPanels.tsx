@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Loader2, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -8,7 +8,7 @@ import { notify } from "@/lib/notify"
 import { TEMPLATE_KIND_LABEL } from "@/lib/comms/labels"
 import { analyzeTemplate, scopeOfKind } from "@/lib/comms/placeholders"
 import { FieldInsertBar, TemplateText, TemplateWarnings } from "./TemplateFields"
-import { commsApi, deptLabel, EmptyState, fullName, Spinner } from "./shared"
+import { commsApi, EmptyState, Spinner } from "./shared"
 import type { CommsTemplate } from "./types"
 
 const KIND_ORDER = ["IHTAR", "TALIMAT", "PERSONEL_DUYURU", "SINIF_DUYURU", "PERSONEL_TALEP"] as const
@@ -186,79 +186,6 @@ export function TemplatesAdmin() {
           ))}
         </ul>
       )}
-    </div>
-  )
-}
-
-type GrantRow = { id: string; firstName: string; lastName: string; department: string; sendOfficial: boolean }
-
-/** Resmi gönderim yetkisi (Kurucu / Sistem yöneticisi) */
-export function GrantsAdmin() {
-  const [rows, setRows] = useState<GrantRow[] | null>(null)
-  const [q, setQ] = useState("")
-  const [busyId, setBusyId] = useState<string | null>(null)
-
-  useEffect(() => {
-    void commsApi<{ staff: GrantRow[] }>("/api/comms/grants")
-      .then((j) => setRows(j.staff))
-      .catch((e) => {
-        notify(e instanceof Error ? e.message : "Liste yüklenemedi")
-        setRows([])
-      })
-  }, [])
-
-  const filtered = useMemo(() => {
-    const needle = q.trim().toLocaleLowerCase("tr-TR")
-    const list = (rows ?? []).filter((s) =>
-      `${s.firstName} ${s.lastName} ${deptLabel(s.department)}`.toLocaleLowerCase("tr-TR").includes(needle)
-    )
-    return list.sort((a, b) => Number(b.sendOfficial) - Number(a.sendOfficial))
-  }, [rows, q])
-
-  const toggle = async (s: GrantRow) => {
-    setBusyId(s.id)
-    try {
-      await commsApi("/api/comms/grants", { method: "POST", body: { staffId: s.id, granted: !s.sendOfficial } })
-      setRows((prev) => (prev ?? []).map((r) => (r.id === s.id ? { ...r, sendOfficial: !s.sendOfficial } : r)))
-      notify(!s.sendOfficial ? `${fullName(s)} artık resmi ileti gönderebilir` : "Yetki kaldırıldı")
-    } catch (e) {
-      notify(e instanceof Error ? e.message : "Güncellenemedi")
-    } finally {
-      setBusyId(null)
-    }
-  }
-
-  if (!rows) return <Spinner />
-
-  return (
-    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 sm:p-6">
-      <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
-        Kurucu ve Müdür her zaman resmi ileti gönderebilir. Buradan yetki verilen personel (ör. müdür yardımcısı)
-        ihtar, talimat ve idari duyuru gönderebilir; yetkililer ileti alıcısı olmaz.
-      </div>
-      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Personel veya birim ara…" />
-      <ul className="divide-y rounded-xl border border-slate-200 bg-white">
-        {filtered.map((s) => (
-          <li key={s.id} className="flex items-center justify-between gap-2 px-4 py-2.5 text-sm">
-            <span>
-              <span className="font-medium text-slate-900">{fullName(s)}</span>
-              <span className="ml-2 text-xs text-slate-500">{deptLabel(s.department)}</span>
-            </span>
-            <label className="flex items-center gap-2 text-xs font-medium text-slate-600">
-              {busyId === s.id ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              {s.sendOfficial ? "Yetkili" : "Yetkisiz"}
-              <input
-                type="checkbox"
-                className="h-5 w-5"
-                checked={s.sendOfficial}
-                disabled={busyId === s.id}
-                onChange={() => void toggle(s)}
-              />
-            </label>
-          </li>
-        ))}
-        {filtered.length === 0 ? <li className="px-4 py-4 text-sm text-slate-500">Kayıt yok.</li> : null}
-      </ul>
     </div>
   )
 }

@@ -4,7 +4,7 @@ import { randomUUID } from "crypto"
 import type { Prisma, StaffCommsRequestStatus } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { resolveStaffActor } from "@/lib/hr/actor"
-import { clampText, COMMS_LIMITS, isRequestApprover } from "@/lib/comms/access"
+import { canCreateRequest, clampText, COMMS_LIMITS, decidableRequestsWhere } from "@/lib/comms/access"
 import { listRequestApproverIds, notifyStaffComms } from "@/lib/comms/notify"
 import { analyzeTemplate, formatFills, missingFills, renderTemplate } from "@/lib/comms/placeholders"
 import { PERSON_SELECT, readFills, senderValues } from "@/lib/comms/personalize"
@@ -23,7 +23,7 @@ export const dynamic = "force-dynamic"
 const STATUSES: StaffCommsRequestStatus[] = ["PENDING", "APPROVED", "REJECTED", "CANCELLED"]
 
 /**
- * box=all|inbox (onay mercii) veya mine (talep sahibi).
+ * box=all|inbox (kişinin yanıtlayabileceği talepler) veya mine (kendi talepleri).
  * mine: yanıt döndükten sonra yeni kararlar "görüldü" sayılır; istemci `newDecision` ile vurgular.
  */
 export async function GET(request: NextRequest) {
@@ -31,15 +31,15 @@ export async function GET(request: NextRequest) {
   if (!actor) return NextResponse.json({ error: "Yetkisiz" }, { status: 401 })
 
   const sp = request.nextUrl.searchParams
-  const approver = isRequestApprover(actor.department)
-  const box = sp.get("box") || (approver ? "all" : "mine")
+  const decidable = decidableRequestsWhere(actor.department)
+  const box = sp.get("box") || (decidable ? "all" : "mine")
   const status = sp.get("status") as StaffCommsRequestStatus | null
 
   const base: Prisma.StaffCommsRequestWhereInput =
-    box === "inbox" && approver
-      ? { status: "PENDING" }
-      : box === "all" && approver
-        ? {}
+    box === "inbox" && decidable
+      ? { ...decidable, status: "PENDING" }
+      : box === "all" && decidable
+        ? decidable
         : { requesterStaffId: actor.staffId }
   const where: Prisma.StaffCommsRequestWhereInput = {
     ...base,
@@ -53,7 +53,7 @@ export async function GET(request: NextRequest) {
     take: 300,
   })
 
-  const mine = !(approver && (box === "all" || box === "inbox"))
+  const mine = !(decidable && (box === "all" || box === "inbox"))
   const files = await attachmentsByOwner("request", rows.map((r) => r.id))
   const requests = rows.map((r) => ({
     ...r,
@@ -77,11 +77,8 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const actor = await resolveStaffActor(request)
   if (!actor) return NextResponse.json({ error: "Yetkisiz" }, { status: 401 })
-  if (isRequestApprover(actor.department)) {
-    return NextResponse.json(
-      { error: "Onay mercileri talep oluşturmaz; gelen talepleri onaylar" },
-      { status: 403 }
-    )
+  if (!canCreateRequest(actor.department)) {
+    return NextResponse.json({ error: "Kurucu talep oluşturmaz; gelen talepleri yanıtlar" }, { status: 403 })
   }
 
   const body = await request.json().catch(() => null)
@@ -144,7 +141,7 @@ export async function POST(request: NextRequest) {
     throw e
   })
 
-  const approvers = await listRequestApproverIds()
+  const approvers = await listRequestApproverIds(actor.department)
   notifyStaffComms({
     staffIds: approvers,
     title: `Yeni talep · ${actor.firstName} ${actor.lastName}`.trim(),

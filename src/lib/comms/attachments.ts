@@ -2,7 +2,7 @@ import { del, put } from "@vercel/blob"
 import { randomUUID } from "crypto"
 import { prisma } from "@/lib/prisma"
 import type { CommsActor } from "@/lib/comms/identity"
-import { isCommsManager, isRequestApprover } from "@/lib/comms/access"
+import { decidableRequestsWhere, isCommsManager, visibleNoticesWhere } from "@/lib/comms/access"
 import { resolveGroupAccess } from "@/lib/comms/groups"
 import {
   ATTACHMENT_LIMITS,
@@ -205,21 +205,23 @@ export async function findAttachmentForActor(id: string, actor: CommsActor) {
   }
   if (actor.kind !== "staff") return null
   if (file.ownerType === "notice") {
-    if (isCommsManager(actor.department)) return file
     const row = await prisma.officialNotice.findFirst({
       where: {
         batchId: file.ownerId,
-        deletedAt: null,
-        OR: [{ senderStaffId: actor.staffId }, { recipientStaffId: actor.staffId }],
+        // Yönetim geri çekilmiş iletinin ekine de (denetim için) erişir
+        OR: [
+          { recipientStaffId: actor.staffId, deletedAt: null },
+          { ...visibleNoticesWhere(actor), ...(isCommsManager(actor.department) ? {} : { deletedAt: null }) },
+        ],
       },
       select: { id: true },
     })
     return row ? file : null
   }
   if (file.ownerType === "request") {
-    if (isRequestApprover(actor.department)) return file
+    const decidable = decidableRequestsWhere(actor.department)
     const row = await prisma.staffCommsRequest.findFirst({
-      where: { id: file.ownerId, requesterStaffId: actor.staffId },
+      where: { id: file.ownerId, OR: [{ requesterStaffId: actor.staffId }, ...(decidable ? [decidable] : [])] },
       select: { id: true },
     })
     return row ? file : null

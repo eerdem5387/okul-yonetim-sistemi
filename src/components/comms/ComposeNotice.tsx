@@ -325,7 +325,7 @@ export function ComposeNotice({
                 })}
               </div>
               <p className="mt-2 text-xs text-slate-500">
-                Kurucu, Müdür ve resmi gönderim yetkisi olanlar alıcı listesinde yer almaz.
+                Kurucu, alıcı olmasa da yayınlanan her iletiyi görür ve bildirim alır.
               </p>
             </div>
 

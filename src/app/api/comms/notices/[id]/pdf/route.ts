@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { resolveStaffActor } from "@/lib/hr/actor"
-import { isCommsManager } from "@/lib/comms/access"
+import { isCommsManager, visibleNoticesWhere } from "@/lib/comms/access"
 import { STAFF_DEPARTMENT_LABELS } from "@/lib/hr/constants"
 import { generatePDF } from "@/lib/pdf-generator"
 import { attachmentsByOwner } from "@/lib/comms/attachments"
@@ -40,7 +40,9 @@ export async function GET(request: NextRequest, context: Ctx) {
 
   const isSender = notice.senderStaffId === actor.staffId
   const isRecipient = notice.recipientStaffId === actor.staffId
-  const manager = isCommsManager(actor.department)
+  const manager =
+    isCommsManager(actor.department) &&
+    (await prisma.officialNotice.count({ where: { id, ...visibleNoticesWhere(actor) } })) > 0
   // Geri çekilmiş kayıt yalnızca yönetim tarafından (denetim için) indirilebilir
   if (notice.deletedAt && !manager) {
     return NextResponse.json({ error: "Kayıt bulunamadı" }, { status: 404 })

@@ -19,9 +19,9 @@ export async function POST(request: NextRequest, context: Ctx) {
   if (!actor) return NextResponse.json({ error: "Yetkisiz" }, { status: 401 })
   const { batchId } = await context.params
 
-  const { rows, allowed } = await loadBatchForActor(batchId, actor)
+  const { rows, canManage } = await loadBatchForActor(batchId, actor)
   if (!rows.length) return NextResponse.json({ error: "Gönderim bulunamadı" }, { status: 404 })
-  if (!allowed) return NextResponse.json({ error: "Hatırlatma yetkiniz yok" }, { status: 403 })
+  if (!canManage) return NextResponse.json({ error: "Hatırlatma yetkiniz yok" }, { status: 403 })
 
   const body = await request.json().catch(() => null)
   const only: string[] | null = Array.isArray(body?.noticeIds) ? body.noticeIds.map(String) : null

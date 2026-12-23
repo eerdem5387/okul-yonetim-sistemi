@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server"
 import type { OfficialNoticeType, Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { resolveStaffActor } from "@/lib/hr/actor"
-import { canSendOfficialNotice, isCommsManager } from "@/lib/comms/access"
+import { canManageNotice, isCommsManager, visibleNoticesWhere } from "@/lib/comms/access"
 
 export const dynamic = "force-dynamic"
 
@@ -12,24 +12,23 @@ const TYPES: OfficialNoticeType[] = ["IHTAR", "TALIMAT", "PERSONEL_DUYURU"]
 /**
  * Gönderilen iletiler — gönderim (batch) bazında özet:
  * "İdari Duyuru · 82 alıcı · 61 gördü / 21 bekliyor".
- * scope=all: yönetim, yetki verilen personelin gönderimleri dahil tümünü görür.
+ * scope=all: kurucu tümünü, müdür kendi gönderdikleriyle personele gidenleri görür.
  */
 export async function GET(request: NextRequest) {
   const actor = await resolveStaffActor(request)
   if (!actor) return NextResponse.json({ error: "Yetkisiz" }, { status: 401 })
 
-  const manager = isCommsManager(actor.department)
-  if (!manager && !(await canSendOfficialNotice(actor.staffId, actor.department))) {
+  if (!isCommsManager(actor.department)) {
     return NextResponse.json({ error: "Yetkisiz" }, { status: 403 })
   }
 
   const sp = request.nextUrl.searchParams
-  const scope = sp.get("scope") === "all" && manager ? "all" : "mine"
+  const scope = sp.get("scope") === "all" ? "all" : "mine"
   const type = sp.get("type") as OfficialNoticeType | null
 
   const where: Prisma.OfficialNoticeWhereInput = {
     deletedAt: null,
-    ...(scope === "mine" ? { senderStaffId: actor.staffId } : {}),
+    ...(scope === "mine" ? { senderStaffId: actor.staffId } : visibleNoticesWhere(actor)),
     ...(type && TYPES.includes(type) ? { type } : {}),
   }
 
@@ -60,7 +59,7 @@ export async function GET(request: NextRequest) {
         subject: true,
         body: true,
         createdAt: true,
-        senderStaff: { select: { id: true, firstName: true, lastName: true } },
+        senderStaff: { select: { id: true, firstName: true, lastName: true, department: true } },
         recipientStaff: { select: { id: true, firstName: true, lastName: true } },
       },
     }),
@@ -91,6 +90,7 @@ export async function GET(request: NextRequest) {
         unseen: total - seen,
         lastRemindedAt: g._max.remindedAt,
         mine: rep.senderStaff.id === actor.staffId,
+        canManage: canManageNotice(actor, rep.senderStaff),
       }
     })
     .filter(Boolean)

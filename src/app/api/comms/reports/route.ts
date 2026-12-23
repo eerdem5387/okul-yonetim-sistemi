@@ -6,7 +6,7 @@ import { canDeleteComms, clampText, COMMS_LIMITS } from "@/lib/comms/access"
 import { resolveCommsActor } from "@/lib/comms/identity"
 import { PARENT_DISPLAY_SELECT, parentDisplayName, resolveGroupAccess } from "@/lib/comms/groups"
 import { actorKey, actorName, REPORT_REASONS } from "@/lib/comms/moderation"
-import { listRequestApproverIds, notifyStaffComms } from "@/lib/comms/notify"
+import { listCommsManagerIds, notifyStaffComms } from "@/lib/comms/notify"
 
 export const dynamic = "force-dynamic"
 
@@ -74,7 +74,7 @@ export async function POST(request: NextRequest) {
     },
   })
   notifyStaffComms({
-    staffIds: await listRequestApproverIds(),
+    staffIds: await listCommsManagerIds(),
     title: "Mesaj şikâyeti",
     body: `${access.group.title}: ${body.reason}`,
     data: { kind: "comms_report", tab: "reports" },

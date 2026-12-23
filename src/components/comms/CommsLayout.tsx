@@ -12,14 +12,14 @@ import { ReportsPanel } from "./Moderation"
 import { InboxPanel } from "./InboxPanel"
 import { SentPanel } from "./SentPanel"
 import { ComposeNotice, emptyDraft, isDraftDirty, type ComposeDraft } from "./ComposeNotice"
-import { RequestsPanel } from "./RequestsPanel"
+import { RequestsTabs } from "./RequestsPanel"
 import { GroupsPanel } from "./GroupsPanel"
-import { GrantsAdmin, TemplatesAdmin } from "./AdminPanels"
+import { TemplatesAdmin } from "./AdminPanels"
 import type { CommsMe, NoticeType } from "./types"
 
-type Tab = "overview" | "inbox" | "sent" | "people" | "compose" | "requests" | "groups" | "reports" | "templates" | "grants"
+type Tab = "overview" | "inbox" | "sent" | "people" | "compose" | "requests" | "groups" | "reports" | "templates"
 
-const VALID_TABS: Tab[] = ["overview", "inbox", "sent", "people", "compose", "requests", "groups", "reports", "templates", "grants"]
+const VALID_TABS: Tab[] = ["overview", "inbox", "sent", "people", "compose", "requests", "groups", "reports", "templates"]
 
 export function CommsLayout({ kind }: { kind: "staff" | "parent" }) {
   const router = useRouter()
@@ -95,13 +95,12 @@ export function CommsLayout({ kind }: { kind: "staff" | "parent" }) {
     list.push({
       key: "requests",
       label: caps?.approveRequests ? "Talepler" : "Taleplerim",
-      count: caps?.approveRequests ? badges?.pendingRequests : badges?.decidedRequests,
+      count: (badges?.pendingRequests ?? 0) + (badges?.decidedRequests ?? 0),
       tone: caps?.approveRequests ? "red" : "blue",
     })
     list.push({ key: "groups", label: "Sınıf Grupları", count: badges?.unreadMessages, tone: "blue" })
     if (caps?.deleteComms) list.push({ key: "reports", label: "Şikâyetler", count: badges?.openReports, tone: "red" })
     if (caps?.manageTemplates) list.push({ key: "templates", label: "Şablonlar" })
-    if (caps?.manageGrants) list.push({ key: "grants", label: "Yetkiler" })
     return list
   }, [kind, caps, badges])
 
@@ -222,11 +221,12 @@ export function CommsLayout({ kind }: { kind: "staff" | "parent" }) {
         ) : tab === "people" && caps?.viewAllNotices ? (
           <PeoplePanel key={panelKey} focusId={focusId} />
         ) : tab === "requests" ? (
-          <RequestsPanel
+          <RequestsTabs
             key={panelKey}
             canApprove={Boolean(caps?.approveRequests)}
             canCreate={Boolean(caps?.createRequest)}
-            canDelete={Boolean(caps?.deleteComms)}
+            pendingCount={badges?.pendingRequests ?? 0}
+            decidedCount={badges?.decidedRequests ?? 0}
             focusId={focusId}
             onChanged={onChanged}
           />
@@ -244,8 +244,6 @@ export function CommsLayout({ kind }: { kind: "staff" | "parent" }) {
           <ReportsPanel key={panelKey} onChanged={onChanged} />
         ) : tab === "templates" ? (
           <TemplatesAdmin key={panelKey} />
-        ) : tab === "grants" ? (
-          <GrantsAdmin key={panelKey} />
         ) : (
           <Spinner />
         )}

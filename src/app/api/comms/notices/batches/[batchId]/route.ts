@@ -16,9 +16,8 @@ export async function GET(request: NextRequest, context: Ctx) {
   if (!actor) return NextResponse.json({ error: "Yetkisiz" }, { status: 401 })
   const { batchId } = await context.params
 
-  const { rows, allowed } = await loadBatchForActor(batchId, actor)
+  const { rows, canManage } = await loadBatchForActor(batchId, actor)
   if (!rows.length) return NextResponse.json({ error: "Gönderim bulunamadı" }, { status: 404 })
-  if (!allowed) return NextResponse.json({ error: "Yetkisiz" }, { status: 403 })
 
   const first = rows[0]
   const [emails, files] = await Promise.all([
@@ -33,6 +32,7 @@ export async function GET(request: NextRequest, context: Ctx) {
       body: first.body,
       createdAt: first.createdAt,
       sender: first.senderStaff,
+      canManage,
       total: rows.length,
       seen: rows.filter((r) => r.seenAt).length,
       attachments: files.get(batchId) ?? [],
@@ -50,15 +50,15 @@ export async function GET(request: NextRequest, context: Ctx) {
   })
 }
 
-/** Gönderimi geri çek (yumuşak silme: kayıt izi korunur). Gönderen veya yönetim. */
+/** Gönderimi geri çek (yumuşak silme: kayıt izi korunur). Gönderen veya üstü. */
 export async function DELETE(request: NextRequest, context: Ctx) {
   const actor = await resolveStaffActor(request)
   if (!actor) return NextResponse.json({ error: "Yetkisiz" }, { status: 401 })
   const { batchId } = await context.params
 
-  const { rows, allowed } = await loadBatchForActor(batchId, actor)
+  const { rows, canManage } = await loadBatchForActor(batchId, actor)
   if (!rows.length) return NextResponse.json({ error: "Gönderim bulunamadı" }, { status: 404 })
-  if (!allowed) return NextResponse.json({ error: "Geri çekme yetkiniz yok" }, { status: 403 })
+  if (!canManage) return NextResponse.json({ error: "Geri çekme yetkiniz yok" }, { status: 403 })
 
   const res = await prisma.officialNotice.updateMany({
     where: { batchId, deletedAt: null },

@@ -1,6 +1,7 @@
-import type { NotificationPriority } from "@prisma/client"
+import type { NotificationPriority, StaffDepartment } from "@prisma/client"
 import { after } from "next/server"
 import { prisma } from "@/lib/prisma"
+import { requestApproverDepartments } from "@/lib/comms/access"
 import { sendExpoPush, type ExpoPushMessage } from "@/lib/notifications/expo-push"
 
 /**
@@ -138,11 +139,39 @@ export function notifyParentsComms(params: {
   })
 }
 
-/** Talep onay mercileri (Kurucu + Müdür + Sistem yöneticisi) */
-export async function listRequestApproverIds(): Promise<string[]> {
+async function activeIdsIn(departments: StaffDepartment[]): Promise<string[]> {
   const rows = await prisma.staff.findMany({
-    where: { isActive: true, department: { in: ["KURUCU", "MUDUR", "SUPER_ADMIN"] } },
+    where: { isActive: true, department: { in: departments } },
     select: { id: true },
   })
   return rows.map((r) => r.id)
+}
+
+/** Talebi yanıtlayacaklar: personelin talebi yönetime, müdürün talebi yalnızca kurucuya gider */
+export function listRequestApproverIds(requester: StaffDepartment): Promise<string[]> {
+  return activeIdsIn(requestApproverDepartments(requester))
+}
+
+/** Kurucu + Müdür + Sistem yöneticisi */
+export function listCommsManagerIds(): Promise<string[]> {
+  return activeIdsIn(["KURUCU", "MUDUR", "SUPER_ADMIN"])
+}
+
+/** Alıcı olmayan kurucu(lar)a "yayınlandı" bilgisi; dokununca gönderimin ayrıntısı açılır */
+export async function notifyFoundersOfNotice(params: {
+  batchId: string
+  typeLabel: string
+  subject: string
+  sender: { staffId: string; firstName: string; lastName: string }
+  recipients: { id: string }[]
+}) {
+  const skip = new Set([params.sender.staffId, ...params.recipients.map((r) => r.id)])
+  const founders = (await activeIdsIn(["KURUCU"])).filter((id) => !skip.has(id))
+  notifyStaffComms({
+    staffIds: founders,
+    title: `${`${params.sender.firstName} ${params.sender.lastName}`.trim()} · ${params.typeLabel} yayınladı`,
+    body: `${params.subject} · ${params.recipients.length} alıcı`,
+    data: { kind: "comms_notice", tab: "sent", id: params.batchId },
+    official: true,
+  })
 }

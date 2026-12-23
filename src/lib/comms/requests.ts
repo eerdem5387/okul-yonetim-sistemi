@@ -1,4 +1,4 @@
-import type { StaffCommsRequestStatus } from "@prisma/client"
+import type { Prisma, StaffCommsRequestStatus } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { notifyStaffComms } from "@/lib/comms/notify"
 
@@ -28,9 +28,11 @@ export async function decideRequests(params: {
   decision: Extract<StaffCommsRequestStatus, "APPROVED" | "REJECTED">
   note: string | null
   decider: { staffId: string; firstName: string; lastName: string }
+  /** Karar verenin yanıtlayabileceği talepler (`decidableRequestsWhere`) */
+  scope: Prisma.StaffCommsRequestWhereInput
 }) {
   const pending = await prisma.staffCommsRequest.findMany({
-    where: { id: { in: params.ids }, status: "PENDING" },
+    where: { ...params.scope, id: { in: params.ids }, status: "PENDING" },
     select: { id: true, subject: true, requesterStaffId: true },
   })
   if (!pending.length) return { updated: 0 }

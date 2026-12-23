@@ -16,6 +16,7 @@ import { notifyCommsUnreadChanged } from "./unread-events"
 import {
   commsApi,
   ConfirmDialog,
+  CountBadge,
   deptLabel,
   EmptyState,
   fullName,
@@ -28,17 +29,81 @@ import type { CommsFile, CommsTemplate, RequestStatus, StaffCommsRequest } from 
 
 type StatusFilter = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "ALL"
 
-export function RequestsPanel({
+/**
+ * Müdür iki yönlü çalışır: personelin taleplerini yanıtlar, kendi talebini kurucuya iletir.
+ * Yalnızca bir yönü olan (kurucu, personel) doğrudan kendi listesini görür.
+ */
+export function RequestsTabs({
   canApprove,
   canCreate,
-  canDelete,
   focusId,
+  pendingCount,
+  decidedCount,
   onChanged,
 }: {
   canApprove: boolean
   canCreate: boolean
-  canDelete: boolean
   focusId?: string | null
+  pendingCount: number
+  decidedCount: number
+  onChanged: () => void
+}) {
+  const both = canApprove && canCreate
+  const [box, setBox] = useState<"incoming" | "mine">(
+    !canApprove || (both && !pendingCount && decidedCount > 0) ? "mine" : "incoming"
+  )
+  const switched = useRef(false)
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {both ? (
+        <div className="flex gap-1 border-b bg-white px-4 py-2">
+          {(["incoming", "mine"] as const).map((b) => (
+            <button
+              key={b}
+              type="button"
+              onClick={() => setBox(b)}
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold ${
+                box === b ? "bg-blue-50 text-blue-700" : "text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              {b === "incoming" ? "Gelen talepler" : "Benim taleplerim"}
+              <CountBadge count={b === "incoming" ? pendingCount : decidedCount} tone={b === "incoming" ? "red" : "blue"} />
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <RequestsPanel
+        key={box}
+        canApprove={box === "incoming"}
+        canCreate={canCreate && box === "mine"}
+        toFounder={both}
+        focusId={focusId}
+        onFocusMissing={() => {
+          // Bildirimden açılan talep diğer listedeyse bir kez oraya geçilir
+          if (!both || switched.current) return
+          switched.current = true
+          setBox((b) => (b === "incoming" ? "mine" : "incoming"))
+        }}
+        onChanged={onChanged}
+      />
+    </div>
+  )
+}
+
+function RequestsPanel({
+  canApprove,
+  canCreate,
+  toFounder,
+  focusId,
+  onFocusMissing,
+  onChanged,
+}: {
+  canApprove: boolean
+  canCreate: boolean
+  /** Müdürün kendi talebi: kurucuya gider */
+  toFounder: boolean
+  focusId?: string | null
+  onFocusMissing: () => void
   onChanged: () => void
 }) {
   const [requests, setRequests] = useState<StaffCommsRequest[] | null>(null)
@@ -65,6 +130,12 @@ export function RequestsPanel({
   useEffect(() => {
     void load()
   }, [load])
+
+  const focusMissing = Boolean(focusId && requests && !requests.some((r) => r.id === focusId))
+  useEffect(() => {
+    if (focusMissing) onFocusMissing()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusMissing])
 
   const counts = useMemo(() => {
     const c: Record<string, number> = { PENDING: 0, APPROVED: 0, REJECTED: 0, CANCELLED: 0 }
@@ -201,7 +272,9 @@ export function RequestsPanel({
             title={canApprove && status === "PENDING" ? "Bekleyen talep yok 🎉" : "Talep yok"}
             hint={
               canCreate
-                ? "İzin, malzeme, görev değişikliği gibi taleplerinizi buradan yönetime iletebilirsiniz."
+                ? toFounder
+                  ? "Taleplerinizi buradan kurucuya iletebilirsiniz."
+                  : "İzin, malzeme, görev değişikliği gibi taleplerinizi buradan yönetime iletebilirsiniz."
                 : undefined
             }
             action={canCreate ? <Button size="sm" onClick={() => setComposeOpen(true)}>Talep oluştur</Button> : undefined}
@@ -267,11 +340,11 @@ export function RequestsPanel({
       <RequestDetail
         request={selected}
         canApprove={canApprove}
-        canDelete={canDelete}
+        canDelete={canApprove}
         onClose={() => setSelectedId(null)}
         onChanged={afterChange}
       />
-      <NewRequestDialog open={composeOpen} onClose={() => setComposeOpen(false)} onCreated={afterChange} />
+      <NewRequestDialog toFounder={toFounder} open={composeOpen} onClose={() => setComposeOpen(false)} onCreated={afterChange} />
       <ConfirmDialog
         open={bulk !== null}
         title={bulk === "approve" ? `${checked.size} talep onaylansın mı?` : `${checked.size} talep reddedilsin mi?`}
@@ -587,10 +660,12 @@ function RequestDetail({
 }
 
 function NewRequestDialog({
+  toFounder,
   open,
   onClose,
   onCreated,
 }: {
+  toFounder: boolean
   open: boolean
   onClose: () => void
   onCreated: () => Promise<void>
@@ -621,7 +696,7 @@ function NewRequestDialog({
         method: "POST",
         body: { templateId: templateId || undefined, subject, body, fields, attachmentIds: files.map((f) => f.id) },
       })
-      notify("Talebiniz yönetime iletildi")
+      notify(toFounder ? "Talebiniz kurucuya iletildi" : "Talebiniz yönetime iletildi")
       setTemplateId("")
       setSubject("")
       setBody("")
@@ -642,7 +717,7 @@ function NewRequestDialog({
         <DialogHeader>
           <DialogTitle className="text-left">Yeni talep</DialogTitle>
           <DialogDescription className="text-left">
-            Talebiniz Kurucu ve Müdür’e bildirim olarak gider; karar verildiğinde size haber verilir.
+            Talebiniz {toFounder ? "Kurucu’ya" : "Kurucu ve Müdür’e"} bildirim olarak gider; karar verildiğinde size haber verilir.
           </DialogDescription>
         </DialogHeader>
         <div className="mt-3 space-y-3">

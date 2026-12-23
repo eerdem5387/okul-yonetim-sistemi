@@ -1,5 +1,7 @@
+import type { StaffDepartment } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { blockedKeys, notBlockedWhere, personKey } from "@/lib/comms/moderation"
+import { decidableRequestsWhere, isCommsManager } from "@/lib/comms/access"
 import type { CommsActor } from "@/lib/comms/identity"
 
 type Reader = { kind: "staff"; staffId: string } | { kind: "parent"; parentId: string }
@@ -99,21 +101,20 @@ export async function markGroupRead(groupId: string, reader: Reader): Promise<vo
 }
 
 /** Personel rozet sayıları (me + unread-count ortak kaynağı) */
-export async function staffBadges(staffId: string, approver: boolean) {
+export async function staffBadges({ staffId, department }: { staffId: string; department: StaffDepartment }) {
+  const decidable = decidableRequestsWhere(department)
   const [unreadNotices, pendingRequests, decidedUnseen, unreadMessages, openReports] = await Promise.all([
     prisma.officialNotice.count({ where: { recipientStaffId: staffId, seenAt: null, deletedAt: null } }),
-    approver ? prisma.staffCommsRequest.count({ where: { status: "PENDING" } }) : Promise.resolve(0),
-    approver
-      ? Promise.resolve(0)
-      : prisma.staffCommsRequest.count({
-          where: {
-            requesterStaffId: staffId,
-            status: { in: ["APPROVED", "REJECTED"] },
-            decisionSeenAt: null,
-          },
-        }),
+    decidable ? prisma.staffCommsRequest.count({ where: { ...decidable, status: "PENDING" } }) : Promise.resolve(0),
+    prisma.staffCommsRequest.count({
+      where: {
+        requesterStaffId: staffId,
+        status: { in: ["APPROVED", "REJECTED"] },
+        decisionSeenAt: null,
+      },
+    }),
     totalUnreadMessages({ kind: "staff", staffId }),
-    approver ? prisma.commsReport.count({ where: { resolvedAt: null } }) : Promise.resolve(0),
+    isCommsManager(department) ? prisma.commsReport.count({ where: { resolvedAt: null } }) : Promise.resolve(0),
   ])
   return { unreadNotices, pendingRequests, decidedRequests: decidedUnseen, unreadMessages, openReports }
 }

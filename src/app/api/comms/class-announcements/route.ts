@@ -81,7 +81,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const actor = await resolveStaffActor(request)
   if (!actor) return NextResponse.json({ error: "Yetkisiz" }, { status: 401 })
-  if (!(await canSendClassAnnouncement(actor.staffId, actor.department))) {
+  if (!canSendClassAnnouncement(actor.department)) {
     return NextResponse.json({ error: "Sınıf duyurusu gönderme yetkiniz yok" }, { status: 403 })
   }
 

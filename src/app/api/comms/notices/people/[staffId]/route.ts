@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { resolveStaffActor } from "@/lib/hr/actor"
-import { isCommsManager } from "@/lib/comms/access"
+import { isCommsManager, visibleNoticesWhere } from "@/lib/comms/access"
 import { attachmentsByOwner } from "@/lib/comms/attachments"
 
 export const dynamic = "force-dynamic"
@@ -25,7 +25,7 @@ export async function GET(request: NextRequest, context: Ctx) {
   if (!person) return NextResponse.json({ error: "Personel bulunamadı" }, { status: 404 })
 
   const rows = await prisma.officialNotice.findMany({
-    where: { recipientStaffId: staffId },
+    where: { recipientStaffId: staffId, ...visibleNoticesWhere(actor) },
     select: {
       id: true, batchId: true, type: true, subject: true, body: true,
       createdAt: true, seenAt: true, remindedAt: true, remindCount: true, deletedAt: true,
