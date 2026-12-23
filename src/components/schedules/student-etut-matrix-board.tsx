@@ -3,8 +3,9 @@ import { notify } from "@/lib/notify"
 import { isoDateTR } from "@/lib/dates"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { Download, Loader2, UserX, X } from "lucide-react"
+import { CalendarDays, Download, Loader2, UserX, X } from "lucide-react"
 import { FilterChip, Segmented, normalizeSearch } from "@/components/schedules/schedule-ui"
+import { StudentWeeklyEtutDialog } from "@/components/schedules/student-weekly-etut-dialog"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -124,6 +125,7 @@ export function StudentEtutMatrixBoard({
   const [busy, setBusy] = useState(false)
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
+  const [weeklyOpen, setWeeklyOpen] = useState(false)
 
   const load = useCallback(async (opts?: { silent?: boolean }) => {
     if (!opts?.silent) {
@@ -504,6 +506,17 @@ export function StudentEtutMatrixBoard({
           {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
           Excel
         </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-8 px-3 text-xs"
+          title="Hafta seçerek, ÖÇG konularıyla birlikte Excel indir"
+          onClick={() => setWeeklyOpen(true)}
+        >
+          <CalendarDays className="h-3.5 w-3.5" />
+          Haftalık Excel (konulu)
+        </Button>
+        {weeklyOpen && <StudentWeeklyEtutDialog onClose={() => setWeeklyOpen(false)} />}
         <span className="text-[11px] text-gray-500">Atamak veya çakışmayı çözmek için hücreye tıklayın</span>
       </div>
 

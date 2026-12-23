@@ -33,6 +33,7 @@ import { Label } from "@/components/ui/label"
 import { StudyGroupStudents } from "@/components/schedules/study-group-students"
 import { StudySchedulesPanel } from "@/components/schedules/study-schedules-panel"
 import { StudyTopicsEditor } from "@/components/schedules/study-topics-editor"
+import { StudentWeeklyEtutDialog } from "@/components/schedules/student-weekly-etut-dialog"
 import { StudyTopicHistory } from "@/components/schedules/study-topic-history"
 import {
   EmptyState,
@@ -989,6 +990,7 @@ export function StudyGroupsPanel({
   const [exporting, setExporting] = useState(false)
   /** Excel: gün seçilirse o günün ÖÇG panosu, "Tüm gruplar" ise grup listesi */
   const [exportOpen, setExportOpen] = useState(false)
+  const [weeklyOpen, setWeeklyOpen] = useState(false)
   const [boardDay, setBoardDay] = useState<number | null>(null)
   const downloadDailyBoard = async (day: number) => {
     setBoardDay(day)
@@ -1077,7 +1079,16 @@ export function StudyGroupsPanel({
               },
             ]}
           />
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setWeeklyOpen(true)}
+              title="Öğrencilerin haftalık etüt programını sınıf sınıf Excel olarak indir"
+            >
+              <CalendarDays className="h-4 w-4" />
+              Öğrenci programı
+            </Button>
             {view !== "history" && (
               <Button
                 size="sm"
@@ -1962,6 +1973,8 @@ export function StudyGroupsPanel({
           </div>
         </DialogContent>
       </Dialog>
+
+      {weeklyOpen && <StudentWeeklyEtutDialog onClose={() => setWeeklyOpen(false)} />}
 
       <Dialog open={exportOpen} onOpenChange={(open) => boardDay === null && !exporting && setExportOpen(open)}>
         <DialogContent className="sm:max-w-sm">

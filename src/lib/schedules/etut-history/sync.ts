@@ -320,12 +320,10 @@ async function resolveStudents(db: Client, occurrences: Occurrence[]) {
   }
 }
 
-/** Etüt saatlerini o saatin öğrencilerine yazar; var olan kayıtlara dokunmaz (tekil anahtar). */
-async function writeOccurrences(db: Client, occurrences: Occurrence[]): Promise<number> {
-  let written = 0
-  if (occurrences.length === 0) return 0
+/** Etüt saatlerini o saatin öğrencilerine açar (öğrenci başına bir satır). */
+async function occurrenceRows(db: Client, occurrences: Occurrence[]) {
   const studentsOf = await resolveStudents(db, occurrences)
-  const rows = occurrences.flatMap(({ slot, isoDate }) =>
+  return occurrences.flatMap(({ slot, isoDate }) =>
     studentsOf(slot).map((studentId) => ({
       studentId,
       date: dateColumn(isoDate),
@@ -343,6 +341,13 @@ async function writeOccurrences(db: Client, occurrences: Occurrence[]): Promise<
       room: slot.room,
     }))
   )
+}
+
+/** Etüt saatlerini o saatin öğrencilerine yazar; var olan kayıtlara dokunmaz (tekil anahtar). */
+async function writeOccurrences(db: Client, occurrences: Occurrence[]): Promise<number> {
+  let written = 0
+  if (occurrences.length === 0) return 0
+  const rows = await occurrenceRows(db, occurrences)
   for (let i = 0; i < rows.length; i += 1000) {
     const res = await db.etutHistory.createMany({ data: rows.slice(i, i + 1000), skipDuplicates: true })
     written += res.count
@@ -380,6 +385,33 @@ export async function snapshotRunningStudySessions(
     db,
     slots.map((slot) => ({ slot, isoDate: today }))
   )
+}
+
+/**
+ * Aralıkta henüz bitmemiş etütler, programın şu anki hâliyle öğrenci bazında (yazmaz, yalnızca okur).
+ * `recorded`: geçmişe zaten yazılmış etütler ("sourceId|YYYY-AA-GG"), ör. konusu etüt sırasında değişenler.
+ */
+export async function plannedEtutRows(
+  db: Client,
+  fromIso: string,
+  toIso: string,
+  recorded: Set<string>,
+  now: Date = new Date()
+) {
+  const today = isoDateTR(now)
+  const start = fromIso > today ? fromIso : today
+  if (toIso < start) return []
+  const [slots, isSchoolDay] = await Promise.all([loadSlots(db), loadDayFilter(db, start, toIso)])
+  const occurrences: Occurrence[] = []
+  for (let day = start; day <= toIso; day = addDays(day, 1)) {
+    if (!isSchoolDay(day)) continue
+    const dow = isoDayOfWeek(day)
+    for (const slot of slots) {
+      if (slot.dayOfWeek !== dow || trInstant(day, slot.endTime) <= now) continue
+      if (!recorded.has(`${slot.sourceId}|${day}`)) occurrences.push({ slot, isoDate: day })
+    }
+  }
+  return occurrences.length ? occurrenceRows(db, occurrences) : []
 }
 
 export type EtutSyncResult = { from: Date; to: Date; slots: number; written: number }
