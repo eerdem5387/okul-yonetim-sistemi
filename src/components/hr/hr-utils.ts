@@ -72,3 +72,9 @@ export function isHrAdminClient(): boolean {
   const department = localStorage.getItem("staff_department")
   return department === "SUPER_ADMIN" || department === "MUDUR" || department === "MUDUR_YARDIMCISI"
 }
+
+/** Sunucudaki `canManageLeaves` ile aynı: HR yöneticileri + kurucu */
+export function canManageLeavesClient(): boolean {
+  if (typeof window === "undefined") return false
+  return isHrAdminClient() || localStorage.getItem("staff_department") === "KURUCU"
+}

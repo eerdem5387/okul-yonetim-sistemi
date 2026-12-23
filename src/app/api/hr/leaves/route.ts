@@ -19,8 +19,8 @@ export async function GET(request: NextRequest) {
   const fromStr = sp.get("from")
   const toStr = sp.get("to")
 
-  // Admin değilse sadece kendi izinlerini görebilir
-  const staffId = actor.isAdmin ? requestedStaffId : actor.staffId
+  // İzin yönetme yetkisi yoksa sadece kendi izinlerini görebilir
+  const staffId = actor.canManageLeaves ? requestedStaffId : actor.staffId
 
   const leaves = await listLeaves({
     staffId,

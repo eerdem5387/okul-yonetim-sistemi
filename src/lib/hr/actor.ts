@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server"
 import type { StaffDepartment } from "@prisma/client"
 import { readBearerToken, verifySessionToken } from "@/lib/auth/session-token"
 import { prisma } from "@/lib/prisma"
-import { isHrAdmin } from "./constants"
+import { canManageLeaves, isHrAdmin } from "./constants"
 
 export interface StaffActor {
   staffId: string
@@ -10,6 +10,8 @@ export interface StaffActor {
   firstName: string
   lastName: string
   isAdmin: boolean
+  /** Tüm izinleri görüp karara bağlayabilir (HR yöneticileri + kurucu) */
+  canManageLeaves: boolean
   isTeacher: boolean
 }
 
@@ -42,6 +44,7 @@ export async function resolveStaffActor(request: NextRequest): Promise<StaffActo
     firstName: staff.firstName,
     lastName: staff.lastName,
     isAdmin: isHrAdmin(staff.department),
+    canManageLeaves: canManageLeaves(staff.department),
     isTeacher: staff.department === "OGRETMEN",
   }
 }

@@ -1,16 +1,16 @@
 import { NextRequest, NextResponse } from "next/server"
-import { resolveStaffActor, requireAdmin } from "@/lib/hr/actor"
+import { resolveStaffActor } from "@/lib/hr/actor"
 import { decideLeave, deleteLeave, getLeaveById } from "@/lib/hr/leaves"
 
 export const dynamic = "force-dynamic"
 
 type RouteContext = { params: Promise<{ id: string }> }
 
-/** PATCH /api/hr/leaves/[id] - admin onay/red */
+/** PATCH /api/hr/leaves/[id] - yönetim ve kurucu onay/red */
 export async function PATCH(request: NextRequest, context: RouteContext) {
   const actor = await resolveStaffActor(request)
   if (!actor) return NextResponse.json({ error: "Yetkisiz" }, { status: 401 })
-  if (!requireAdmin(actor)) {
+  if (!actor.canManageLeaves) {
     return NextResponse.json({ error: "Bu işlem için yetkiniz yok" }, { status: 403 })
   }
 

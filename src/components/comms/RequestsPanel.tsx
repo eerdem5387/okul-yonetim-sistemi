@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { notify } from "@/lib/notify"
-import { isHrAdminClient } from "@/components/hr/hr-utils"
+import { canManageLeavesClient } from "@/components/hr/hr-utils"
 import { formatCommsDate, REQUEST_STATUS_LABEL } from "@/lib/comms/labels"
 import { analyzeTemplate, formatFills, missingFills, type FillValues } from "@/lib/comms/placeholders"
 import { AttachmentList, AttachmentPicker } from "./Attachments"
@@ -170,7 +170,7 @@ export function RequestsPanel({
             ) : null}
           </div>
         </div>
-        {canApprove && isHrAdminClient() ? (
+        {canApprove && canManageLeavesClient() ? (
           <p className="text-xs text-slate-500">
             Personelin “İzinlerim” ekranından gönderdiği izin talepleri burada değil,{" "}
             <Link href="/personel/izinler" className="font-semibold text-blue-700 underline">

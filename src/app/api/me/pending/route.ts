@@ -33,13 +33,13 @@ export async function GET(request: NextRequest) {
       : 0,
     panel.ok ? prisma.scheduleApproval.count({ where: { status: "PENDING" } }) : 0,
     clubs.ok ? prisma.clubMembershipRequest.count({ where: { status: "PENDING" } }) : 0,
-    actor.isAdmin ? prisma.staffLeave.count({ where: { status: "PENDING" } }) : 0,
+    actor.canManageLeaves ? prisma.staffLeave.count({ where: { status: "PENDING" } }) : 0,
   ])
 
   if (slot) items.push({ key: "expense", label: "Onayınızı bekleyen harcama talepleri", count: expense, href: "/finans/talepler" })
   if (panel.ok) items.push({ key: "schedules", label: "Onay bekleyen ders programları", count: schedules, href: "/onay-paneli" })
   if (clubs.ok) items.push({ key: "clubs", label: "Kulüp üyelik başvuruları", count: memberships, href: "/clubs/uye-onaylari" })
-  if (actor.isAdmin) items.push({ key: "leaves", label: "Onay bekleyen izin talepleri", count: leaves, href: "/personel/izinler" })
+  if (actor.canManageLeaves) items.push({ key: "leaves", label: "Onay bekleyen izin talepleri", count: leaves, href: "/personel/izinler" })
 
   return NextResponse.json({ items })
 }

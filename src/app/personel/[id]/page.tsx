@@ -52,6 +52,7 @@ import {
   departmentLabel,
   formatDate,
   getAuthHeaders,
+  canManageLeavesClient,
   isHrAdminClient,
 } from "@/components/hr/hr-utils"
 import {
@@ -124,6 +125,7 @@ export default function StaffDetailPage() {
   const canViewAudit = checkNavPermission(permState, "audit_log", "view", false)
 
   const [isAdmin, setIsAdmin] = useState(false)
+  const [canLeaves, setCanLeaves] = useState(false)
   const [isSelf, setIsSelf] = useState(false)
   const [canEditRetention, setCanEditRetention] = useState(false)
   const [canViewRetention, setCanViewRetention] = useState(false)
@@ -131,6 +133,7 @@ export default function StaffDetailPage() {
   useEffect(() => {
     if (typeof window === "undefined") return
     setIsAdmin(isHrAdminClient())
+    setCanLeaves(canManageLeavesClient())
     const me = localStorage.getItem("staff_id")
     setIsSelf(me === staffId)
     fetchPermissionsMe().then((perms) => {
@@ -495,7 +498,7 @@ export default function StaffDetailPage() {
               <LeaveApprovalRow
                 key={l.id}
                 leave={l}
-                isAdmin={isAdmin}
+                isAdmin={canLeaves}
                 onChanged={() => {
                   void loadLeaves()
                   void loadDashboard()

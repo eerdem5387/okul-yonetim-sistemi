@@ -7,7 +7,7 @@ import type { LeaveStatus } from "@prisma/client"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { LeaveApprovalRow, type LeaveItem } from "@/components/hr/LeaveApprovalRow"
 import { LeaveMonthCalendar } from "@/components/hr/LeaveMonthCalendar"
-import { getAuthHeaders, isHrAdminClient } from "@/components/hr/hr-utils"
+import { getAuthHeaders, canManageLeavesClient } from "@/components/hr/hr-utils"
 
 export default function HrLeavesPage() {
   const router = useRouter()
@@ -19,7 +19,7 @@ export default function HrLeavesPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return
-    if (!isHrAdminClient()) {
+    if (!canManageLeavesClient()) {
       router.replace("/personel")
       return
     }

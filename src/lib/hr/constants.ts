@@ -1,7 +1,7 @@
 import type { StaffDepartment, LeaveType } from "@prisma/client"
 
 /**
- * HR yönetimi (izin onayı, nöbet atama, yönetici notları) için yetkili departmanlar.
+ * HR yönetimi (nöbet atama, yönetici notları) için yetkili departmanlar.
  * SUPER_ADMIN: sistem yöneticisi
  * MUDUR / MUDUR_YARDIMCISI: üst yönetim
  */
@@ -13,6 +13,11 @@ export const HR_ADMIN_DEPARTMENTS: StaffDepartment[] = [
 
 export function isHrAdmin(department: StaffDepartment): boolean {
   return HR_ADMIN_DEPARTMENTS.includes(department)
+}
+
+/** Tüm izinleri görme ve onaylama/reddetme: HR yöneticileri + kurucu (diğer HR işlemleri kurucuya açılmaz) */
+export function canManageLeaves(department: StaffDepartment): boolean {
+  return isHrAdmin(department) || department === "KURUCU"
 }
 
 export const STAFF_DEPARTMENT_LABELS: Record<StaffDepartment, string> = {
