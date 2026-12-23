@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { requireStaffAccess } from "@/lib/auth/api-guard"
 import { prisma } from "@/lib/prisma"
-import { HOST_ERROR, getHostAccess } from "@/lib/randevularim/server"
+import { HOST_ERROR, getRenewalHosts } from "@/lib/randevularim/server"
 import { isPastDay, validateAppointment, type AppointmentsResponse, type WaitingStudentDto } from "@/lib/renewal-appointments/rules"
 import { OPEN_APPOINTMENT_ERROR, appointmentInclude, hasOtherOpenAppointment, resolveHost, toAppointmentDto } from "@/lib/renewal-appointments/server"
 import { parseStudentGradeLevel } from "@/lib/student-grade-level"
@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
     const { target, renewedStudentIds, futureYearOnlyNewRegistrationStudentIds } = await getRenewalTargetContext(prisma)
     if (!target) return NextResponse.json({ period: null, appointments: [], waiting: [], hosts: [] } satisfies AppointmentsResponse)
 
-    const [rows, students, { hosts }] = await Promise.all([
+    const [rows, students, hosts] = await Promise.all([
       prisma.renewalAppointment.findMany({
         where: { periodLabel: target.label, student: { leftAt: null } },
         include: appointmentInclude,
@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
           motherName: true, motherPhone: true, fatherName: true, fatherPhone: true,
         },
       }),
-      getHostAccess(auth.value),
+      getRenewalHosts(request, auth.value),
     ])
 
     const open = new Set(rows.filter((r) => r.status === "PLANLANDI").map((r) => r.studentId))
@@ -73,7 +73,7 @@ export async function POST(request: NextRequest) {
     if (!valid.ok) return NextResponse.json({ error: valid.error }, { status: 400 })
     if (isPastDay(valid.data.appointmentAt)) return NextResponse.json({ error: "Geçmiş bir güne randevu verilemez, tarihi kontrol edin" }, { status: 400 })
 
-    const host = resolveHost(body, valid.data.meetWith, (await getHostAccess(auth.value)).hosts)
+    const host = resolveHost(body, valid.data.meetWith, await getRenewalHosts(request, auth.value))
     if (!host) return NextResponse.json({ error: HOST_ERROR }, { status: 403 })
 
     const [{ target, renewedStudentIds }, student] = await Promise.all([

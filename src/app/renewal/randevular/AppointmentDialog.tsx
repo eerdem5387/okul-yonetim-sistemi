@@ -188,31 +188,21 @@ export function AppointmentDialog({
           )}
           <div className="space-y-1">
             <Label htmlFor="appointment-meet">Görüşecek kişi{hostRequired && " *"}</Label>
-            {hostOptions.length > 0 && (
-              <select
-                id="appointment-meet"
-                required={hostRequired}
-                className={`${secimSinifi} w-full`}
-                value={form.hostId}
-                onChange={(e) => set({ hostId: e.target.value, meetWith: "" })}
-              >
-                <option value="">{hostRequired ? "Seçin" : "Listede yok (elle yazın)"}</option>
-                {hostOptions.map((h) => (
-                  <option key={h.id} value={h.id}>
-                    {[h.name, h.department].filter(Boolean).join(" · ")}
-                  </option>
-                ))}
-              </select>
-            )}
-            {!form.hostId && !hostRequired && (
-              <Input
-                id={hostOptions.length ? undefined : "appointment-meet"}
-                aria-label="Görüşecek kişinin adı"
-                maxLength={120}
-                value={form.meetWith}
-                onChange={(e) => set({ meetWith: e.target.value })}
-              />
-            )}
+            <select
+              id="appointment-meet"
+              required={hostRequired}
+              className={`${secimSinifi} w-full`}
+              value={form.hostId}
+              onChange={(e) => set({ hostId: e.target.value, meetWith: "" })}
+            >
+              <option value="">{hostRequired ? "Seçin" : form.meetWith || "Seçilmedi"}</option>
+              {hostOptions.map((h) => (
+                <option key={h.id} value={h.id}>
+                  {[h.name, h.department].filter(Boolean).join(" · ")}
+                </option>
+              ))}
+            </select>
+            {hostOptions.length === 0 && <p className="text-xs text-gray-500">Liste boş: önce Yetkilendirme sayfasından Randevularım yetkisi verin.</p>}
             {form.hostId && (
               <p className="text-xs text-gray-500">Randevu bu kişinin Randevularım sayfasında da görünür.</p>
             )}

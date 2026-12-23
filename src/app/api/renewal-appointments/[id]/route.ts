@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import type { Prisma } from "@prisma/client"
 import { requireStaffAccess } from "@/lib/auth/api-guard"
 import { prisma } from "@/lib/prisma"
-import { HOST_ERROR, getHostAccess } from "@/lib/randevularim/server"
+import { HOST_ERROR, getRenewalHosts } from "@/lib/randevularim/server"
 import { APPOINTMENT_STATUSES, canChangeStatus, canEditAppointment, isPastDay, validateAppointment } from "@/lib/renewal-appointments/rules"
 import { OPEN_APPOINTMENT_ERROR, hasOtherOpenAppointment, resolveHost } from "@/lib/renewal-appointments/server"
 
@@ -15,7 +15,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const { id } = await params
   try {
     const body = await request.json().catch(() => null)
-    const { hosts } = await getHostAccess(auth.value)
+    const hosts = await getRenewalHosts(request, auth.value)
     const failure = await prisma.$transaction(async (tx) => {
       const found = await tx.renewalAppointment.findUnique({ where: { id }, select: { studentId: true, periodLabel: true } })
       if (!found) return fail("Randevu bulunamadı", 404)
