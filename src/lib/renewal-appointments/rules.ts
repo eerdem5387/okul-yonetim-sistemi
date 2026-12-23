@@ -23,7 +23,18 @@ export const PARENT_RELATION_LABELS: Record<AppointmentParentRelation, string> =
 /** Adına randevu verilebilecek kişi ("Randevularım" modülünün yetkilisi) */
 export type AppointmentHost = { id: string; name: string; department: string }
 
-export type AppointmentDto = {
+/** Görüşmenin sonucu ve varsa önceki / devam görüşmesi (kayıt yenileme ve Randevularım ortak) */
+export type AppointmentResult = {
+  /** GELDI: görüşme sonucu, GELMEDI: gelmeme nedeni, IPTAL: iptal nedeni */
+  resultNote: string | null
+  resultByName: string | null
+  /** Bu randevu bir görüşmenin devamıysa o görüşme */
+  previous: { appointmentAt: string; status: AppointmentStatus; resultNote: string | null } | null
+  /** Bu görüşmeden sonra verilen yeni randevunun zamanı */
+  nextAt: string | null
+}
+
+export type AppointmentDto = AppointmentResult & {
   id: string
   studentId: string
   studentName: string
@@ -122,4 +133,58 @@ export function weekRange(day: string): { from: string; to: string } {
   const monday = d.getTime() - ((d.getUTCDay() + 6) % 7) * 86_400_000
   const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10)
   return { from: iso(monday), to: iso(monday + 6 * 86_400_000) }
+}
+
+/** Tek dokunuşla seçilen gelmeme nedenleri; serbest metin de yazılabilir */
+export const NO_SHOW_REASONS = ["Haber vermeden gelmedi", "Telefonla ulaşılamadı", "Hastalık ya da acil durum", "İş yoğunluğu", "Randevuyu unuttu", "Görüşmekten vazgeçti"] as const
+
+export const RESULT_NOTE_MAX = 2000
+
+export type ResultFields = {
+  status: Exclude<AppointmentStatus, "PLANLANDI">
+  resultNote: string | null
+  /** Aynı kişiyle ileri tarihli yeni randevu */
+  followUpAt: Date | null
+}
+
+/**
+ * Sonuç girişi: Geldi'de görüşme notu, Gelmedi'de neden zorunlu; ikisinde de yeni randevu verilebilir.
+ * `resultNote` göndermeyen eski mobil sürümler yalnızca durumu değiştirebilir.
+ */
+export function validateResult(input: unknown, now: Date = new Date()): { ok: true; data: ResultFields } | { ok: false; error: string } {
+  const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>
+  const status = APPOINTMENT_STATUSES.find((s) => s === o.status)
+  if (!status || status === "PLANLANDI") return { ok: false, error: "Geçersiz durum" }
+  const resultNote = text(o.resultNote, RESULT_NOTE_MAX) || null
+  if (o.resultNote !== undefined && !resultNote && status !== "IPTAL")
+    return { ok: false, error: status === "GELDI" ? "Görüşme sonucunu yazın" : "Gelmeme nedenini yazın" }
+  let followUpAt: Date | null = null
+  if (o.followUp != null) {
+    if (status === "IPTAL") return { ok: false, error: "İptal edilen randevuya devam görüşmesi eklenemez" }
+    const f = (typeof o.followUp === "object" ? o.followUp : {}) as Record<string, unknown>
+    followUpAt = parseAppointmentTime(f.date, f.time)
+    if (!followUpAt) return { ok: false, error: "Yeni görüşme için geçerli bir tarih ve saat girin" }
+    if (followUpAt.getTime() <= now.getTime()) return { ok: false, error: "Yeni görüşme ileri bir tarih ve saatte olmalı" }
+  }
+  return { ok: true, data: { status, resultNote, followUpAt } }
+}
+
+/** Sonuç planlı randevuya girilir; girilmiş sonucun notu sonradan tamamlanabilir ya da düzeltilebilir. */
+export const canSetResult = (from: AppointmentStatus, to: AppointmentStatus): boolean => from === "PLANLANDI" || from === to
+
+type ChainRow = { id: string; previousId: string | null; status: AppointmentStatus; appointmentAt: Date; resultNote: string | null; resultByName: string | null }
+
+/** Randevuları önceki ve devam görüşmelerine bağlar. */
+export function resultLinker(rows: readonly ChainRow[]): (r: ChainRow) => AppointmentResult {
+  const byId = new Map(rows.map((r) => [r.id, r]))
+  const next = new Map(rows.filter((r) => r.previousId && r.status !== "IPTAL").map((r) => [r.previousId!, r]))
+  return (r) => {
+    const prev = r.previousId ? byId.get(r.previousId) : undefined
+    return {
+      resultNote: r.resultNote,
+      resultByName: r.resultByName,
+      previous: prev ? { appointmentAt: prev.appointmentAt.toISOString(), status: prev.status, resultNote: prev.resultNote } : null,
+      nextAt: next.get(r.id)?.appointmentAt.toISOString() ?? null,
+    }
+  }
 }

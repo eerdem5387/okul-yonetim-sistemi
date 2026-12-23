@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { requireStaffAccess } from "@/lib/auth/api-guard"
 import { prisma } from "@/lib/prisma"
 import { HOST_ERROR, getRenewalHosts } from "@/lib/randevularim/server"
-import { isPastDay, validateAppointment, type AppointmentsResponse, type WaitingStudentDto } from "@/lib/renewal-appointments/rules"
+import { notifyHost, zamanMetni } from "@/lib/randevularim/notify"
+import { isPastDay, resultLinker, validateAppointment, type AppointmentsResponse, type WaitingStudentDto } from "@/lib/renewal-appointments/rules"
 import { OPEN_APPOINTMENT_ERROR, appointmentInclude, hasOtherOpenAppointment, resolveHost, toAppointmentDto } from "@/lib/renewal-appointments/server"
 import { parseStudentGradeLevel } from "@/lib/student-grade-level"
 import { getRenewalTargetContext } from "@/lib/student-registration-meta"
@@ -40,9 +41,10 @@ export async function GET(request: NextRequest) {
     const last = new Map<string, WaitingStudentDto["last"]>()
     for (const r of rows) last.set(r.studentId, { status: r.status, appointmentAt: r.appointmentAt.toISOString() })
 
+    const result = resultLinker(rows)
     const body: AppointmentsResponse = {
       period: target.label,
-      appointments: rows.map((r) => toAppointmentDto(r, auth.value.staffId, renewedStudentIds)),
+      appointments: rows.map((r) => toAppointmentDto(r, auth.value.staffId, renewedStudentIds, result(r))),
       hosts,
       waiting: students
         .filter(
@@ -78,7 +80,7 @@ export async function POST(request: NextRequest) {
 
     const [{ target, renewedStudentIds }, student] = await Promise.all([
       getRenewalTargetContext(prisma),
-      prisma.student.findFirst({ where: { id: studentId }, select: { id: true, grade: true } }),
+      prisma.student.findFirst({ where: { id: studentId }, select: { id: true, grade: true, firstName: true, lastName: true } }),
     ])
     if (!target) return NextResponse.json({ error: "Açık bir kayıt yenileme dönemi bulunamadı" }, { status: 409 })
     if (!student) return NextResponse.json({ error: "Öğrenci bulunamadı" }, { status: 404 })
@@ -100,6 +102,7 @@ export async function POST(request: NextRequest) {
       })
     })
     if (!created) return NextResponse.json({ error: OPEN_APPOINTMENT_ERROR }, { status: 409 })
+    notifyHost(host.hostId, auth.value.staffId, "Yeni randevu", `${zamanMetni(valid.data.appointmentAt)} · ${student.firstName} ${student.lastName} (Kayıt Yenileme)`)
     return NextResponse.json(created, { status: 201 })
   } catch (error) {
     console.error("Error creating renewal appointment:", error)

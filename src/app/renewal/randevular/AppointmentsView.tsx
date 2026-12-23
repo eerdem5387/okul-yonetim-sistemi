@@ -24,7 +24,8 @@ import { parseStudentGradeLevel } from "@/lib/student-grade-level"
 import { matchStudents } from "@/lib/students/match"
 import { cn } from "@/lib/utils"
 import { AppointmentDialog, type DialogTarget } from "./AppointmentDialog"
-import { PhoneLink, STATUS_STYLE, dayTitle, filterClass } from "./shared"
+import { ResultDialog, type ResultTarget } from "./ResultDialog"
+import { PhoneLink, ResultLines, STATUS_STYLE, dayTitle, filterClass } from "./shared"
 
 type Tab = "appointments" | "waiting"
 type Range = "today" | "week" | "all"
@@ -39,6 +40,7 @@ export default function AppointmentsView() {
   const [error, setError] = useState("")
   const [busyId, setBusyId] = useState("")
   const [dialog, setDialog] = useState<DialogTarget | null>(null)
+  const [resultFor, setResultFor] = useState<ResultTarget | null>(null)
   const [tab, setTab] = useState<Tab>("appointments")
   const [range, setRange] = useState<Range>("week")
   const [status, setStatus] = useState<StatusFilter>("active")
@@ -58,11 +60,14 @@ export default function AppointmentsView() {
     void load()
   }, [load])
 
-  const changeStatus = async (a: AppointmentDto, next: AppointmentStatus) => {
-    if (next === "IPTAL" && !window.confirm(`${a.studentName} için verilen randevu iptal edilsin mi?`)) return
+  const enterResult = (a: AppointmentDto, result: ResultTarget["result"], followUp = false) =>
+    setResultFor({ url: `/api/renewal-appointments/${a.id}`, result, followUp, appointment: a })
+
+  const undoResult = async (a: AppointmentDto) => {
+    if (a.resultNote && !window.confirm("Randevu yeniden planlandı olacak ve yazılan not silinecek. Devam edilsin mi?")) return
     setBusyId(a.id)
     try {
-      await istek(`/api/renewal-appointments/${a.id}`, "PATCH", { status: next })
+      await istek(`/api/renewal-appointments/${a.id}`, "PATCH", { status: "PLANLANDI" })
       await load()
     } catch (e) {
       notify(hataMesaji(e), "error")
@@ -142,24 +147,29 @@ export default function AppointmentsView() {
 
   const actions = (a: AppointmentDto) => {
     const busy = busyId === a.id
-    const undo = (
-      <Button variant="ghost" size="sm" disabled={busy} onClick={() => void changeStatus(a, "PLANLANDI")}>
+    const undo = !a.nextAt && (
+      <Button variant="ghost" size="sm" disabled={busy} onClick={() => void undoResult(a)}>
         <Undo2 className="mr-1 h-4 w-4" /> Geri al
+      </Button>
+    )
+    const editNote = a.status !== "PLANLANDI" && (
+      <Button variant="ghost" size="sm" disabled={busy} onClick={() => enterResult(a, a.status as ResultTarget["result"])}>
+        <Pencil className="mr-1 h-4 w-4" /> {a.resultNote ? "Notu düzenle" : "Not ekle"}
       </Button>
     )
     if (a.status === "PLANLANDI") {
       return (
         <>
-          <Button size="sm" disabled={busy} onClick={() => void changeStatus(a, "GELDI")}>
+          <Button size="sm" disabled={busy} onClick={() => enterResult(a, "GELDI")}>
             <Check className="mr-1 h-4 w-4" /> Geldi
           </Button>
-          <Button variant="outline" size="sm" disabled={busy} onClick={() => void changeStatus(a, "GELMEDI")}>
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => enterResult(a, "GELMEDI")}>
             Gelmedi
           </Button>
           <Button variant="ghost" size="sm" disabled={busy} aria-label={`${a.studentName} randevusunu düzenle`} title="Düzenle" onClick={() => setDialog({ appointment: a })}>
             <Pencil className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="sm" disabled={busy} aria-label={`${a.studentName} randevusunu iptal et`} title="İptal et" onClick={() => void changeStatus(a, "IPTAL")}>
+          <Button variant="ghost" size="sm" disabled={busy} aria-label={`${a.studentName} randevusunu iptal et`} title="İptal et" onClick={() => enterResult(a, "IPTAL")}>
             <X className="h-4 w-4 text-red-600" />
           </Button>
         </>
@@ -173,6 +183,7 @@ export default function AppointmentsView() {
           <Button size="sm" onClick={() => router.push(`/renewal?studentId=${encodeURIComponent(a.studentId)}`)}>
             Yenilemeye Geç <ArrowRight className="ml-1 h-4 w-4" />
           </Button>
+          {editNote}
           {undo}
         </>
       )
@@ -182,10 +193,11 @@ export default function AppointmentsView() {
     return (
       <>
         {a.status === "GELMEDI" && (
-          <Button variant="outline" size="sm" disabled={busy} onClick={() => setDialog({ appointment: a })}>
-            <CalendarClock className="mr-1 h-4 w-4" /> Ertele
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => enterResult(a, "GELMEDI", true)}>
+            <CalendarClock className="mr-1 h-4 w-4" /> Yeni görüşme ayarla
           </Button>
         )}
+        {editNote}
         {undo}
       </>
     )
@@ -308,6 +320,7 @@ export default function AppointmentsView() {
                                   {PARENT_RELATION_LABELS[a.parentRelation]}: {a.parentName} · <PhoneLink phone={a.parentPhone} />
                                 </p>
                                 {a.note && <p className="mt-1 whitespace-pre-line text-gray-700">{a.note}</p>}
+                                <ResultLines a={a} />
                                 <p className="mt-0.5 text-xs text-gray-500">
                                   {[a.meetWith && `Görüşecek: ${a.meetWith}`, a.createdByName && `Randevuyu veren: ${a.createdByName}`].filter(Boolean).join(" · ")}
                                 </p>
@@ -358,6 +371,17 @@ export default function AppointmentsView() {
         </>
       )}
 
+      {resultFor && (
+        <ResultDialog
+          target={resultFor}
+          planned={appointments}
+          onClose={() => setResultFor(null)}
+          onSaved={() => {
+            setResultFor(null)
+            void load()
+          }}
+        />
+      )}
       {dialog && (
         <AppointmentDialog
           target={dialog}

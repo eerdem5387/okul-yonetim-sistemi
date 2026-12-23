@@ -16,6 +16,10 @@
     {
       "path": "/api/cron/attendance-reminders",
       "schedule": "*/10 5-16 * * 1-6"
+    },
+    {
+      "path": "/api/cron/randevu-reminders",
+      "schedule": "*/10 4-19 * * *"
     }
   ]
 }

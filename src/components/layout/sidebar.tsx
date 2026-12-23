@@ -57,7 +57,7 @@ const allNavigation = [
   // Rehberlik personelinin ana sayfası kendi panosudur
   { name: "Ana Sayfa", href: "/rehberlik", icon: LayoutDashboard, roles: ["counselor", "head_counselor"], strictRoles: true },
   { name: "Finans", href: "/finans", icon: Wallet, roles: ["admin", "principal"], permission: "finance.view" },
-  // Randevularım: yalnızca yetkilendirilen personel (aday, teklif, veli ve kayıt yenileme randevuları)
+  // Randevularım: yalnızca yetkilendirilen personel (aday, teklif, veli ve kayıt yenileme randevuları, veli görüşmeleri)
   { name: "Randevularım", href: "/randevularim", icon: Calendar, roles: [] as string[], permission: "randevularim.view" },
   { name: "Kayıt Yenileme Randevuları", href: "/randevularim/kayit-yenileme", icon: Calendar, roles: [] as string[], permission: "randevularim.view" },
   { name: "İç Haberleşme", href: "/mesajlar", icon: MessageSquare, roles: ["admin", "principal", "student_affairs", "counselor", "head_counselor", "teacher"] },
@@ -72,7 +72,7 @@ const allNavigation = [
   // 4b. Aday Öğrenci Tespiti
   { name: "Aday Öğrenci Tespiti", href: "/aday-ogrenci-tespiti", icon: Contact, roles: ["admin", "principal", "student_affairs", "head_counselor"], anyPermission: ["aday_tespit.view", "randevularim.view"] },
   // 5. Veli Görüşmeleri
-  { name: "Veli Görüşmeleri", href: "/yonetim/parent-meetings", icon: MessageSquare, roles: ["admin", "principal", "student_affairs"], excludeRoles: ["counselor", "head_counselor"] },
+  { name: "Veli Görüşmeleri", href: "/yonetim/parent-meetings", icon: MessageSquare, roles: ["admin", "principal", "student_affairs"], excludeRoles: ["counselor", "head_counselor"], anyPermission: ["parent_meetings.view", "randevularim.view"] },
   // Rehberlik: görüşme ekleyip düzenledikleri kendi ekranları
   { name: "Veli Görüşmeleri", href: "/rehberlik/veli-gorusmeleri", icon: MessageSquare, roles: ["counselor", "head_counselor"], strictRoles: true },
   // Erken uyarı: risk puanı yüksek öğrenciler ve sınıf karşılaştırması

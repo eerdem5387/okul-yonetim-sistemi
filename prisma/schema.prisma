@@ -277,6 +277,12 @@ model RenewalAppointment {
   hostId         String?
   note           String?
   status         RenewalAppointmentStatus @default(PLANLANDI)
+  /// GELDI: görüşme sonucu, GELMEDI: gelmeme nedeni, IPTAL: iptal nedeni
+  resultNote     String?
+  resultAt       DateTime?
+  resultByName   String?
+  /// Bu randevu hangi görüşmenin devamı olarak verildi
+  previousId     String?
   createdById    String?
   createdByName  String?
   createdAt      DateTime                 @default(now())
@@ -287,6 +293,7 @@ model RenewalAppointment {
   @@index([periodLabel, appointmentAt])
   @@index([studentId, periodLabel])
   @@index([hostId, appointmentAt])
+  @@index([previousId])
   @@map("renewal_appointments")
 }
 
@@ -304,6 +311,8 @@ model StaffAppointment {
   /// Randevunun sahibi (görüşmeyi yapacak personel)
   hostId        String
   hostName      String
+  /// VELI: öğrenci listeden seçildiyse; görüşme sonucu öğrencinin Veli Görüşmeleri'ne işlenir
+  studentId     String?
   studentName   String
   grade         String?
   parentName    String
@@ -311,6 +320,12 @@ model StaffAppointment {
   appointmentAt DateTime
   note          String?
   status        RenewalAppointmentStatus @default(PLANLANDI)
+  /// GELDI: görüşme sonucu, GELMEDI: gelmeme nedeni, IPTAL: iptal nedeni
+  resultNote    String?
+  resultAt      DateTime?
+  resultByName  String?
+  /// Bu randevu hangi görüşmenin devamı olarak verildi
+  previousId    String?
   createdById   String?
   createdByName String?
   createdAt     DateTime                 @default(now())
@@ -318,6 +333,7 @@ model StaffAppointment {
 
   @@index([hostId, appointmentAt])
   @@index([appointmentAt])
+  @@index([previousId])
   @@map("staff_appointments")
 }
 
@@ -732,6 +748,8 @@ model ParentMeeting {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
   createdBy     String? // Oluşturan kullanıcı (opsiyonel)
+  /// Randevularım'daki veli randevusunun sonucu olarak açıldıysa (StaffAppointment.id)
+  appointmentId String?  @unique
 
   // Relations
   student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)

@@ -57,3 +57,11 @@ async function listHosts(onlyId?: string): Promise<AppointmentHost[]> {
 }
 
 export const HOST_ERROR = "Bu kişi adına randevu oluşturamazsınız. Görüşecek kişiyi yeniden seçin."
+
+export const STUDENT_ERROR = "Seçilen öğrenci bulunamadı. Öğrenciyi listeden yeniden seçin."
+
+/** Öğrenci bağı yalnızca veli görüşmesinde ve kayıtlı öğrenciyle kurulur. */
+export async function isValidStudent(category: string, studentId: string | null): Promise<boolean> {
+  if (!studentId) return true
+  return category === "VELI" && !!(await prisma.student.findFirst({ where: { id: studentId }, select: { id: true } }))
+}

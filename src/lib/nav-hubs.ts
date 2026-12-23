@@ -46,6 +46,9 @@ export const NAV_HUBS: NavHub[] = [
       { href: "/aday-ogrenci-tespiti", label: "Aday Öğrenci Tespiti" },
       { href: "/teklif-gorusmeleri", label: "Teklif Görüşmeleri" },
       { href: "/randevularim/kayit-yenileme", label: "Kayıt Yenileme Randevuları" },
+      // Randevularım yetkisi olmayanlarda "Görüşmeler" grubunda kalır
+      { href: "/rehberlik/veli-gorusmeleri", label: "Veli Görüşmeleri" },
+      { href: "/yonetim/parent-meetings", label: "Veli Görüşmeleri" },
     ],
   },
   {
@@ -105,17 +108,16 @@ export const NAV_HUBS: NavHub[] = [
   },
 ]
 
-const HUB_BY_HREF = new Map<string, NavHub>()
-for (const hub of NAV_HUBS) for (const tab of hub.tabs) HUB_BY_HREF.set(tab.href, hub)
-
-/** Bir menü sayfasının, kullanıcının görebildiği sayfalara göre bağlı olduğu grup (yoksa tek başına menü öğesidir). */
+/**
+ * Bir menü sayfasının, kullanıcının görebildiği sayfalara göre bağlı olduğu grup (yoksa tek başına menü
+ * öğesidir). Sayfa iki grupta da varsa kurulabilen ilk grup geçerlidir.
+ */
 export function hubOfHref(href: string, visibleHrefs: readonly string[]): NavHub | undefined {
-  const hub = HUB_BY_HREF.get(href)
-  return hub?.requires && !visibleHrefs.includes(hub.requires) ? undefined : hub
+  return NAV_HUBS.find((hub) => hub.tabs.some((tab) => tab.href === href) && (!hub.requires || visibleHrefs.includes(hub.requires)))
 }
 
 export function hubTabLabel(href: string): string | undefined {
-  return HUB_BY_HREF.get(href)?.tabs.find((tab) => tab.href === href)?.label
+  return NAV_HUBS.flatMap((hub) => hub.tabs).find((tab) => tab.href === href)?.label
 }
 
 /** Adres bu sayfaya mı ait (alt sayfaları dahil)? */

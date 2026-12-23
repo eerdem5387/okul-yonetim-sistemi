@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client"
-import type { AppointmentDto, AppointmentHost, AppointmentParentRelation } from "./rules"
+import type { AppointmentDto, AppointmentHost, AppointmentParentRelation, AppointmentResult } from "./rules"
 
 /**
  * Öğrencinin bu dönemde başka açık randevusu var mı? Öğrenci satırı kilitlenir; iki kişi aynı anda
@@ -28,9 +28,11 @@ export const appointmentInclude = { student: { select: { firstName: true, lastNa
 export function toAppointmentDto(
   r: Prisma.RenewalAppointmentGetPayload<{ include: typeof appointmentInclude }>,
   actorId: string,
-  renewedStudentIds: ReadonlySet<string>
+  renewedStudentIds: ReadonlySet<string>,
+  result: AppointmentResult
 ): AppointmentDto {
   return {
+    ...result,
     id: r.id,
     studentId: r.studentId,
     studentName: `${r.student.firstName} ${r.student.lastName}`,

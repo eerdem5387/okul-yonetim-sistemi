@@ -116,6 +116,7 @@ function OwnRandevuDialog({
   const [busy, setBusy] = useState(false)
   const [form, setForm] = useState(() => ({
     hostId: editing?.hostId ?? defaultHostId,
+    studentId: editing?.studentId ?? null,
     studentName: editing?.studentName ?? "",
     grade: editing?.grade ?? "",
     parentName: editing?.parentName ?? "",
@@ -136,7 +137,7 @@ function OwnRandevuDialog({
     e.preventDefault()
     setBusy(true)
     try {
-      await istek(editing ? `/api/randevularim/${editing.id}` : "/api/randevularim", editing ? "PATCH" : "POST", { ...form, category })
+      await istek(editing ? `/api/randevularim/${editing.id}` : "/api/randevularim", editing ? "PATCH" : "POST", { ...form, studentId: category === "VELI" ? form.studentId : null, category })
       notify(editing ? "Randevu güncellendi" : "Randevu oluşturuldu", "success")
       onSaved()
     } catch (err) {
@@ -167,11 +168,12 @@ function OwnRandevuDialog({
               </select>
             </div>
           )}
-          {category !== "KAYIT" && !editing && <Lookup key={category} category={category} onPick={(p) => set(p)} />}
+          {category !== "KAYIT" && !editing && <Lookup key={category} category={category} onPick={set} />}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1">
               <Label htmlFor="randevu-student">Öğrenci adı *</Label>
-              <Input id="randevu-student" required maxLength={120} value={form.studentName} onChange={(e) => set({ studentName: e.target.value })} />
+              <Input id="randevu-student" required maxLength={120} value={form.studentName} onChange={(e) => set({ studentName: e.target.value, studentId: null })} />
+              {category === "VELI" && form.studentId && <p className="text-xs text-green-700">Öğrenci kaydına bağlı: görüşme sonucu Veli Görüşmeleri’ne de işlenir.</p>}
             </div>
             <div className="space-y-1">
               <Label htmlFor="randevu-grade">Sınıf</Label>
@@ -218,7 +220,7 @@ function OwnRandevuDialog({
   )
 }
 
-type Picked = { studentName: string; grade: string; parentName: string; parentPhone: string }
+type Picked = { studentId: string | null; studentName: string; grade: string; parentName: string; parentPhone: string }
 
 /** Kayıtlı aday, teklif ya da öğrenciyi seçince form dolar; kayıtlı olmayan kişi elle yazılır */
 function Lookup({ category, onPick }: { category: Exclude<RandevuCategory, "KAYIT">; onPick: (p: Picked) => void }) {
@@ -254,7 +256,7 @@ function Lookup({ category, onPick }: { category: Exclude<RandevuCategory, "KAYI
                   type="button"
                   className="w-full px-3 py-2 text-left text-sm hover:bg-blue-50 focus:bg-blue-50 focus:outline-none"
                   onClick={() => {
-                    onPick({ studentName: k.studentName, grade: k.grade, parentName: p.name, parentPhone: p.phone })
+                    onPick({ studentId: category === "VELI" ? k.id : null, studentName: k.studentName, grade: k.grade, parentName: p.name, parentPhone: p.phone })
                     setQuery("")
                     setFound(null)
                   }}

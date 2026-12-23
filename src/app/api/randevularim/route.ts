@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { ownCategory, validateRandevu, type RandevuDto, type RandevularResponse } from "@/lib/randevularim/rules"
-import { HOST_ERROR, getHostAccess, requireRandevuAccess } from "@/lib/randevularim/server"
-import { isPastDay } from "@/lib/renewal-appointments/rules"
+import { RANDEVU_CATEGORY_LABELS, ownCategory, validateRandevu, type RandevuDto, type RandevularResponse } from "@/lib/randevularim/rules"
+import { HOST_ERROR, STUDENT_ERROR, getHostAccess, isValidStudent, requireRandevuAccess } from "@/lib/randevularim/server"
+import { notifyHost, zamanMetni } from "@/lib/randevularim/notify"
+import { isPastDay, resultLinker } from "@/lib/renewal-appointments/rules"
 import { appointmentInclude, toAppointmentDto } from "@/lib/renewal-appointments/server"
 import { getRenewalTargetContext } from "@/lib/student-registration-meta"
 
@@ -13,20 +14,28 @@ export async function GET(request: NextRequest) {
   const meId = auth.value.staffId
   try {
     const { canAssign, hosts } = await getHostAccess(auth.value)
-    const [own, renewals, { renewedStudentIds }] = await Promise.all([
+    const { target, renewedStudentIds } = await getRenewalTargetContext(prisma)
+    const [own, renewals] = await Promise.all([
       prisma.staffAppointment.findMany({ where: canAssign ? {} : { hostId: meId } }),
       prisma.renewalAppointment.findMany({
-        where: { hostId: canAssign ? { not: null } : meId, student: { leftAt: null } },
+        where: {
+          student: { leftAt: null },
+          // Görüşecek kişisi seçilmemiş randevular da görünür ki atanabilsin
+          ...(canAssign ? { OR: [{ hostId: { not: null } }, { periodLabel: target?.label ?? "" }] } : { hostId: meId }),
+        },
         include: appointmentInclude,
       }),
-      getRenewalTargetContext(prisma),
     ])
+    const ownResult = resultLinker(own)
+    const renewalResult = resultLinker(renewals)
     const appointments: RandevuDto[] = [
       ...own.map((r) => ({
+        ...ownResult(r),
         id: r.id,
         category: r.category,
         hostId: r.hostId,
         hostName: r.hostName,
+        studentId: r.studentId,
         studentName: r.studentName,
         grade: r.grade,
         parentName: r.parentName,
@@ -38,12 +47,14 @@ export async function GET(request: NextRequest) {
         renewal: null,
       })),
       ...renewals.map((r) => {
-        const renewal = toAppointmentDto(r, meId, renewedStudentIds)
+        const renewal = toAppointmentDto(r, meId, renewedStudentIds, renewalResult(r))
         return {
+          ...renewalResult(r),
           id: r.id,
           category: "KAYIT" as const,
-          hostId: r.hostId!,
+          hostId: r.hostId ?? "",
           hostName: r.meetWith ?? "",
+          studentId: r.studentId,
           studentName: renewal.studentName,
           grade: renewal.grade,
           parentName: r.parentName,
@@ -77,6 +88,8 @@ export async function POST(request: NextRequest) {
     const host = (await getHostAccess(auth.value)).hosts.find((h) => h.id === body?.hostId)
     if (!host) return NextResponse.json({ error: HOST_ERROR }, { status: 403 })
 
+    if (!(await isValidStudent(category, valid.data.studentId))) return NextResponse.json({ error: STUDENT_ERROR }, { status: 400 })
+
     const created = await prisma.staffAppointment.create({
       data: {
         ...valid.data,
@@ -88,6 +101,7 @@ export async function POST(request: NextRequest) {
       },
       select: { id: true },
     })
+    notifyHost(host.id, auth.value.staffId, "Yeni randevu", `${zamanMetni(valid.data.appointmentAt)} · ${valid.data.studentName} (${RANDEVU_CATEGORY_LABELS[category]})`)
     return NextResponse.json(created, { status: 201 })
   } catch (error) {
     console.error("Error creating staff appointment:", error)

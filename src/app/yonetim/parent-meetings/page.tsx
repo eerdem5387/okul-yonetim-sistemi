@@ -58,17 +58,6 @@ export default function YonetimParentMeetingsPage() {
   const [totalPages, setTotalPages] = useState(1)
   const [totalMeetings, setTotalMeetings] = useState(0)
 
-  // Kullanıcı rolü kontrolü - sadece admin, principal, student_affairs erişebilir
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const role = localStorage.getItem("auth_role")
-      if (role !== "admin" && role !== "principal" && role !== "student_affairs") {
-        // Yetkisiz erişim - ana sayfaya yönlendir
-        window.location.href = "/"
-      }
-    }
-  }, [])
-
   const fetchStudents = useCallback(async () => {
     try {
       const response = await fetch("/api/students?limit=1000", {
@@ -254,7 +243,7 @@ export default function YonetimParentMeetingsPage() {
             Veli Görüşmeleri Yönetimi
           </h1>
           <p className="text-gray-600 mt-1 sm:mt-2 text-xs sm:text-sm">
-            Rehberlik danışmanlarının gerçekleştirdiği veli görüşmelerini görüntüleyin ve takip edin
+            Rehberliğin kaydettiği ve randevulardan gelen veli görüşmelerini görüntüleyin
           </p>
         </div>
       </div>
@@ -357,7 +346,7 @@ export default function YonetimParentMeetingsPage() {
             </div>
             <div>
               <Label htmlFor="counselorFilter" className="text-xs sm:text-sm">
-                Rehberlik Uzmanı
+                Görüşen kişi
               </Label>
               <select
                 id="counselorFilter"
@@ -365,7 +354,7 @@ export default function YonetimParentMeetingsPage() {
                 onChange={(e) => setSelectedCounselor(e.target.value)}
                 className="w-full h-9 sm:h-10 px-3 py-2 border border-gray-300 rounded-md text-xs sm:text-sm bg-white"
               >
-                <option value="">Tüm Rehberlik Uzmanları</option>
+                <option value="">Tüm kişiler</option>
                 {counselors.map((counselor) => (
                   <option key={counselor} value={counselor}>
                     {counselor}
@@ -441,7 +430,7 @@ export default function YonetimParentMeetingsPage() {
                 Henüz görüşme kaydı bulunmamaktadır.
               </p>
               <p className="text-gray-400 text-xs mt-2 max-w-md mx-auto">
-                Rehberlik paneli üzerinden kaydedilen veli görüşmeleri burada listelenir.
+                Rehberliğin kaydettiği görüşmeler ve Randevularım’da sonucu girilen veli randevuları burada listelenir.
               </p>
             </div>
           ) : (
