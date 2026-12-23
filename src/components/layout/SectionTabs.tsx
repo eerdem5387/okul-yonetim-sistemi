@@ -16,7 +16,7 @@ export function SectionTabs() {
   const visibleHrefs = navigation.map((item) => item.href)
 
   const current = bestMatchingHref(pathname, visibleHrefs)
-  const hub = current ? hubOfHref(current) : undefined
+  const hub = current ? hubOfHref(current, visibleHrefs) : undefined
   if (!hub) return null
 
   const seenLabels = new Set<string>()

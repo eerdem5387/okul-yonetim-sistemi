@@ -2,24 +2,26 @@ import { NextRequest, NextResponse } from "next/server"
 import type { Prisma } from "@prisma/client"
 import { requireStaffAccess } from "@/lib/auth/api-guard"
 import { prisma } from "@/lib/prisma"
+import { HOST_ERROR, getHostAccess } from "@/lib/randevularim/server"
 import { APPOINTMENT_STATUSES, canChangeStatus, canEditAppointment, isPastDay, validateAppointment } from "@/lib/renewal-appointments/rules"
-import { OPEN_APPOINTMENT_ERROR, hasOtherOpenAppointment } from "@/lib/renewal-appointments/server"
+import { OPEN_APPOINTMENT_ERROR, hasOtherOpenAppointment, resolveHost } from "@/lib/renewal-appointments/server"
 
 const fail = (error: string, status: number) => ({ error, status })
 
 /** `{ status }` sonucu değiştirir; form alanları randevuyu düzenler ya da erteler. */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const auth = await requireStaffAccess(request, { module: "registrations", action: "edit" })
+  const auth = await requireStaffAccess(request, { module: "registrations", action: "edit" }, { module: "randevularim", action: "view" })
   if (!auth.ok) return auth.response
   const { id } = await params
   try {
     const body = await request.json().catch(() => null)
+    const { hosts } = await getHostAccess(auth.value)
     const failure = await prisma.$transaction(async (tx) => {
       const found = await tx.renewalAppointment.findUnique({ where: { id }, select: { studentId: true, periodLabel: true } })
       if (!found) return fail("Randevu bulunamadı", 404)
       // Kilit alındıktan sonra güncel durum okunur
       const otherOpen = await hasOtherOpenAppointment(tx, { ...found, exceptId: id })
-      const current = await tx.renewalAppointment.findUniqueOrThrow({ where: { id }, select: { status: true, appointmentAt: true } })
+      const current = await tx.renewalAppointment.findUniqueOrThrow({ where: { id }, select: { status: true, appointmentAt: true, hostId: true, meetWith: true } })
 
       let data: Prisma.RenewalAppointmentUpdateInput
       if (body?.status !== undefined) {
@@ -34,7 +36,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         const moved = valid.data.appointmentAt.getTime() !== current.appointmentAt.getTime()
         if (moved && isPastDay(valid.data.appointmentAt)) return fail("Geçmiş bir güne randevu verilemez, tarihi kontrol edin", 400)
         if (!moved && current.status === "GELMEDI") return fail("Ertelemek için yeni bir tarih ya da saat girin", 400)
-        data = { ...valid.data, status: "PLANLANDI" }
+        const host = resolveHost(body, valid.data.meetWith, hosts, current)
+        if (!host) return fail(HOST_ERROR, 403)
+        data = { ...valid.data, ...host, status: "PLANLANDI" }
       }
       if (data.status === "PLANLANDI" && otherOpen) return fail(OPEN_APPOINTMENT_ERROR, 409)
       await tx.renewalAppointment.update({ where: { id }, data })

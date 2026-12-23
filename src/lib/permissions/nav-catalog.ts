@@ -47,6 +47,7 @@ export const PERMISSION_NAV_CATALOG: PermissionNavItem[] = [
   { module: "applications", name: "Bursluluk Başvuruları", href: "/basvurular", icon: ClipboardList },
   { module: "applications", name: "Teklif Görüşmeleri", href: "/teklif-gorusmeleri", icon: Handshake },
   { module: "aday_tespit", name: "Aday Öğrenci Tespiti", href: "/aday-ogrenci-tespiti", icon: Contact },
+  { module: "randevularim", name: "Randevularım", href: "/randevularim", icon: Calendar },
   { module: "parent_meetings", name: "Veli Görüşmeleri", href: "/yonetim/parent-meetings", icon: MessageSquare },
   { module: "approval_panel", name: "Onay Paneli", href: "/onay-paneli", icon: ClipboardList },
   { module: "finance", name: "Finans", href: "/finans", icon: Wallet },

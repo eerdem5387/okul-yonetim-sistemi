@@ -20,6 +20,8 @@ export const NAV_GROUPS: { id: NavGroupId; label: string }[] = [
 const GROUP_BY_HREF: Record<string, NavGroupId> = {
   "/": "genel",
   "/mesajlar": "genel",
+  "/randevularim": "genel",
+  "/randevularim/kayit-yenileme": "genel",
   "/students": "ogrenci",
   "/renewal/list": "ogrenci",
   "/new-registration": "ogrenci",
@@ -66,6 +68,8 @@ export function navGroupOf(href: string): NavGroupId {
 export const PAGE_DESCRIPTIONS: Record<string, string> = {
   "/": "Okulun genel özeti, hızlı erişim kısayolları ve onayınızı bekleyen işler.",
   "/mesajlar": "Personel arası mesajlaşma, sınıf duyuruları ve resmi bildirimler.",
+  "/randevularim": "Aday öğrenci, teklif, veli ve kayıt yenileme randevularınızı tek yerde görün, yeni randevu oluşturun.",
+  "/randevularim/kayit-yenileme": "Kayıt yenileme için velilere randevu verin, gelenleri ve henüz randevusu olmayanları izleyin.",
   "/students": "Öğrencileri arayın; bir öğrencinin profilini, kaydını, sınav, yoklama, ödev ve görüşlerini tek ekranda görün ve düzenleyin.",
   "/rehberlik": "Rehberi olduğunuz sınıfların özeti ve hızlı erişim kısayolları.",
   "/rehberlik/veli-gorusmeleri": "Veli görüşmelerinizi kaydedin ve geçmişini izleyin.",

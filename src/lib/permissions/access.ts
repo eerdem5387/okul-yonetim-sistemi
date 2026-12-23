@@ -46,6 +46,10 @@ const PATH_MODULE_PREFIXES: Array<{ prefix: string; module: string }> = [
   { prefix: "/edit-new-registration", module: "registrations" },
   { prefix: "/aday-ogrenci-tespiti", module: "aday_tespit" },
   { prefix: "/teklif-gorusmeleri", module: "applications" },
+  // Randevularım modülü bu iki ekranı da içerir
+  { prefix: "/aday-ogrenci-tespiti", module: "randevularim" },
+  { prefix: "/teklif-gorusmeleri", module: "randevularim" },
+  { prefix: "/randevularim", module: "randevularim" },
   { prefix: "/yaz-okulu-basvurular", module: "applications" },
   { prefix: "/ik-basvurular", module: "hr_recruitment" },
   { prefix: "/sinif-yonetimi", module: "classes" },

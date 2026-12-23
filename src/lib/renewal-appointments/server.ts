@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client"
+import type { AppointmentDto, AppointmentHost, AppointmentParentRelation } from "./rules"
 
 /**
  * Öğrencinin bu dönemde başka açık randevusu var mı? Öğrenci satırı kilitlenir; iki kişi aynı anda
@@ -21,3 +22,46 @@ export async function hasOtherOpenAppointment(
 }
 
 export const OPEN_APPOINTMENT_ERROR = "Bu öğrencinin zaten planlanmış bir randevusu var"
+
+export const appointmentInclude = { student: { select: { firstName: true, lastName: true, grade: true } } } satisfies Prisma.RenewalAppointmentInclude
+
+export function toAppointmentDto(
+  r: Prisma.RenewalAppointmentGetPayload<{ include: typeof appointmentInclude }>,
+  actorId: string,
+  renewedStudentIds: ReadonlySet<string>
+): AppointmentDto {
+  return {
+    id: r.id,
+    studentId: r.studentId,
+    studentName: `${r.student.firstName} ${r.student.lastName}`,
+    grade: r.student.grade,
+    parentRelation: r.parentRelation as AppointmentParentRelation,
+    parentName: r.parentName,
+    parentPhone: r.parentPhone,
+    appointmentAt: r.appointmentAt.toISOString(),
+    meetWith: r.meetWith,
+    hostId: r.hostId,
+    note: r.note,
+    status: r.status,
+    createdByName: r.createdByName,
+    mine: r.createdById === actorId,
+    renewed: renewedStudentIds.has(r.studentId),
+  }
+}
+
+/**
+ * Görüşecek kişi: listeden seçilen yetkili (`hostId`) ya da elle yazılan ad. Var olan kişi, düzenleyenin
+ * listesinde olmasa da korunur. `hostId` göndermeyen eski mobil sürüm adı değiştirirse bağ kaldırılır.
+ */
+export function resolveHost(
+  body: { hostId?: unknown } | null,
+  meetWith: string | null,
+  hosts: readonly AppointmentHost[],
+  current?: { hostId: string | null; meetWith: string | null }
+): { hostId: string | null; meetWith: string | null } | null {
+  if (body?.hostId === undefined) return { hostId: current && current.meetWith === meetWith ? current.hostId : null, meetWith }
+  if (!body.hostId) return { hostId: null, meetWith }
+  if (current?.hostId && current.hostId === body.hostId) return { hostId: current.hostId, meetWith: current.meetWith }
+  const host = hosts.find((h) => h.id === body.hostId)
+  return host ? { hostId: host.id, meetWith: host.name } : null
+}

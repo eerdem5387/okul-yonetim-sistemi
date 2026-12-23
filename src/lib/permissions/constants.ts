@@ -59,6 +59,8 @@ export const PERMISSION_MODULES: PermissionModuleDef[] = [
     group: "Kayıt",
     actions: ["view", "create", "edit", "delete", "export"],
   },
+  // Yalnızca süper yöneticinin açıkça verdiği personel — departman varsayılanı yok
+  { id: "randevularim", label: "Randevularım (randevu görme ve oluşturma)", group: "Kayıt", actions: ["view"] },
   { id: "parent_meetings", label: "Veli Görüşmeleri", group: "Kayıt", actions: ["view", "create", "edit", "delete"] },
   { id: "approval_panel", label: "Onay Paneli", group: "Kayıt", actions: ["view", "approve"] },
   {

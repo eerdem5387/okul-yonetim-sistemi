@@ -57,6 +57,9 @@ const allNavigation = [
   // Rehberlik personelinin ana sayfası kendi panosudur
   { name: "Ana Sayfa", href: "/rehberlik", icon: LayoutDashboard, roles: ["counselor", "head_counselor"], strictRoles: true },
   { name: "Finans", href: "/finans", icon: Wallet, roles: ["admin", "principal"], permission: "finance.view" },
+  // Randevularım: yalnızca yetkilendirilen personel (aday, teklif, veli ve kayıt yenileme randevuları)
+  { name: "Randevularım", href: "/randevularim", icon: Calendar, roles: [] as string[], permission: "randevularim.view" },
+  { name: "Kayıt Yenileme Randevuları", href: "/randevularim/kayit-yenileme", icon: Calendar, roles: [] as string[], permission: "randevularim.view" },
   { name: "İç Haberleşme", href: "/mesajlar", icon: MessageSquare, roles: ["admin", "principal", "student_affairs", "counselor", "head_counselor", "teacher"] },
   // 2. Yeni Kayıt
   { name: "Yeni Kayıt", href: "/new-registration", icon: FileText, roles: ["admin", "principal", "student_affairs", "head_counselor"] },
@@ -65,9 +68,9 @@ const allNavigation = [
   { name: "Yenileme Listesi", href: "/renewal/list", icon: FileText, roles: ["admin", "principal", "student_affairs", "head_counselor"] },
   { name: "Yenileme Randevuları", href: "/renewal/randevular", icon: Calendar, roles: ["admin", "principal", "student_affairs", "counselor", "head_counselor"] },
   // 4. Teklif Görüşmeleri
-  { name: "Teklif Görüşmeleri", href: "/teklif-gorusmeleri", icon: Handshake, roles: ["admin", "principal", "student_affairs", "head_counselor"] },
+  { name: "Teklif Görüşmeleri", href: "/teklif-gorusmeleri", icon: Handshake, roles: ["admin", "principal", "student_affairs", "head_counselor"], anyPermission: ["applications.view", "randevularim.view"] },
   // 4b. Aday Öğrenci Tespiti
-  { name: "Aday Öğrenci Tespiti", href: "/aday-ogrenci-tespiti", icon: Contact, roles: ["admin", "principal", "student_affairs", "head_counselor"] },
+  { name: "Aday Öğrenci Tespiti", href: "/aday-ogrenci-tespiti", icon: Contact, roles: ["admin", "principal", "student_affairs", "head_counselor"], anyPermission: ["aday_tespit.view", "randevularim.view"] },
   // 5. Veli Görüşmeleri
   { name: "Veli Görüşmeleri", href: "/yonetim/parent-meetings", icon: MessageSquare, roles: ["admin", "principal", "student_affairs"], excludeRoles: ["counselor", "head_counselor"] },
   // Rehberlik: görüşme ekleyip düzenledikleri kendi ekranları
@@ -242,10 +245,11 @@ export type MenuItem = NavPage & { hubHrefs?: string[] }
  * sayfasının yerinde, grubun adıyla. Sayfalar arası geçiş sayfa üstündeki sekmelerle yapılır.
  */
 function collapseIntoHubs(pages: readonly NavPage[]): MenuItem[] {
+  const hrefs = pages.map((page) => page.href)
   const out: MenuItem[] = []
   const hubEntries = new Map<string, MenuItem>()
   for (const page of pages) {
-    const hub = hubOfHref(page.href)
+    const hub = hubOfHref(page.href, hrefs)
     if (!hub) {
       out.push(page)
       continue
@@ -261,7 +265,7 @@ function collapseIntoHubs(pages: readonly NavPage[]): MenuItem[] {
   }
   // Grup öğesi, grubun sekme sırasındaki ilk görünür sayfasını açar
   for (const entry of hubEntries.values()) {
-    const hub = hubOfHref(entry.href)
+    const hub = hubOfHref(entry.href, hrefs)
     const first = hub?.tabs.find((tab) => entry.hubHrefs!.includes(tab.href))
     if (first) entry.href = first.href
   }

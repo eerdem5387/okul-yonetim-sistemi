@@ -20,6 +20,9 @@ export const PARENT_RELATION_LABELS: Record<AppointmentParentRelation, string> =
   DIGER: "Diğer",
 }
 
+/** Adına randevu verilebilecek kişi ("Randevularım" modülünün yetkilisi) */
+export type AppointmentHost = { id: string; name: string; department: string }
+
 export type AppointmentDto = {
   id: string
   studentId: string
@@ -30,6 +33,7 @@ export type AppointmentDto = {
   parentPhone: string | null
   appointmentAt: string
   meetWith: string | null
+  hostId: string | null
   note: string | null
   status: AppointmentStatus
   createdByName: string | null
@@ -55,6 +59,7 @@ export type AppointmentsResponse = {
   period: string | null
   appointments: AppointmentDto[]
   waiting: WaitingStudentDto[]
+  hosts: AppointmentHost[]
 }
 
 export type AppointmentFields = {

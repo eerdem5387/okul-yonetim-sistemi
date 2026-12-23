@@ -8,6 +8,7 @@
 
 export type NavHubId =
   | "kayit"
+  | "randevularim"
   | "basvurular"
   | "yoklama"
   | "gorusmeler"
@@ -21,6 +22,8 @@ export type NavHub = {
   label: string
   /** Sekme çubuğunda her sayfanın kısa adı (href → ad), sekme sırası bu sıradır */
   tabs: { href: string; label: string }[]
+  /** Grup yalnızca bu sayfayı görebilenlerde kurulur; diğerlerinde sayfalar menüde tek tek kalır */
+  requires?: string
 }
 
 export const NAV_HUBS: NavHub[] = [
@@ -32,6 +35,17 @@ export const NAV_HUBS: NavHub[] = [
       { href: "/renewal", label: "Kayıt Yenileme" },
       { href: "/renewal/list", label: "Yenileme Listesi" },
       { href: "/renewal/randevular", label: "Randevular" },
+    ],
+  },
+  {
+    id: "randevularim",
+    label: "Randevularım",
+    requires: "/randevularim",
+    tabs: [
+      { href: "/randevularim", label: "Randevularım" },
+      { href: "/aday-ogrenci-tespiti", label: "Aday Öğrenci Tespiti" },
+      { href: "/teklif-gorusmeleri", label: "Teklif Görüşmeleri" },
+      { href: "/randevularim/kayit-yenileme", label: "Kayıt Yenileme Randevuları" },
     ],
   },
   {
@@ -94,9 +108,10 @@ export const NAV_HUBS: NavHub[] = [
 const HUB_BY_HREF = new Map<string, NavHub>()
 for (const hub of NAV_HUBS) for (const tab of hub.tabs) HUB_BY_HREF.set(tab.href, hub)
 
-/** Bir menü sayfasının bağlı olduğu grup (yoksa tek başına menü öğesidir). */
-export function hubOfHref(href: string): NavHub | undefined {
-  return HUB_BY_HREF.get(href)
+/** Bir menü sayfasının, kullanıcının görebildiği sayfalara göre bağlı olduğu grup (yoksa tek başına menü öğesidir). */
+export function hubOfHref(href: string, visibleHrefs: readonly string[]): NavHub | undefined {
+  const hub = HUB_BY_HREF.get(href)
+  return hub?.requires && !visibleHrefs.includes(hub.requires) ? undefined : hub
 }
 
 export function hubTabLabel(href: string): string | undefined {

@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { isoDateTR } from "@/lib/dates"
-import { hataMesaji, istek } from "@/lib/derslik/istemci"
+import { hataMesaji, istek, secimSinifi } from "@/lib/derslik/istemci"
 import { notify } from "@/lib/notify"
 import {
   PARENT_RELATIONS,
@@ -16,6 +16,7 @@ import {
   parseAppointmentTime,
   timeTR,
   type AppointmentDto,
+  type AppointmentHost,
   type AppointmentParentRelation,
   type WaitingStudentDto,
 } from "@/lib/renewal-appointments/rules"
@@ -35,12 +36,23 @@ export function AppointmentDialog({
   target,
   waiting,
   appointments,
+  hosts,
+  defaultHostId = "",
+  hostRequired = false,
+  top,
   onClose,
   onSaved,
 }: {
   target: DialogTarget
   waiting: WaitingStudentDto[]
   appointments: AppointmentDto[]
+  /** Adına randevu verilebilecek yetkililer; boşsa görüşecek kişi elle yazılır */
+  hosts: AppointmentHost[]
+  defaultHostId?: string
+  /** Randevularım ekranında kişi zorunlu: kişisiz randevu o ekranda görünmez */
+  hostRequired?: boolean
+  /** Formun üstünde gösterilecek içerik (Randevularım ekranındaki tür seçimi) */
+  top?: React.ReactNode
   onClose: () => void
   onSaved: () => void
 }) {
@@ -56,6 +68,7 @@ export function AppointmentDialog({
           // Gelinmeyen randevu ertelenirken yeni gün seçilmeli
           date: editing.status === "GELMEDI" ? "" : isoDateTR(editing.appointmentAt),
           time: timeTR(editing.appointmentAt),
+          hostId: editing.hostId ?? "",
           meetWith: editing.meetWith ?? "",
           note: editing.note ?? "",
         }
@@ -64,6 +77,7 @@ export function AppointmentDialog({
           ...(student ? parentOf(student, "ANNE") : { parentName: "", parentPhone: "" }),
           date: "",
           time: "",
+          hostId: defaultHostId,
           meetWith: "",
           note: "",
         }
@@ -95,6 +109,9 @@ export function AppointmentDialog({
     }
   }
 
+  // Düzenleyenin listesinde olmayan mevcut kişi de seçenekte kalır
+  const hostOptions = editing?.hostId && !hosts.some((h) => h.id === editing.hostId) ? [{ id: editing.hostId, name: editing.meetWith ?? "", department: "" }, ...hosts] : hosts
+
   const title = !editing ? "Yeni randevu" : editing.status === "GELMEDI" ? "Randevuyu ertele" : "Randevuyu düzenle"
   const subject = editing ? { name: editing.studentName, grade: editing.grade } : student ? { name: `${student.firstName} ${student.lastName}`, grade: student.grade } : null
 
@@ -106,6 +123,7 @@ export function AppointmentDialog({
           <DialogDescription>Velinin kayıt yenileme için okula geleceği gün ve saat.</DialogDescription>
         </DialogHeader>
         <form onSubmit={save} className="space-y-4">
+          {top}
           {subject ? (
             <div className="flex items-center justify-between gap-3 rounded-xl bg-blue-50 px-4 py-3">
               <p className="text-sm">
@@ -169,8 +187,35 @@ export function AppointmentDialog({
             </p>
           )}
           <div className="space-y-1">
-            <Label htmlFor="appointment-meet">Görüşecek kişi</Label>
-            <Input id="appointment-meet" maxLength={120} value={form.meetWith} onChange={(e) => set({ meetWith: e.target.value })} />
+            <Label htmlFor="appointment-meet">Görüşecek kişi{hostRequired && " *"}</Label>
+            {hostOptions.length > 0 && (
+              <select
+                id="appointment-meet"
+                required={hostRequired}
+                className={`${secimSinifi} w-full`}
+                value={form.hostId}
+                onChange={(e) => set({ hostId: e.target.value, meetWith: "" })}
+              >
+                <option value="">{hostRequired ? "Seçin" : "Listede yok (elle yazın)"}</option>
+                {hostOptions.map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {[h.name, h.department].filter(Boolean).join(" · ")}
+                  </option>
+                ))}
+              </select>
+            )}
+            {!form.hostId && !hostRequired && (
+              <Input
+                id={hostOptions.length ? undefined : "appointment-meet"}
+                aria-label="Görüşecek kişinin adı"
+                maxLength={120}
+                value={form.meetWith}
+                onChange={(e) => set({ meetWith: e.target.value })}
+              />
+            )}
+            {form.hostId && (
+              <p className="text-xs text-gray-500">Randevu bu kişinin Randevularım sayfasında da görünür.</p>
+            )}
           </div>
           <div className="space-y-1">
             <Label htmlFor="appointment-note">Not</Label>

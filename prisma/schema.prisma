@@ -273,6 +273,8 @@ model RenewalAppointment {
   parentPhone    String?
   appointmentAt  DateTime
   meetWith       String? // Okulda görüşecek kişi
+  /// Görüşecek kişi "Randevularım" modülünün yetkilisiyse personel kimliği; randevu onun sayfasında da görünür
+  hostId         String?
   note           String?
   status         RenewalAppointmentStatus @default(PLANLANDI)
   createdById    String?
@@ -284,7 +286,39 @@ model RenewalAppointment {
 
   @@index([periodLabel, appointmentAt])
   @@index([studentId, periodLabel])
+  @@index([hostId, appointmentAt])
   @@map("renewal_appointments")
+}
+
+enum StaffAppointmentCategory {
+  ADAY // Aday öğrenci
+  TEKLIF // Teklif görüşmesi
+  VELI // Veli görüşmesi
+}
+
+/// "Randevularım" modülü: yetkili personelin aday öğrenci, teklif ve veli randevuları.
+/// Kayıt yenileme randevuları RenewalAppointment'ta kalır (hostId ile bağlanır).
+model StaffAppointment {
+  id            String                   @id @default(cuid())
+  category      StaffAppointmentCategory
+  /// Randevunun sahibi (görüşmeyi yapacak personel)
+  hostId        String
+  hostName      String
+  studentName   String
+  grade         String?
+  parentName    String
+  parentPhone   String?
+  appointmentAt DateTime
+  note          String?
+  status        RenewalAppointmentStatus @default(PLANLANDI)
+  createdById   String?
+  createdByName String?
+  createdAt     DateTime                 @default(now())
+  updatedAt     DateTime                 @updatedAt
+
+  @@index([hostId, appointmentAt])
+  @@index([appointmentAt])
+  @@map("staff_appointments")
 }
 
 model UniformContract {
