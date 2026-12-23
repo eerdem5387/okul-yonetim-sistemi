@@ -6,6 +6,8 @@ export type PermissionMatrixAction = {
   granted: boolean | null
   /** Departman varsayılanı (kayıt olmadan açık); işareti kaldırılırsa kapatılır */
   isDefault?: boolean
+  /** Toplu modda: departmanın yalnızca bir kısmında açıksa o kişi sayısı */
+  partial?: number
 }
 
 export type PermissionMatrixModule = {
@@ -61,6 +63,36 @@ export function matrixToEntries(
     }
   }
   return entries
+}
+
+/** Departmanın ortak durumu: herkeste açıksa true, bir kısmında açıksa `partial`, kimsede yoksa null. */
+export function commonPermissionMatrix(matrices: PermissionMatrixModule[][]): PermissionMatrixModule[] {
+  return emptyPermissionMatrix().map((mod, m) => ({
+    ...mod,
+    actions: mod.actions.map((act, a) => {
+      const open = matrices.filter((x) => x[m].actions[a].granted === true).length
+      if (open > 0 && open === matrices.length) return { ...act, granted: true }
+      return open ? { ...act, partial: open } : act
+    }),
+  }))
+}
+
+export type PermissionChange = { module: string; action: string; granted: boolean }
+
+/** Ekranda değiştirilen yetkiler */
+export function matrixChanges(before: PermissionMatrixModule[], after: PermissionMatrixModule[]): PermissionChange[] {
+  const old = new Map(before.flatMap((mod) => mod.actions.map((a) => [a.key, a.granted] as const)))
+  return after.flatMap((mod) =>
+    mod.actions.filter((a) => a.granted !== old.get(a.key)).map((a) => ({ module: mod.module, action: a.action, granted: a.granted === true }))
+  )
+}
+
+/** Kişinin mevcut yetkilerine yalnızca değişiklikleri uygular; kalanlar aynen korunur. */
+export function applyPermissionChanges(matrix: PermissionMatrixModule[], changes: PermissionChange[]): PermissionChange[] {
+  const next = new Map(changes.map((c) => [permissionKey(c.module, c.action), c.granted === true]))
+  return matrixToEntries(
+    matrix.map((mod) => ({ ...mod, actions: mod.actions.map((a) => ({ ...a, granted: next.get(a.key) ?? a.granted })) }))
+  )
 }
 
 export {

@@ -14,7 +14,7 @@
     "test:wallet": "tsx src/lib/wallet/__tests__/rules.test.ts && tsx src/lib/wallet/__tests__/bulk.test.ts && tsx src/lib/wallet/__tests__/notify.test.ts && tsx src/lib/wallet/__tests__/vpos.test.ts && tsx src/lib/wallet/__tests__/reports.test.ts",
     "test:optik": "tsx src/lib/optik-baski/__tests__/optik-baski.test.ts",
     "test:derslik": "tsx src/lib/derslik/__tests__/yerlestirme.test.ts",
-    "test:randevu": "tsx src/lib/renewal-appointments/__tests__/rules.test.ts && tsx src/lib/__tests__/registration-status.test.ts && tsx src/lib/__tests__/student-book-payment.test.ts && tsx src/lib/__tests__/randevularim.test.ts",
+    "test:randevu": "tsx src/lib/renewal-appointments/__tests__/rules.test.ts && tsx src/lib/__tests__/registration-status.test.ts && tsx src/lib/__tests__/student-book-payment.test.ts && tsx src/lib/__tests__/randevularim.test.ts && tsx src/lib/__tests__/permission-bulk.test.ts",
     "test": "npm run test:randevu && npm run test:optik && npm run test:derslik && npm run test:exams && npm run test:neredeyiz-sync && npm run test:audit && npm run test:duties && npm run test:wallet",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test:neredeyiz-sync": "tsx src/lib/neredeyiz/__tests__/sync-names.test.ts && tsx src/lib/neredeyiz/__tests__/sync-integration.test.ts && tsx src/lib/neredeyiz/__tests__/disruption-scope.test.ts && tsx src/lib/neredeyiz/__tests__/calendar.test.ts && tsx src/lib/neredeyiz/__tests__/weeks.test.ts",

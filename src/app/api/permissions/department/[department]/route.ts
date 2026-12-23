@@ -6,7 +6,7 @@ import {
   bulkDepartmentLabel,
   type BulkAssignableDepartment,
 } from "@/lib/permissions/bulk"
-import { buildPermissionMatrix, emptyPermissionMatrix } from "@/lib/permissions/matrix"
+import { applyPermissionChanges, buildPermissionMatrix, commonPermissionMatrix, emptyPermissionMatrix } from "@/lib/permissions/matrix"
 import { replaceStaffPermissions } from "@/lib/permissions/persist"
 import { departmentDefaultKeys } from "@/lib/permissions/defaults"
 
@@ -33,21 +33,16 @@ export async function GET(request: NextRequest, context: RouteContext) {
       id: true,
       firstName: true,
       lastName: true,
+      permissions: { select: { module: true, action: true, granted: true } },
     },
   })
 
   const defaults = departmentDefaultKeys(department)
   let matrix = emptyPermissionMatrix(defaults)
-  if (template === "first" && staffList.length > 0) {
-    const first = await prisma.staff.findUnique({
-      where: { id: staffList[0].id },
-      select: {
-        permissions: { select: { module: true, action: true, granted: true } },
-      },
-    })
-    if (first) {
-      matrix = buildPermissionMatrix(first.permissions, defaults)
-    }
+  if (template === "current") {
+    matrix = commonPermissionMatrix(staffList.map((s) => buildPermissionMatrix(s.permissions, defaults)))
+  } else if (template === "first" && staffList.length > 0) {
+    matrix = buildPermissionMatrix(staffList[0].permissions, defaults)
   }
 
   return NextResponse.json({
@@ -63,6 +58,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
   })
 }
 
+/** `{ changes }` yalnızca değişen yetkileri uygular; `{ entries }` herkesin yetkisini baştan yazar. */
 export async function PUT(request: NextRequest, context: RouteContext) {
   const admin = await requireSuperAdmin(request)
   if (!admin) {
@@ -75,17 +71,17 @@ export async function PUT(request: NextRequest, context: RouteContext) {
   }
 
   const department = deptParam as BulkAssignableDepartment
-  const body = await request.json()
-  const entries: Array<{ module: string; action: string; granted: boolean }> =
-    body.entries ?? []
-
-  if (!Array.isArray(entries)) {
-    return NextResponse.json({ error: "entries dizisi gerekli" }, { status: 400 })
+  const body = await request.json().catch(() => null)
+  const changes = Array.isArray(body?.changes) ? body.changes : null
+  const entries = Array.isArray(body?.entries) ? body.entries : null
+  // İkisi de yoksa boş liste sayılmaz; yoksa herkesin yetkisi silinirdi
+  if (!changes && !entries) {
+    return NextResponse.json({ error: "entries ya da changes dizisi gerekli" }, { status: 400 })
   }
 
   const staffList = await prisma.staff.findMany({
     where: { department, isActive: true },
-    select: { id: true },
+    select: { id: true, permissions: { select: { module: true, action: true, granted: true } } },
   })
 
   if (staffList.length === 0) {
@@ -95,11 +91,16 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     )
   }
 
-  await prisma.$transaction(async (tx) => {
-    for (const s of staffList) {
-      await replaceStaffPermissions(tx, s.id, entries, department)
-    }
-  })
+  const defaults = departmentDefaultKeys(department)
+  await prisma.$transaction(
+    async (tx) => {
+      for (const s of staffList) {
+        const next = changes ? applyPermissionChanges(buildPermissionMatrix(s.permissions, defaults), changes) : entries
+        await replaceStaffPermissions(tx, s.id, next, department)
+      }
+    },
+    { timeout: 30_000 }
+  )
 
   return NextResponse.json({
     success: true,

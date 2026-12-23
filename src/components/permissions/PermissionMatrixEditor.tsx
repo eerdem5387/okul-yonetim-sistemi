@@ -87,17 +87,22 @@ export function PermissionMatrixEditor({
                             ? "bg-indigo-600 text-white border-indigo-600"
                             : act.granted === false
                               ? "bg-red-50 text-red-800 border-red-200"
+                              : act.partial
+                                ? "bg-indigo-50 text-indigo-800 border-indigo-300"
                               : "bg-white text-gray-600 border-gray-200"
                         }`}
                         title={
                           act.granted === null
-                            ? "Tanımlı değil — kapalı"
+                            ? act.partial
+                              ? `Departmanda ${act.partial} kişide açık`
+                              : "Tanımlı değil — kapalı"
                             : act.granted
                               ? "Açık"
                               : "Kapalı"
                         }
                       >
                         {permissionActionLabel(mod.module, act.action as PermissionAction)}
+                        {act.granted === null && act.partial ? ` (${act.partial} kişide)` : ""}
                       </button>
                     ))}
                   </div>

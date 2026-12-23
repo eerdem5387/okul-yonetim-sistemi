@@ -20,6 +20,7 @@ import {
   type BulkAssignableDepartment,
 } from "@/lib/permissions/bulk"
 import {
+  matrixChanges,
   matrixToEntries,
   type PermissionMatrixModule,
 } from "@/lib/permissions/matrix"
@@ -35,7 +36,8 @@ type StaffRow = {
   department: string
 }
 
-type BulkTemplate = "empty" | "first"
+/** current: departmanın şu anki yetkileri; yalnızca değiştirilenler kaydedilir. Diğerleri baştan yazar. */
+type BulkTemplate = "current" | "empty" | "first"
 
 type BulkMeta = {
   label: string
@@ -80,7 +82,9 @@ export default function YetkilendirmePage() {
   const [staffInfo, setStaffInfo] = useState<StaffRow | null>(null)
 
   const [bulkDepartment, setBulkDepartment] = useState<BulkAssignableDepartment | null>(null)
-  const [bulkTemplate, setBulkTemplate] = useState<BulkTemplate>("empty")
+  const [bulkTemplate, setBulkTemplate] = useState<BulkTemplate>("current")
+  /** Toplu modda ekrana gelen ilk durum; değişiklikler buna göre bulunur */
+  const [bulkBaseline, setBulkBaseline] = useState<PermissionMatrixModule[]>([])
   const [bulkMeta, setBulkMeta] = useState<BulkMeta | null>(null)
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false)
 
@@ -151,6 +155,7 @@ export default function YetkilendirmePage() {
         setBulkDepartment(department)
         setBulkTemplate(template)
         setMatrix(data.matrix ?? [])
+        setBulkBaseline(data.matrix ?? [])
         setBulkMeta({
           label: data.label ?? bulkDepartmentLabel(department),
           staffCount: data.staffCount ?? 0,
@@ -269,7 +274,7 @@ export default function YetkilendirmePage() {
     if (!isSuperAdmin || verifying || mode !== "bulk") return
     if (bulkDepartment) return
     const first = BULK_PERMISSION_DEPARTMENTS[0]
-    if (first) void loadBulkMatrix(first, "empty")
+    if (first) void loadBulkMatrix(first, "current")
   }, [isSuperAdmin, verifying, mode, bulkDepartment, loadBulkMatrix])
 
   const displayStaff = useMemo(() => {
@@ -300,16 +305,17 @@ export default function YetkilendirmePage() {
     }
   }
 
+  const bulkChanges = matrixChanges(bulkBaseline, matrix)
+
   const handleBulkSave = async () => {
     if (!bulkDepartment || !bulkMeta || bulkMeta.staffCount === 0) return
     setBulkConfirmOpen(false)
     setSaving(true)
     try {
-      const entries = matrixToEntries(matrix)
       const res = await fetch(`/api/permissions/department/${bulkDepartment}`, {
         method: "PUT",
         headers: { ...staffAuthHeaders(), "Content-Type": "application/json" },
-        body: JSON.stringify({ entries }),
+        body: JSON.stringify(bulkTemplate === "current" ? { changes: bulkChanges } : { entries: matrixToEntries(matrix) }),
       })
       if (res.ok) {
         const data = await res.json()
@@ -317,7 +323,7 @@ export default function YetkilendirmePage() {
           `${data.label ?? bulkMeta.label}: ${data.updatedCount ?? bulkMeta.staffCount} personele yetkiler uygulandı`,
           "success"
         )
-        await loadBulkMatrix(bulkDepartment, bulkTemplate)
+        await loadBulkMatrix(bulkDepartment, "current")
       } else {
         const err = await res.json().catch(() => ({}))
         showToast((err as { error?: string }).error || "Toplu kayıt başarısız", "error")
@@ -372,8 +378,8 @@ export default function YetkilendirmePage() {
           <h1 className="text-2xl font-bold text-gray-900">Yetkilendirme Sistemi</h1>
           <p className="text-sm text-gray-500">
             Tekil modda personel bazında; toplu modda departmandaki tüm aktif personele aynı
-            yetkileri tek seferde tanımlayabilirsiniz. Kayıt mevcut özel yetkilerin yerine geçer;
-            ardından tekil modda kişi bazında ince ayar yapılabilir.
+            yetkileri tek seferde verebilir ya da kaldırabilirsiniz; ardından tekil modda kişi
+            bazında ince ayar yapılabilir.
           </p>
         </div>
       </div>
@@ -495,7 +501,7 @@ export default function YetkilendirmePage() {
                     <button
                       key={dept}
                       type="button"
-                      onClick={() => loadBulkMatrix(dept, bulkTemplate)}
+                      onClick={() => loadBulkMatrix(dept, "current")}
                       className={`w-full text-left px-3 py-2 rounded-lg text-sm transition-colors ${
                         bulkDepartment === dept
                           ? "bg-indigo-100 text-indigo-900 font-medium"
@@ -522,7 +528,7 @@ export default function YetkilendirmePage() {
                   )}
                 </div>
                 {bulkCanSave && (
-                  <Button onClick={() => setBulkConfirmOpen(true)} disabled={saving}>
+                  <Button onClick={() => setBulkConfirmOpen(true)} disabled={saving || (bulkTemplate === "current" && !bulkChanges.length)}>
                     {saving ? (
                       <Loader2 className="h-4 w-4 animate-spin mr-2" />
                     ) : (
@@ -535,7 +541,17 @@ export default function YetkilendirmePage() {
               <CardContent className="space-y-4">
                 {bulkDepartment && (
                   <div className="flex flex-wrap items-center gap-2 p-3 rounded-lg bg-gray-50 border">
-                    <span className="text-xs font-medium text-gray-700">Şablon:</span>
+                    <span className="text-xs font-medium text-gray-700">Başlangıç:</span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={bulkTemplate === "current" ? "default" : "outline"}
+                      className="text-xs"
+                      disabled={loading}
+                      onClick={() => loadBulkMatrix(bulkDepartment, "current")}
+                    >
+                      Mevcut yetkiler
+                    </Button>
                     <Button
                       type="button"
                       size="sm"
@@ -556,6 +572,11 @@ export default function YetkilendirmePage() {
                     >
                       İlk personelin yetkileri
                     </Button>
+                    <p className="w-full text-xs text-gray-600">
+                      {bulkTemplate === "current"
+                        ? "Yalnızca değiştirdiğiniz yetkiler uygulanır, kişilerin diğer yetkileri korunur."
+                        : "Dikkat: kaydedince herkesin mevcut yetkileri silinir ve yalnızca aşağıda işaretli olanlar kalır."}
+                    </p>
                   </div>
                 )}
 
@@ -605,8 +626,11 @@ export default function YetkilendirmePage() {
               {bulkMeta && bulkDepartment ? (
                 <>
                   <strong>{bulkMeta.label}</strong> departmanındaki{" "}
-                  <strong>{bulkMeta.staffCount}</strong> aktif personelin mevcut özel yetkileri
-                  silinip bu matristeki açık izinlerle değiştirilecek. Devam etmek istiyor musunuz?
+                  <strong>{bulkMeta.staffCount}</strong> aktif personelin{" "}
+                  {bulkTemplate === "current"
+                    ? `yetkilerinde değiştirdiğiniz ${bulkChanges.length} işlem uygulanacak, diğer yetkileri korunacak.`
+                    : "mevcut özel yetkileri silinip bu matristeki açık izinlerle değiştirilecek."}{" "}
+                  Devam etmek istiyor musunuz?
                 </>
               ) : null}
             </DialogDescription>
