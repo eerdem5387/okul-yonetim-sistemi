@@ -6,6 +6,9 @@ import { getRenewalTargetYear, validateRenewalAcademicYear } from "@/lib/academi
 import { academicYearLabelsEquivalent } from "@/lib/student-registration-meta"
 import { bookStatusData } from "@/lib/student-book-payment"
 import { renewalTargetClassLabel } from "@/lib/student-grade-level"
+import { applyFeeLockOnCreate } from "@/lib/contract-fee-lock"
+import { missingParentInfo } from "@/lib/students/parent-info"
+import { canEditTuitionFees } from "@/lib/students/tuition-access"
 
 export async function GET(request: NextRequest) {
     const auth = await requireStaffAccess(request, { module: "registrations", action: "view" })
@@ -96,8 +99,27 @@ export async function POST(request: NextRequest) {
             )
         }
 
+        // Sözleşmeden önce anne ve baba bilgileri tamamlanır (mobil uygulamadan gelen kayıtlar dahil)
+        const missing = missingParentInfo(student)
+        if (missing.length > 0) {
+            return NextResponse.json(
+                {
+                    error: `Önce öğrencinin anne ve baba bilgilerini tamamlayın. Eksik: ${missing.map((m) => m.label).join(", ")}.`,
+                    code: "PARENT_INFO_MISSING",
+                },
+                { status: 400 }
+            )
+        }
+
+        const fees = applyFeeLockOnCreate(
+            contractDataObj,
+            student,
+            canEditTuitionFees(auth.value.department, auth.value.staffId)
+        )
+        if (!fees.ok) return NextResponse.json({ error: fees.error }, { status: fees.status })
+
         const mergedContractData: Record<string, unknown> = {
-            ...contractDataObj,
+            ...fees.data,
             academicYear: targetYear.label,
             academicYearId: targetYear.id,
         }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { requireStaffAccess } from "@/lib/auth/api-guard"
 import { updateRenewalContract } from "@/lib/contract-registration-update"
+import { canEditTuitionFees } from "@/lib/students/tuition-access"
 
 export async function GET(
     request: NextRequest,
@@ -54,7 +55,11 @@ export async function PUT(
         const body = await request.json()
         const incoming = (body.contractData || {}) as Record<string, unknown>
 
-        const result = await updateRenewalContract(params.id, incoming)
+        const result = await updateRenewalContract(
+            params.id,
+            incoming,
+            canEditTuitionFees(auth.value.department, auth.value.staffId)
+        )
         if (!result.ok) {
             return NextResponse.json(
                 { error: result.error, ...(result.code ? { code: result.code } : {}) },

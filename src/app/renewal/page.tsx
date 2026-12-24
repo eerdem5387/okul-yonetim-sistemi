@@ -7,7 +7,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Banknote, Download, List, ExternalLink } from "lucide-react"
+import { PaymentStatusPicker } from "@/components/registration/PaymentStatusPicker"
+import { PAYMENT_PLANS } from "@/lib/payment-plans"
+import { Banknote, Download, List, ExternalLink, Lock } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
@@ -35,7 +37,10 @@ import { renewalTargetClassLabel } from "@/lib/student-grade-level"
 import { StudentPicker } from "@/components/registration/StudentPicker"
 import { BookStatusPicker } from "@/components/registration/BookStatusPicker"
 import { FeeQuoteDialog } from "@/components/registration/FeeQuoteDialog"
-import type { FeeQuote } from "@/lib/students/fee-quote"
+import { ParentInfoForm } from "@/components/registration/ParentInfoForm"
+import { normalizeTuitionFee, type FeeQuote } from "@/lib/students/fee-quote"
+import { missingParentInfo } from "@/lib/students/parent-info"
+import { canEditTuitionFeesInBrowser } from "@/lib/students/tuition-access"
 
 interface Student {
   id: string
@@ -70,6 +75,11 @@ export default function RenewalPage() {
   // Öğrenci seçilince veliye gösterilen ücret ekranı
   const [feeDialogOpen, setFeeDialogOpen] = useState(false)
   const [feeQuote, setFeeQuote] = useState<FeeQuoteState>({ status: "loading", fees: null })
+  /** Sözleşmedeki tutarları yalnızca kurucu ve sistem yöneticisi değiştirir (sunucu da doğrular) */
+  const [canEditFees, setCanEditFees] = useState(false)
+  useEffect(() => {
+    setCanEditFees(canEditTuitionFeesInBrowser())
+  }, [])
   /** Son istek: başka öğrenciye geçilirse eski yanıt yok sayılır */
   const detailsRequest = useRef(0)
   const [hasExistingRenewal, setHasExistingRenewal] = useState(false)
@@ -479,6 +489,9 @@ export default function RenewalPage() {
 
     const contractPayload = applyFixedContractFees({
       ...mainContractData,
+      // "425.000" yazılırsa 425 olarak okunmasın
+      announcedTuitionFee: normalizeTuitionFee(mainContractData.announcedTuitionFee) ?? "",
+      studentTuitionFee: normalizeTuitionFee(mainContractData.studentTuitionFee) ?? "",
       academicYear: renewalTarget.label,
       studentClass: renewalClass,
     })
@@ -626,6 +639,8 @@ export default function RenewalPage() {
         status: "ready",
         fees: { feeMeb: details.feeMeb, feeTransfer: details.feeTransfer, feeCreditCard: details.feeCreditCard },
       })
+      // Eksik veli bilgisi kontrolü ve sözleşme güncel kayda göre yapılsın
+      setSelectedStudent(prev => (prev?.id === details.id ? { ...prev, ...details } : prev))
       const refreshedClass = renewalTargetClassLabel(details.grade)
       setMainContractData(prev => ({
         ...prev,
@@ -642,7 +657,19 @@ export default function RenewalPage() {
   const proceedToContract = () => {
     setFeeDialogOpen(false)
     // Pencere kapanıp sayfa yeniden kaydırılabilir olunca forma in
-    setTimeout(() => document.getElementById("sozlesme-formu")?.scrollIntoView({ block: "start", behavior: "smooth" }), 50)
+    scrollToForm()
+  }
+
+  /** Eksik veli bilgisi varsa o forma, yoksa sözleşmeye iner */
+  const scrollToForm = () => {
+    setTimeout(
+      () =>
+        (document.getElementById("veli-bilgileri") ?? document.getElementById("sozlesme-formu"))?.scrollIntoView({
+          block: "start",
+          behavior: "smooth",
+        }),
+      50
+    )
   }
 
   const handleStudentSelect = async (student: Student) => {
@@ -728,6 +755,10 @@ export default function RenewalPage() {
     checkExistingRenewal()
   }, [selectedStudent, mainContractData.academicYear])
 
+  const needsParentInfo =
+    !!selectedStudent && !hasExistingRenewal && missingParentInfo(selectedStudent).length > 0
+  const tuitionMissing = !mainContractData.announcedTuitionFee || !mainContractData.studentTuitionFee
+
   return (
     <div className="p-6">
       <div className="mb-6">
@@ -805,7 +836,19 @@ export default function RenewalPage() {
           </CardContent>
         </Card>
 
-        {selectedStudent && (
+        {selectedStudent && needsParentInfo && (
+          <ParentInfoForm
+            key={selectedStudent.id}
+            student={selectedStudent}
+            onSaved={(values) => {
+              setSelectedStudent(prev => (prev ? { ...prev, ...values } : prev))
+              setStudents(prev => prev.map(s => (s.id === selectedStudent.id ? { ...s, ...values } : s)))
+              scrollToForm()
+            }}
+          />
+        )}
+
+        {selectedStudent && !needsParentInfo && (
           <>
             {/* Ana Sözleşme Formu */}
             <Card id="sozlesme-formu" className={`scroll-mt-4 ${hasExistingRenewal ? 'opacity-60 pointer-events-none' : ''}`}>
@@ -989,6 +1032,32 @@ export default function RenewalPage() {
                       </div>
                     </div>
                     
+                    {!canEditFees && (
+                      tuitionMissing ? (
+                        <div className="flex flex-col gap-3 rounded-xl border-2 border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 sm:flex-row sm:items-center sm:justify-between">
+                          <p>
+                            <strong>Bu öğrencinin öğrenim ücreti girilmemiş, sözleşme yapılamaz.</strong> Kurucu veya sistem
+                            yöneticisi öğrenci profilinde “İlan edilen ücret” ve “Öğrenci ücreti” alanlarını doldurmalı.
+                          </p>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="shrink-0"
+                            disabled={feeQuote.status === "loading"}
+                            onClick={() => void loadStudentDetails(selectedStudent.id)}
+                          >
+                            Ücreti yeniden kontrol et
+                          </Button>
+                        </div>
+                      ) : (
+                        <p className="flex items-center gap-2 text-sm text-gray-600">
+                          <Lock className="h-4 w-4 shrink-0" />
+                          Tutarları yalnızca kurucu ve sistem yöneticisi değiştirebilir.
+                        </p>
+                      )
+                    )}
+
                     <div className="grid grid-cols-3 gap-4">
                       <div className="font-semibold">Ücret Türü</div>
                       <div className="font-semibold text-center">Meb&apos;in Belirlediği Ücret (KDV Dahil)</div>
@@ -1001,11 +1070,15 @@ export default function RenewalPage() {
                         value={mainContractData.announcedTuitionFee}
                         onChange={(e) => setMainContractData({ ...mainContractData, announcedTuitionFee: e.target.value })}
                         placeholder="0"
+                        readOnly={!canEditFees}
+                        className={canEditFees ? undefined : "bg-gray-100 cursor-not-allowed"}
                       />
                       <Input
                         value={mainContractData.studentTuitionFee}
                         onChange={(e) => setMainContractData({ ...mainContractData, studentTuitionFee: e.target.value })}
                         placeholder="0"
+                        readOnly={!canEditFees}
+                        className={canEditFees ? undefined : "bg-gray-100 cursor-not-allowed"}
                       />
                     </div>
 
@@ -1095,19 +1168,8 @@ export default function RenewalPage() {
                   {/* Ödeme Planı */}
                   <div className="space-y-4">
                     <h3 className="text-lg font-semibold">Ödeme Planı *</h3>
-                    <div className="grid grid-cols-4 gap-3">
-                      {[
-                        "İŞBANK KREDİ KARTI 2+4 TAKSİT",
-                        "ZİRAATBANK KREDİ KARTI 2+8 TAKSİT",
-                        "YAPIKREDİ KREDİ KARTI 3 TAKSİT",
-                        "AKBANK KREDİ KARTI 2 + 4 TAKSİT",
-                        "BONUS KREDİ KARTI 2 TAKSİT",
-                        "DİĞER KREDİ KARTLARI 2 TAKSİT",
-                        "İŞBANKASI OTS 3 TAKSİT",
-                        "VAKIFBANK OTS 3 TAKSİT",
-                        "AKBANK OTS 3 TAKSİT",
-                        "ZİRAAT OTS 4 TAKSİT"
-                      ].map((plan) => (
+                    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                      {PAYMENT_PLANS.map((plan) => (
                         <label key={plan} className="flex items-center gap-2 p-3 border rounded-md cursor-pointer hover:bg-gray-50">
                           <input
                             type="radio"
@@ -1124,6 +1186,12 @@ export default function RenewalPage() {
                   </div>
 
 
+
+                  <PaymentStatusPicker
+                    received={otherContractData.paymentReceived}
+                    notReceived={otherContractData.paymentNotReceived}
+                    onChange={(status) => setOtherContractData((prev) => ({ ...prev, ...status }))}
+                  />
 
                   {/* İmza ve Tarih */}
                   <div className="space-y-4">
@@ -1204,43 +1272,6 @@ export default function RenewalPage() {
                   </div>
 
                   <BookStatusPicker value={bookReceived} onChange={setBookReceived} />
-
-                  {/* Ödeme Durumu Checkboxları */}
-                  <div className="space-y-2">
-                    <Label>Ödeme Durumu *</Label>
-                    <div className="flex gap-4">
-                      <label className="flex items-center space-x-2 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={otherContractData.paymentReceived}
-                          onChange={(e) => {
-                            setOtherContractData({
-                              ...otherContractData,
-                              paymentReceived: e.target.checked,
-                              paymentNotReceived: e.target.checked ? false : otherContractData.paymentNotReceived,
-                            })
-                          }}
-                          className="w-4 h-4"
-                        />
-                        <span className="text-sm">Ödeme Alındı</span>
-                      </label>
-                      <label className="flex items-center space-x-2 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={otherContractData.paymentNotReceived}
-                          onChange={(e) => {
-                            setOtherContractData({
-                              ...otherContractData,
-                              paymentNotReceived: e.target.checked,
-                              paymentReceived: e.target.checked ? false : otherContractData.paymentReceived,
-                            })
-                          }}
-                          className="w-4 h-4"
-                        />
-                        <span className="text-sm">Ödeme Alınmadı</span>
-                      </label>
-                    </div>
-                  </div>
 
                   {/* Eski Forma Alanları (Opsiyonel) */}
                   <div className="grid grid-cols-2 gap-4">

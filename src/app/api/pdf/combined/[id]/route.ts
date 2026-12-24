@@ -2,6 +2,7 @@ import { isoDateTR } from "@/lib/dates"
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { requireStaffAccess } from "@/lib/auth/api-guard"
+import { withStoredFees } from "@/lib/contract-fee-lock"
 import { generatePDF, generateCombinedContractHTML, resolveStudentAddress } from "@/lib/pdf-generator"
 
 // GET handler for testing route availability
@@ -150,10 +151,11 @@ export async function POST(
         // Eğer contract bulunduysa, contractData'yı da birleştir
         if (contract) {
             const contractDataFromDB = contract.contractData as Record<string, unknown> || {}
-            finalMainContractData = { ...contractDataFromDB, ...finalMainContractData }
+            finalMainContractData = withStoredFees(contractDataFromDB, { ...contractDataFromDB, ...finalMainContractData })
         } else if (renewalContract) {
             const renewalContractDataFromDB = renewalContract.contractData as Record<string, unknown> || {}
-            finalMainContractData = { ...renewalContractDataFromDB, ...finalMainContractData }
+            // Tutarlar her zaman kayıtlı sözleşmeden basılır; ekrandan gelen tutar PDF'e giremez
+            finalMainContractData = withStoredFees(renewalContractDataFromDB, { ...renewalContractDataFromDB, ...finalMainContractData })
         }
 
         finalMainContractData = {

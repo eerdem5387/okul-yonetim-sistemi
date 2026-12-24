@@ -40,3 +40,18 @@ export function formatFee(stored: string | null | undefined): string {
     maximumFractionDigits: 2,
   }).format(n)
 }
+
+/** Sözleşme ve profildeki tutarı sayıya çevirir: "425000", "425000.50", "425.000". Okunamazsa null. */
+export function feeToNumber(value: unknown): number | null {
+  const text = String(value ?? "").trim()
+  if (/^\d+(\.\d{1,2})?$/.test(text)) return Number(text)
+  const parsed = parseFeeInput(text)
+  return parsed ? Number(parsed) : null
+}
+
+/** Öğrenim ücretini saklanacak biçime çevirir; burslu öğrenci için 0 kabul edilir. Boş → null, okunamıyor → undefined */
+export function normalizeTuitionFee(value: unknown): string | null | undefined {
+  if (!String(value ?? "").trim()) return null
+  const n = feeToNumber(value)
+  return n === null ? undefined : Number.isInteger(n) ? String(n) : n.toFixed(2)
+}

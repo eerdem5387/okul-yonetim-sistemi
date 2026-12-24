@@ -177,10 +177,10 @@ export function validateUniformFields(data: RegistrationUniformFields): string[]
     errors.push("En az bir forma kalemi seçilmelidir.")
   }
   if (!data.paymentReceived && !data.paymentNotReceived) {
-    errors.push("Ödeme durumu seçilmelidir (Ödeme Alındı veya Ödeme Alınmadı).")
+    errors.push("Eğitim ücreti ödeme durumu seçilmelidir (Alındı veya Alınmadı).")
   }
   if (data.paymentReceived && data.paymentNotReceived) {
-    errors.push("Ödeme durumu için yalnızca bir seçenek işaretlenmelidir.")
+    errors.push("Eğitim ücreti ödeme durumu için yalnızca bir seçenek işaretlenmelidir.")
   }
   return errors
 }

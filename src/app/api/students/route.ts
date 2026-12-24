@@ -12,6 +12,7 @@ import { buildStudentSearchWhere } from "@/lib/turkish-search"
 import { bookStatusData, withBookStatus } from "@/lib/student-book-payment"
 import { requireStaff, requireStaffAccess } from "@/lib/auth/api-guard"
 import { canEditTuitionFees } from "@/lib/students/tuition-access"
+import { normalizeTuitionFee } from "@/lib/students/fee-quote"
 import { gradeBandWhereClause } from "@/lib/student-grade-level"
 import { ensureParentAccountForStudent, normalizeTcInput, parseBirthDateInput } from "@/lib/students/student-input"
 import { syncPreEnrollmentFlagsSafe } from "@/lib/pre-enrollment"
@@ -299,8 +300,8 @@ export async function POST(request: NextRequest) {
                     : {}),
                 ...(canSetTuition
                     ? {
-                          announcedTuitionFee: text(announcedTuitionFee) || null,
-                          studentTuitionFee: text(studentTuitionFee) || null,
+                          announcedTuitionFee: normalizeTuitionFee(announcedTuitionFee) ?? (text(announcedTuitionFee) || null),
+                          studentTuitionFee: normalizeTuitionFee(studentTuitionFee) ?? (text(studentTuitionFee) || null),
                       }
                     : {}),
             }

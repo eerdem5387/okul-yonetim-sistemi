@@ -12,6 +12,7 @@ import {
   validateRenewalAcademicYear,
 } from "@/lib/academic-year-contract-server"
 import { bookStatusData } from "@/lib/student-book-payment"
+import { applyFeeLockOnUpdate } from "@/lib/contract-fee-lock"
 import { academicYearLabelsEquivalent } from "@/lib/student-registration-meta"
 
 type PutError = { status: number; error: string; code?: string }
@@ -111,7 +112,8 @@ export async function updateNewRegistrationContract(
 
 export async function updateRenewalContract(
   renewalId: string,
-  incoming: Record<string, unknown>
+  incomingRaw: Record<string, unknown>,
+  canEditFees: boolean
 ): Promise<{ ok: true; renewal: unknown } | { ok: false } & PutError> {
   const existing = await prisma.renewal.findUnique({
     where: { id: renewalId },
@@ -122,6 +124,9 @@ export async function updateRenewalContract(
   }
 
   const oldRaw = (existing.contractData || {}) as Record<string, unknown>
+  const fees = applyFeeLockOnUpdate(oldRaw, incomingRaw, canEditFees)
+  if (!fees.ok) return fees
+  const incoming = fees.data
   const merged: Record<string, unknown> = { ...oldRaw, ...incoming }
   merged.studentClass = oldRaw.studentClass
   const bookReceived = incoming.bookReceived

@@ -8,9 +8,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { ArrowLeft, Save, ExternalLink } from "lucide-react"
+import { PaymentStatusPicker } from "@/components/registration/PaymentStatusPicker"
+import { paymentPlansIncluding } from "@/lib/payment-plans"
+import { ArrowLeft, Save, ExternalLink, Lock } from "lucide-react"
 import Link from "next/link"
 import { getRenewalTargetYearFromList, type AcademicYearListItem } from "@/lib/academic-year-ui"
+import { canEditTuitionFeesInBrowser } from "@/lib/students/tuition-access"
 import { BookStatusPicker } from "@/components/registration/BookStatusPicker"
 import { RenewalGradeExplainer } from "@/components/registration/RenewalGradeExplainer"
 
@@ -163,6 +166,11 @@ export default function EditRenewalPage({ params }: { params: Promise<{ id: stri
   const [bookReceived, setBookReceived] = useState<boolean | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  /** Sözleşmedeki tutarları yalnızca kurucu ve sistem yöneticisi değiştirir (sunucu da doğrular) */
+  const [canEditFees, setCanEditFees] = useState(false)
+  useEffect(() => {
+    setCanEditFees(canEditTuitionFeesInBrowser())
+  }, [])
   const [contractId, setContractId] = useState<string>("")
   const [studentId, setStudentId] = useState<string>("")
   const [studentAddress, setStudentAddress] = useState<string>("") // Öğrenci adresi için state
@@ -777,12 +785,18 @@ export default function EditRenewalPage({ params }: { params: Promise<{ id: stri
                         studentTotal: studentTotal.toString()
                       })
                     }}
-                    className="text-xs"
+                    className={canEditFees ? "text-xs" : "hidden"}
                   >
                     Toplamı Hesapla
                   </Button>
                 </div>
                 
+                {!canEditFees && (
+                  <p className="flex items-center gap-2 text-sm text-gray-600">
+                    <Lock className="h-4 w-4 shrink-0" />
+                    Tutarları yalnızca kurucu ve sistem yöneticisi değiştirebilir.
+                  </p>
+                )}
                 <div className="grid grid-cols-3 gap-4">
                   <div className="font-semibold">Ücret Türü</div>
                   <div className="font-semibold text-center">Meb&apos;in Belirlediği Ücret (KDV Dahil)</div>
@@ -795,11 +809,15 @@ export default function EditRenewalPage({ params }: { params: Promise<{ id: stri
                     value={contract.announcedTuitionFee}
                     onChange={(e) => setContract({ ...contract, announcedTuitionFee: e.target.value })}
                     placeholder="0"
+                    readOnly={!canEditFees}
+                    className={canEditFees ? undefined : "bg-gray-100 cursor-not-allowed"}
                   />
                   <Input
                     value={contract.studentTuitionFee}
                     onChange={(e) => setContract({ ...contract, studentTuitionFee: e.target.value })}
                     placeholder="0"
+                    readOnly={!canEditFees}
+                    className={canEditFees ? undefined : "bg-gray-100 cursor-not-allowed"}
                   />
                 </div>
 
@@ -809,11 +827,15 @@ export default function EditRenewalPage({ params }: { params: Promise<{ id: stri
                     value={contract.announcedClothingFee}
                     onChange={(e) => setContract({ ...contract, announcedClothingFee: e.target.value })}
                     placeholder="0"
+                    readOnly={!canEditFees}
+                    className={canEditFees ? undefined : "bg-gray-100 cursor-not-allowed"}
                   />
                   <Input
                     value={contract.studentClothingFee}
                     onChange={(e) => setContract({ ...contract, studentClothingFee: e.target.value })}
                     placeholder="0"
+                    readOnly={!canEditFees}
+                    className={canEditFees ? undefined : "bg-gray-100 cursor-not-allowed"}
                   />
                 </div>
 
@@ -823,11 +845,15 @@ export default function EditRenewalPage({ params }: { params: Promise<{ id: stri
                     value={contract.announcedCourseFee}
                     onChange={(e) => setContract({ ...contract, announcedCourseFee: e.target.value })}
                     placeholder="0"
+                    readOnly={!canEditFees}
+                    className={canEditFees ? undefined : "bg-gray-100 cursor-not-allowed"}
                   />
                   <Input
                     value={contract.studentCourseFee}
                     onChange={(e) => setContract({ ...contract, studentCourseFee: e.target.value })}
                     placeholder="0"
+                    readOnly={!canEditFees}
+                    className={canEditFees ? undefined : "bg-gray-100 cursor-not-allowed"}
                   />
                 </div>
 
@@ -837,11 +863,15 @@ export default function EditRenewalPage({ params }: { params: Promise<{ id: stri
                     value={contract.announcedStudyHallFee}
                     onChange={(e) => setContract({ ...contract, announcedStudyHallFee: e.target.value })}
                     placeholder="0"
+                    readOnly={!canEditFees}
+                    className={canEditFees ? undefined : "bg-gray-100 cursor-not-allowed"}
                   />
                   <Input
                     value={contract.studentStudyHallFee}
                     onChange={(e) => setContract({ ...contract, studentStudyHallFee: e.target.value })}
                     placeholder="0"
+                    readOnly={!canEditFees}
+                    className={canEditFees ? undefined : "bg-gray-100 cursor-not-allowed"}
                   />
                 </div>
 
@@ -851,16 +881,18 @@ export default function EditRenewalPage({ params }: { params: Promise<{ id: stri
                     value={contract.announcedTotal}
                     onChange={(e) => setContract({ ...contract, announcedTotal: e.target.value })}
                     placeholder="0"
-                    className="font-semibold"
+                    readOnly={!canEditFees}
+                    className={canEditFees ? "font-semibold" : "font-semibold bg-gray-100 cursor-not-allowed"}
                   />
                   <div>
-                    <Label htmlFor="studentTotal" className="text-xs font-normal text-gray-500 block mb-1">Öğrenci için belirlenen ücret (toplam) — düzenlenebilir</Label>
+                    <Label htmlFor="studentTotal" className="text-xs font-normal text-gray-500 block mb-1">Öğrenci için belirlenen ücret (toplam)</Label>
                     <Input
                       id="studentTotal"
                       value={contract.studentTotal}
                       onChange={(e) => setContract({ ...contract, studentTotal: e.target.value })}
                       placeholder="0"
-                      className="font-semibold"
+                      readOnly={!canEditFees}
+                      className={canEditFees ? "font-semibold" : "font-semibold bg-gray-100 cursor-not-allowed"}
                     />
                   </div>
                 </div>
@@ -909,19 +941,8 @@ export default function EditRenewalPage({ params }: { params: Promise<{ id: stri
               {/* Ödeme Planı */}
               <div className="space-y-4">
                 <h3 className="text-lg font-semibold">Ödeme Planı</h3>
-                <div className="grid grid-cols-4 gap-3">
-                    {[
-                      "İŞBANK KREDİ KARTI 2+4 TAKSİT",
-                      "ZİRAATBANK KREDİ KARTI 2+8 TAKSİT",
-                      "YAPIKREDİ KREDİ KARTI 3 TAKSİT",
-                      "AKBANK KREDİ KARTI 2 + 4 TAKSİT",
-                      "BONUS KREDİ KARTI 2 TAKSİT",
-                      "DİĞER KREDİ KARTLARI 2 TAKSİT",
-                      "İŞBANKASI OTS 3 TAKSİT",
-                      "VAKIFBANK OTS 3 TAKSİT",
-                      "AKBANK OTS 3 TAKSİT",
-                      "ZİRAAT OTS 4 TAKSİT"
-                    ].map((plan) => (
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                    {paymentPlansIncluding(contract.paymentPlan).map((plan) => (
                     <label key={plan} className="flex items-center gap-2 p-3 border rounded-md cursor-pointer hover:bg-gray-50">
                       <input
                         type="radio"
@@ -936,6 +957,12 @@ export default function EditRenewalPage({ params }: { params: Promise<{ id: stri
                   ))}
                 </div>
               </div>
+
+              <PaymentStatusPicker
+                received={otherContractData.paymentReceived}
+                notReceived={otherContractData.paymentNotReceived}
+                onChange={(status) => setOtherContractData((prev) => ({ ...prev, ...status }))}
+              />
 
               {/* İmza ve Tarih */}
               <div className="space-y-4">
@@ -1016,43 +1043,6 @@ export default function EditRenewalPage({ params }: { params: Promise<{ id: stri
               </div>
 
               <BookStatusPicker value={bookReceived} onChange={setBookReceived} />
-
-              {/* Ödeme Durumu Checkboxları */}
-              <div className="space-y-2">
-                <Label>Ödeme Durumu</Label>
-                <div className="flex gap-4">
-                  <label className="flex items-center space-x-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={otherContractData.paymentReceived}
-                      onChange={(e) => {
-                        setOtherContractData({
-                          ...otherContractData,
-                          paymentReceived: e.target.checked,
-                          paymentNotReceived: e.target.checked ? false : otherContractData.paymentNotReceived,
-                        })
-                      }}
-                      className="w-4 h-4"
-                    />
-                    <span className="text-sm">Ödeme Alındı</span>
-                  </label>
-                  <label className="flex items-center space-x-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={otherContractData.paymentNotReceived}
-                      onChange={(e) => {
-                        setOtherContractData({
-                          ...otherContractData,
-                          paymentNotReceived: e.target.checked,
-                          paymentReceived: e.target.checked ? false : otherContractData.paymentReceived,
-                        })
-                      }}
-                      className="w-4 h-4"
-                    />
-                    <span className="text-sm">Ödeme Alınmadı</span>
-                  </label>
-                </div>
-              </div>
 
               {/* Forma Alanları */}
               <div className="grid grid-cols-2 gap-4">
