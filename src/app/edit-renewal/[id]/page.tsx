@@ -13,6 +13,9 @@ import { paymentPlansIncluding } from "@/lib/payment-plans"
 import { ArrowLeft, Save, ExternalLink, Lock } from "lucide-react"
 import Link from "next/link"
 import { getRenewalTargetYearFromList, type AcademicYearListItem } from "@/lib/academic-year-ui"
+import { PaymentMethodPicker } from "@/components/registration/PaymentMethodPicker"
+import { feeForMethod, parsePaymentMethod, planAfterMethodChange, plansForMethod, type PaymentMethod } from "@/lib/payment-method"
+import type { FeeQuote } from "@/lib/students/fee-quote"
 import { canEditTuitionFeesInBrowser } from "@/lib/students/tuition-access"
 import { BookStatusPicker } from "@/components/registration/BookStatusPicker"
 import { RenewalGradeExplainer } from "@/components/registration/RenewalGradeExplainer"
@@ -49,6 +52,7 @@ interface ContractData {
   // Ödeme Planı ve Muacceliyet
   academicYear: string
   academicYearId: string
+  paymentMethod?: PaymentMethod
   paymentPlan: string
   paymentDueDate: string
   
@@ -166,6 +170,7 @@ export default function EditRenewalPage({ params }: { params: Promise<{ id: stri
   const [bookReceived, setBookReceived] = useState<boolean | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [profileFees, setProfileFees] = useState<FeeQuote | null>(null)
   /** Sözleşmedeki tutarları yalnızca kurucu ve sistem yöneticisi değiştirir (sunucu da doğrular) */
   const [canEditFees, setCanEditFees] = useState(false)
   useEffect(() => {
@@ -322,6 +327,11 @@ export default function EditRenewalPage({ params }: { params: Promise<{ id: stri
       // Öğrenci adresini sakla
       setStudentAddress(studentData.address || "")
       setCurrentStudentGrade(studentData.grade || "")
+      setProfileFees({
+        feeMeb: studentData.feeMeb ?? null,
+        feeTransfer: studentData.feeTransfer ?? null,
+        feeCreditCard: studentData.feeCreditCard ?? null,
+      })
       
       const contractData = data.contractData || {}
       const rawYearLabel = String((contractData as Record<string, unknown>).academicYear ?? "").trim()
@@ -363,6 +373,7 @@ export default function EditRenewalPage({ params }: { params: Promise<{ id: stri
         studentTotal: contractData.studentTotal || "",
         academicYear: contractData.academicYear || "",
         academicYearId: academicYearIdVal,
+        paymentMethod: parsePaymentMethod(contractData.paymentMethod) ?? undefined,
         paymentPlan: contractData.paymentPlan || "",
         paymentDueDate: contractData.paymentDueDate || "",
         parentSignature: contractData.parentSignature || "",
@@ -797,6 +808,23 @@ export default function EditRenewalPage({ params }: { params: Promise<{ id: stri
                     Tutarları yalnızca kurucu ve sistem yöneticisi değiştirebilir.
                   </p>
                 )}
+                {/* Geçmiş dönemlerin sözleşmesinde ödeme şekli değiştirilmez */}
+                {renewalTarget && contract.academicYear === renewalTarget.label && (
+                  <PaymentMethodPicker
+                    value={contract.paymentMethod ?? null}
+                    fees={profileFees}
+                    canEditFees={canEditFees}
+                    required={false}
+                    onChange={(method) => {
+                      setContract({
+                        ...contract,
+                        paymentMethod: method,
+                        studentTuitionFee: feeForMethod(profileFees, method) ?? contract.studentTuitionFee,
+                        paymentPlan: planAfterMethodChange(contract.paymentPlan, method) || (method === "Havale" ? "Havale" : ""),
+                      })
+                    }}
+                  />
+                )}
                 <div className="grid grid-cols-3 gap-4">
                   <div className="font-semibold">Ücret Türü</div>
                   <div className="font-semibold text-center">Meb&apos;in Belirlediği Ücret (KDV Dahil)</div>
@@ -942,7 +970,7 @@ export default function EditRenewalPage({ params }: { params: Promise<{ id: stri
               <div className="space-y-4">
                 <h3 className="text-lg font-semibold">Ödeme Planı</h3>
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                    {paymentPlansIncluding(contract.paymentPlan).map((plan) => (
+                    {plansForMethod(paymentPlansIncluding(contract.paymentPlan), contract.paymentMethod ?? null).map((plan) => (
                     <label key={plan} className="flex items-center gap-2 p-3 border rounded-md cursor-pointer hover:bg-gray-50">
                       <input
                         type="radio"

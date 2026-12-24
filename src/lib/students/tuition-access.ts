@@ -1,8 +1,7 @@
 import { isPrimarySystemAdminStaffId } from "@/lib/permissions/system-admin"
 
 /**
- * Öğrencinin "ilan edilen ücret" (announcedTuitionFee) ve "öğrenci ücreti" (studentTuitionFee)
- * alanlarını yalnızca kurucu ve sistem yöneticisi düzenleyebilir. Öğrenci Yönetimi'nde tam
+ * Öğrencinin ücretlerini (MEB, havale, kredi kartı) ve kayıt yenileme sözleşmesindeki tutarları yalnızca kurucu ve sistem yöneticisi düzenleyebilir. Öğrenci Yönetimi'nde tam
  * yetkisi olanlar (ör. baş rehberlik, müdür) bu alanları değiştiremez.
  * Sunucu ve arayüz aynı kuralı kullanır; istemci tarafında yalnızca görünüm içindir.
  */

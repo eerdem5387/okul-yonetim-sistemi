@@ -38,7 +38,9 @@ import { StudentPicker } from "@/components/registration/StudentPicker"
 import { BookStatusPicker } from "@/components/registration/BookStatusPicker"
 import { FeeQuoteDialog } from "@/components/registration/FeeQuoteDialog"
 import { ParentInfoForm } from "@/components/registration/ParentInfoForm"
-import { normalizeTuitionFee, type FeeQuote } from "@/lib/students/fee-quote"
+import { PaymentMethodPicker } from "@/components/registration/PaymentMethodPicker"
+import { feeForMethod, planAfterMethodChange, plansForMethod, type PaymentMethod } from "@/lib/payment-method"
+import { formatFee, normalizeTuitionFee, type FeeQuote } from "@/lib/students/fee-quote"
 import { missingParentInfo } from "@/lib/students/parent-info"
 import { canEditTuitionFeesInBrowser } from "@/lib/students/tuition-access"
 
@@ -60,8 +62,6 @@ interface Student {
   fatherPhone: string
   fatherAddress: string
   fatherOccupation: string
-  announcedTuitionFee?: string | null
-  studentTuitionFee?: string | null
   bookPaymentPaid?: boolean | null
 }
 
@@ -135,6 +135,9 @@ export default function RenewalPage() {
     
     // Servis Bilgileri
   })
+
+  /** Velinin seçtiği ödeme şekli: öğrenci ücreti bu şeklin tutarıdır */
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(null)
 
   /** Kitap Alındı / Alınmadı; seçilmeden sözleşme kaydedilmez */
   const [bookReceived, setBookReceived] = useState<boolean | null>(null)
@@ -494,10 +497,14 @@ export default function RenewalPage() {
       studentTuitionFee: normalizeTuitionFee(mainContractData.studentTuitionFee) ?? "",
       academicYear: renewalTarget.label,
       studentClass: renewalClass,
+      ...(paymentMethod && { paymentMethod }),
+      // Havalede taksit planı zorunlu değildir
+      paymentPlan: mainContractData.paymentPlan || (paymentMethod === "Havale" ? "Havale" : ""),
     })
     const contractErrors = validateContractFields(contractPayload)
     const uniformErrors = validateUniformFields(otherContractData)
     const allErrors = [...contractErrors, ...uniformErrors]
+    if (!paymentMethod) allErrors.unshift("Ödeme şekli seçilmelidir (Havale veya Kredi Kartı).")
     if (bookReceived === null) allErrors.push("Kitap durumu seçilmelidir (Kitap Alındı veya Kitap Alınmadı).")
     if (allErrors.length > 0) {
       notify(formatValidationAlert(allErrors))
@@ -644,14 +651,24 @@ export default function RenewalPage() {
       const refreshedClass = renewalTargetClassLabel(details.grade)
       setMainContractData(prev => ({
         ...prev,
-        announcedTuitionFee: details.announcedTuitionFee || prev.announcedTuitionFee,
-        studentTuitionFee: details.studentTuitionFee || prev.studentTuitionFee,
+        announcedTuitionFee: details.feeMeb || prev.announcedTuitionFee,
         ...(refreshedClass ? { studentClass: refreshedClass } : {}),
       }))
     } catch (err) {
       console.error("Error fetching student details:", err)
       if (request === detailsRequest.current) setFeeQuote({ status: "error", fees: null })
     }
+  }
+
+  const choosePaymentMethod = (method: PaymentMethod) => {
+    setPaymentMethod(method)
+    setMainContractData(prev => ({
+      ...prev,
+      studentTuitionFee: feeForMethod(feeQuote.fees, method) ?? "",
+      paymentPlan: planAfterMethodChange(prev.paymentPlan, method),
+    }))
+    // Ödeme şekli seçildiyse ödeme o şekilde alınmıştır; alınmadıysa aşağıdan değiştirilir
+    setOtherContractData(prev => ({ ...prev, paymentReceived: true, paymentNotReceived: false }))
   }
 
   const proceedToContract = () => {
@@ -693,8 +710,11 @@ export default function RenewalPage() {
       contractParentName: "",
       // Önceki öğrencinin ücreti yeni öğrencinin sözleşmesinde kalmasın
       announcedTuitionFee: "",
-      studentTuitionFee: ""
+      studentTuitionFee: "",
+      paymentPlan: ""
     }))
+    setPaymentMethod(null)
+    setOtherContractData(prev => ({ ...prev, paymentReceived: false, paymentNotReceived: false }))
     
     await loadStudentDetails(student.id)
   }
@@ -757,7 +777,9 @@ export default function RenewalPage() {
 
   const needsParentInfo =
     !!selectedStudent && !hasExistingRenewal && missingParentInfo(selectedStudent).length > 0
-  const tuitionMissing = !mainContractData.announcedTuitionFee || !mainContractData.studentTuitionFee
+  const feesMissing =
+    feeQuote.status === "ready" &&
+    (!feeQuote.fees?.feeMeb || (!feeQuote.fees.feeTransfer && !feeQuote.fees.feeCreditCard))
 
   return (
     <div className="p-6">
@@ -1033,11 +1055,11 @@ export default function RenewalPage() {
                     </div>
                     
                     {!canEditFees && (
-                      tuitionMissing ? (
+                      feesMissing ? (
                         <div className="flex flex-col gap-3 rounded-xl border-2 border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 sm:flex-row sm:items-center sm:justify-between">
                           <p>
-                            <strong>Bu öğrencinin öğrenim ücreti girilmemiş, sözleşme yapılamaz.</strong> Kurucu veya sistem
-                            yöneticisi öğrenci profilinde “İlan edilen ücret” ve “Öğrenci ücreti” alanlarını doldurmalı.
+                            <strong>Bu öğrencinin ücretleri girilmemiş, sözleşme yapılamaz.</strong> Kurucu veya sistem
+                            yöneticisi öğrenci profilinden MEB, havale ve kredi kartı ücretlerini yazmalı.
                           </p>
                           <Button
                             type="button"
@@ -1058,6 +1080,13 @@ export default function RenewalPage() {
                       )
                     )}
 
+                    <PaymentMethodPicker
+                      value={paymentMethod}
+                      fees={feeQuote.fees}
+                      canEditFees={canEditFees}
+                      onChange={choosePaymentMethod}
+                    />
+
                     <div className="grid grid-cols-3 gap-4">
                       <div className="font-semibold">Ücret Türü</div>
                       <div className="font-semibold text-center">Meb&apos;in Belirlediği Ücret (KDV Dahil)</div>
@@ -1067,14 +1096,14 @@ export default function RenewalPage() {
                     <div className="grid grid-cols-3 gap-4">
                       <div>Öğrenim Ücreti *</div>
                       <Input
-                        value={mainContractData.announcedTuitionFee}
+                        value={canEditFees ? mainContractData.announcedTuitionFee : formatFee(mainContractData.announcedTuitionFee)}
                         onChange={(e) => setMainContractData({ ...mainContractData, announcedTuitionFee: e.target.value })}
                         placeholder="0"
                         readOnly={!canEditFees}
                         className={canEditFees ? undefined : "bg-gray-100 cursor-not-allowed"}
                       />
                       <Input
-                        value={mainContractData.studentTuitionFee}
+                        value={canEditFees ? mainContractData.studentTuitionFee : formatFee(mainContractData.studentTuitionFee)}
                         onChange={(e) => setMainContractData({ ...mainContractData, studentTuitionFee: e.target.value })}
                         placeholder="0"
                         readOnly={!canEditFees}
@@ -1167,9 +1196,9 @@ export default function RenewalPage() {
 
                   {/* Ödeme Planı */}
                   <div className="space-y-4">
-                    <h3 className="text-lg font-semibold">Ödeme Planı *</h3>
+                    <h3 className="text-lg font-semibold">Ödeme Planı {paymentMethod === "Havale" ? "(isteğe bağlı)" : "*"}</h3>
                     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                      {PAYMENT_PLANS.map((plan) => (
+                      {plansForMethod(PAYMENT_PLANS, paymentMethod).map((plan) => (
                         <label key={plan} className="flex items-center gap-2 p-3 border rounded-md cursor-pointer hover:bg-gray-50">
                           <input
                             type="radio"

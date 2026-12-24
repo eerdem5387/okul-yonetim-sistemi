@@ -623,6 +623,7 @@ export default function RenewalsListPage() {
                         const labelMap: Record<string, string> = {
                           'address': 'Adres',
                           'studentTC': 'Öğrenci TC Kimlik No',
+                          'paymentMethod': 'Ödeme Şekli',
                           'downPayment': 'Peşinat',
                           'studentName': 'Öğrenci Adı',
                           'contractDate': 'Sözleşme Tarihi',

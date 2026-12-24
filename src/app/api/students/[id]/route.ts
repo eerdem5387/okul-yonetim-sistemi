@@ -11,7 +11,7 @@ import {
 } from "@/lib/student-book-payment"
 import { requireStaff, requireStaffAccess } from "@/lib/auth/api-guard"
 import { canEditTuitionFees } from "@/lib/students/tuition-access"
-import { FEE_QUOTE_FIELDS, normalizeTuitionFee, parseFeeInput } from "@/lib/students/fee-quote"
+import { FEE_QUOTE_FIELDS, parseFeeInput } from "@/lib/students/fee-quote"
 import { normalizeTcInput, parseBirthDateInput } from "@/lib/students/student-input"
 import { syncPreEnrollmentFlagsSafe } from "@/lib/pre-enrollment"
 
@@ -64,7 +64,6 @@ export async function PUT(
             firstName, lastName, tcNumber, birthDate, grade, address,
             motherName, motherTc, motherPhone, motherAddress, motherOccupation,
             fatherName, fatherTc, fatherPhone, fatherAddress, fatherOccupation,
-            announcedTuitionFee, studentTuitionFee,
             registrationStatusOverride,
             bookPaymentPaid,
         } = body
@@ -122,25 +121,10 @@ export async function PUT(
             }
         }
 
-        // Öğrenim ücreti alanları yalnızca kurucu ve sistem yöneticisi tarafından güncellenebilir.
+        // Ücretler yalnızca kurucu ve sistem yöneticisi tarafından güncellenebilir.
         // Yetkisi olmayan kullanıcıdan gelen değerler yok sayılır; mevcut değerler korunur.
         if (canEditTuitionFees(actor.department, actor.staffId)) {
-            // Sözleşme bu iki tutarı kullanır; "425.000" yazımı 425 olarak okunmasın diye sade biçimde saklanır
-            for (const [key, value, label] of [
-                ["announcedTuitionFee", announcedTuitionFee, "İlan edilen ücret"],
-                ["studentTuitionFee", studentTuitionFee, "Öğrenci ücreti"],
-            ] as const) {
-                if (value === undefined) continue
-                const fee = normalizeTuitionFee(value)
-                if (fee === undefined) {
-                    return NextResponse.json(
-                        { error: `${label}: geçerli bir tutar yazın (ör. 425.000).` },
-                        { status: 400 }
-                    )
-                }
-                updateData[key] = fee
-            }
-            // Kayıt yenilemede veliye gösterilen üç ücret
+            // Veliye gösterilen ve sözleşmede kullanılan üç ücret
             for (const { key, label } of FEE_QUOTE_FIELDS) {
                 if (body[key] === undefined) continue
                 const fee = parseFeeInput(body[key])

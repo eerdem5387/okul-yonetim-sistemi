@@ -1,9 +1,11 @@
 import { FIXED_CONTRACT_FEES } from "@/lib/contract-fixed-fees"
-import { feeToNumber, normalizeTuitionFee } from "@/lib/students/fee-quote"
+import { feeForMethod, parsePaymentMethod } from "@/lib/payment-method"
+import { feeToNumber, normalizeTuitionFee, type FeeQuote } from "@/lib/students/fee-quote"
 
 /**
  * Sözleşmedeki tutarları yalnızca kurucu ve sistem yöneticisi değiştirebilir (bkz. students/tuition-access).
- * Diğer personelde tutarlar öğrenci profilinden (yeni sözleşme) ya da kayıtlı sözleşmeden (düzenleme) alınır.
+ * Diğer personelde tutarlar öğrenci profilinden (yeni sözleşme) ya da kayıtlı sözleşmeden (düzenleme) alınır:
+ * MEB'in belirlediği ücret ile velinin seçtiği ödeme şeklinin (havale / kredi kartı) ücreti.
  */
 const TUITION_KEYS = ["announcedTuitionFee", "studentTuitionFee"] as const
 
@@ -33,22 +35,47 @@ function withPlainTuition(data: Data): Data {
   return next
 }
 
-export function applyFeeLockOnCreate(
-  incoming: Data,
-  student: { announcedTuitionFee: string | null; studentTuitionFee: string | null },
-  canEditFees: boolean
-): Result {
-  if (canEditFees) return { ok: true, data: withPlainTuition(incoming) }
+function withValidMethod(data: Data): Data {
+  const method = parsePaymentMethod(data.paymentMethod)
+  const next = { ...data }
+  if (method) next.paymentMethod = method
+  else delete next.paymentMethod
+  return next
+}
 
-  if (TUITION_KEYS.some((key) => feeToNumber(student[key]) === null)) {
+function sumOf(data: Data, side: "announced" | "student"): string {
+  return String(
+    ["TuitionFee", "ClothingFee", "CourseFee", "StudyHallFee", "StationeryFee"].reduce(
+      (sum, name) => sum + (feeToNumber(data[`${side}${name}`]) ?? 0),
+      0
+    )
+  )
+}
+
+const missingFee = (label: string): Result => ({
+  ok: false,
+  status: 400,
+  error: `Bu öğrencinin ${label} girilmemiş. Kurucu veya sistem yöneticisi öğrenci profilinden ücreti yazdıktan sonra devam edebilirsiniz.`,
+})
+
+export function applyFeeLockOnCreate(incoming: Data, student: FeeQuote, canEditFees: boolean): Result {
+  if (canEditFees) return { ok: true, data: withPlainTuition(withValidMethod(incoming)) }
+
+  const method = parsePaymentMethod(incoming.paymentMethod)
+  if (!method) {
     return {
       ok: false,
       status: 400,
       error:
-        "Bu öğrencinin öğrenim ücreti girilmemiş. Kurucu veya sistem yöneticisi, öğrenci profilinde “İlan edilen ücret” ve “Öğrenci ücreti” alanlarını doldurduktan sonra sözleşme yapılabilir.",
+        "Kayıt yenilemede velinin ödeme şekli (Havale veya Kredi Kartı) seçilmelidir. Mobil uygulamadaysanız bu işlemi web sitesinden yapın.",
     }
   }
-  if (TUITION_KEYS.some((key) => changed(incoming[key], student[key]))) {
+  const announced = normalizeTuitionFee(student.feeMeb)
+  if (!announced) return missingFee("MEB'in belirlediği ücreti")
+  const tuition = normalizeTuitionFee(feeForMethod(student, method))
+  if (!tuition) return missingFee(method === "Havale" ? "havale ücreti" : "kredi kartı ücreti")
+
+  if (changed(incoming.announcedTuitionFee, announced) || changed(incoming.studentTuitionFee, tuition)) {
     return {
       ok: false,
       status: 403,
@@ -57,28 +84,52 @@ export function applyFeeLockOnCreate(
     }
   }
 
-  const data: Data = { ...incoming, ...FIXED_CONTRACT_FEES }
+  const data: Data = {
+    ...incoming,
+    ...FIXED_CONTRACT_FEES,
+    paymentMethod: method,
+    announcedTuitionFee: announced,
+    studentTuitionFee: tuition,
+  }
   delete data.announcedStationeryFee
   delete data.studentStationeryFee
   delete data.installments
-  for (const key of TUITION_KEYS) data[key] = normalizeTuitionFee(student[key])
-  // Toplam gönderen (mobil) sürümlerde toplam da kilitli tutarlardan hesaplanır
+  // Toplam gönderilmişse o da kilitli tutarlardan hesaplanır
   for (const side of ["announced", "student"] as const) {
-    const total = ["TuitionFee", "ClothingFee", "CourseFee", "StudyHallFee"].reduce(
-      (sum, name) => sum + (feeToNumber(data[`${side}${name}`]) ?? 0),
-      0
-    )
-    data[`${side}Total`] = isBlank(incoming[`${side}Total`]) ? "" : String(total)
+    data[`${side}Total`] = isBlank(incoming[`${side}Total`]) ? "" : sumOf(data, side)
   }
   return { ok: true, data }
 }
 
-export function applyFeeLockOnUpdate(stored: Data, incoming: Data, canEditFees: boolean): Result {
-  if (canEditFees) return { ok: true, data: withPlainTuition(incoming) }
-  if (TUITION_KEYS.some((key) => changed(incoming[key], stored[key]))) {
+/** `openPeriod`: sözleşme açık kayıt yenileme döneminin mi? Ödeme şekli yalnızca o dönemde değiştirilebilir. */
+export function applyFeeLockOnUpdate(
+  stored: Data,
+  incoming: Data,
+  canEditFees: boolean,
+  student: FeeQuote,
+  openPeriod: boolean
+): Result {
+  if (canEditFees) return { ok: true, data: withPlainTuition(withValidMethod(incoming)) }
+
+  const data = withStoredFees(stored, incoming)
+  if ("paymentMethod" in stored) data.paymentMethod = stored.paymentMethod
+  else delete data.paymentMethod
+
+  const method = parsePaymentMethod(incoming.paymentMethod)
+  if (method && method !== stored.paymentMethod) {
+    if (!openPeriod) {
+      return { ok: false, status: 403, error: "Geçmiş dönemin sözleşmesinde ödeme şekli değiştirilemez." }
+    }
+    const tuition = normalizeTuitionFee(feeForMethod(student, method))
+    if (!tuition) return missingFee(method === "Havale" ? "havale ücreti" : "kredi kartı ücreti")
+    data.paymentMethod = method
+    data.studentTuitionFee = tuition
+    if (!isBlank(stored.studentTotal)) data.studentTotal = sumOf(data, "student")
+  }
+  if (changed(incoming.announcedTuitionFee, data.announcedTuitionFee) || changed(incoming.studentTuitionFee, data.studentTuitionFee)) {
     return { ok: false, status: 403, error: "Sözleşmedeki ücretleri yalnızca kurucu ve sistem yöneticisi değiştirebilir." }
   }
-  return { ok: true, data: withStoredFees(stored, incoming) }
+  return { ok: true, data }
 }
 
 /** Tutarların tamamını kayıtlı sözleşmeden alır (PDF de böylece ekrandan gelen tutarı basmaz) */

@@ -548,13 +548,19 @@ function generateMainContractHTML(student: { firstName: string; lastName: string
       </table>
     </div>
 
-    ${contractData.paymentPlan ? `
+    ${contractData.paymentPlan || contractData.paymentMethod ? `
     <div class="section" style="margin-top: 20px;">
       <div class="section-title">ÖDEME PLANI</div>
+      ${contractData.paymentMethod ? `
+      <div class="field-row">
+        <div class="field-label" style="min-width: 150px;">Ödeme Şekli:</div>
+        <div class="field-value" style="font-weight: bold;">${contractData.paymentMethod}</div>
+      </div>` : ''}
+      ${contractData.paymentPlan && contractData.paymentPlan !== contractData.paymentMethod ? `
       <div class="field-row">
         <div class="field-label" style="min-width: 150px;">Seçilen Ödeme Planı:</div>
         <div class="field-value" style="font-weight: bold;">${contractData.paymentPlan}</div>
-      </div>
+      </div>` : ''}
     </div>
     ` : ''}
     

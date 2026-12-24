@@ -1,6 +1,7 @@
 "use client"
 import { notify } from "@/lib/notify"
 import { canEditTuitionFeesInBrowser } from "@/lib/students/tuition-access"
+import { FEE_QUOTE_FIELDS, formatFee } from "@/lib/students/fee-quote"
 import { CopyAddressButton } from "@/components/registration/CopyAddressButton"
 import { isoDateTR } from "@/lib/dates"
 
@@ -74,8 +75,9 @@ interface Student {
   fatherPhone: string
   fatherAddress: string
   fatherOccupation: string
-  announcedTuitionFee?: string | null
-  studentTuitionFee?: string | null
+  feeMeb?: string | null
+  feeTransfer?: string | null
+  feeCreditCard?: string | null
   registrationStatusText?: string
   bookPaymentPaid?: boolean | null
 }
@@ -237,8 +239,9 @@ function StudentManagement() {
     fatherPhone: "",
     fatherAddress: "",
     fatherOccupation: "",
-    announcedTuitionFee: "",
-    studentTuitionFee: "",
+    feeMeb: "",
+    feeTransfer: "",
+    feeCreditCard: "",
     registrationStatusOverride: "new_registration" as
       | "new_registration"
       | "renewed"
@@ -588,8 +591,9 @@ function StudentManagement() {
       fatherPhone: student.fatherPhone,
       fatherAddress: student.fatherAddress,
       fatherOccupation: student.fatherOccupation,
-      announcedTuitionFee: student.announcedTuitionFee || "",
-      studentTuitionFee: student.studentTuitionFee || "",
+      feeMeb: formatFee(student.feeMeb),
+      feeTransfer: formatFee(student.feeTransfer),
+      feeCreditCard: formatFee(student.feeCreditCard),
       registrationStatusOverride: registrationStatusTextToOverride(student.registrationStatusText),
       bookPaymentPaid: student.bookPaymentPaid === true ? "true" : "false",
     })
@@ -1661,32 +1665,23 @@ function StudentManagement() {
               {/* Öğrenim Ücreti - Kurucu ve sistem yöneticisi düzenler; müdür, öğrenci işleri ve baş rehberlik salt okunur görür */}
               {(userRole === "admin" || userRole === "principal" || userRole === "student_affairs" || userRole === "head_counselor") && (
                 <div className="border-t pt-3 sm:pt-4">
-                  <h3 className="text-base sm:text-lg font-semibold mb-3 sm:mb-4">Öğrenim Ücreti</h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                    <div>
-                      <Label htmlFor="announcedTuitionFee" className="text-xs sm:text-sm">Kurumun İlan Ettiği Ücret</Label>
-                      <Input
-                        id="announcedTuitionFee"
-                        type="text"
-                        value={formData.announcedTuitionFee}
-                        onChange={(e) => setFormData({ ...formData, announcedTuitionFee: e.target.value })}
-                        placeholder="Örn: 50.000 TL"
-                        readOnly={!canEditFees}
-                        className={`h-9 sm:h-10 text-xs sm:text-sm ${!canEditFees ? "bg-gray-100 cursor-not-allowed" : ""}`}
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="studentTuitionFee" className="text-xs sm:text-sm">Öğrenci için Belirlenen Ücret</Label>
-                      <Input
-                        id="studentTuitionFee"
-                        type="text"
-                        value={formData.studentTuitionFee}
-                        onChange={(e) => setFormData({ ...formData, studentTuitionFee: e.target.value })}
-                        placeholder="Örn: 45.000 TL"
-                        readOnly={!canEditFees}
-                        className={`h-9 sm:h-10 text-xs sm:text-sm ${!canEditFees ? "bg-gray-100 cursor-not-allowed" : ""}`}
-                      />
-                    </div>
+                  <h3 className="text-base sm:text-lg font-semibold mb-3 sm:mb-4">Kayıt Yenileme Ücretleri</h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+                    {FEE_QUOTE_FIELDS.map(({ key, label }) => (
+                      <div key={key}>
+                        <Label htmlFor={key} className="text-xs sm:text-sm">{label}</Label>
+                        <Input
+                          id={key}
+                          type="text"
+                          inputMode="decimal"
+                          value={formData[key]}
+                          onChange={(e) => setFormData({ ...formData, [key]: e.target.value })}
+                          placeholder="Örn: 425.000"
+                          readOnly={!canEditFees}
+                          className={`h-9 sm:h-10 text-xs sm:text-sm ${!canEditFees ? "bg-gray-100 cursor-not-allowed" : ""}`}
+                        />
+                      </div>
+                    ))}
                   </div>
                 </div>
               )}

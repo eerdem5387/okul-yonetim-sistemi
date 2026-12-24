@@ -27,7 +27,10 @@ export async function GET(
                         motherName: true,
                         motherPhone: true,
                         fatherName: true,
-                        fatherPhone: true
+                        fatherPhone: true,
+                        feeMeb: true,
+                        feeTransfer: true,
+                        feeCreditCard: true
                     }
                 }
             }

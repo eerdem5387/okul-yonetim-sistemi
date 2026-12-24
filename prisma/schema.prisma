@@ -34,9 +34,6 @@ model Student {
   fatherPhone                   String
   fatherAddress                 String
   fatherOccupation              String
-  // Öğrenim Ücreti (Sadece Admin tarafından düzenlenebilir)
-  announcedTuitionFee           String? // Kurumun ilan ettiği ücret
-  studentTuitionFee             String? // Öğrenci için belirlenen ücret
   /// Kayıt yenilemede veliye gösterilen ücretler; "425000" ya da "425000.50" (bkz. src/lib/students/fee-quote.ts)
   feeMeb                        String?
   feeTransfer                   String?

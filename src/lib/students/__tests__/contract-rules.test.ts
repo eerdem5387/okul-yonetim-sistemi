@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { applyFeeLockOnCreate, applyFeeLockOnUpdate, withStoredFees } from "../../contract-fee-lock"
+import { planAfterMethodChange, plansForMethod } from "../../payment-method"
 import { PAYMENT_PLANS, paymentPlansIncluding } from "../../payment-plans"
 import { feeToNumber, normalizeTuitionFee } from "../fee-quote"
 import { missingParentInfo, normalizeParentPhone } from "../parent-info"
@@ -25,26 +26,55 @@ assert.deepEqual(["425000", "425.000", "425000.50", "425.000,50", "0", "", "x", 
 assert.deepEqual(["425.000", "0", "", "abc", "425000 TL"].map(normalizeTuitionFee), ["425000", "0", null, undefined, "425000"])
 
 // --- kilit: yeni sözleşme
-const profile = { announcedTuitionFee: "500000", studentTuitionFee: "400000" }
-const ok = applyFeeLockOnCreate({ announcedTuitionFee: "500.000", studentTuitionFee: "400000", studentTotal: "1", announcedTotal: "", studentCourseFee: "1", paymentPlan: "X" }, profile, false)
-assert.ok(ok.ok)
-assert.deepEqual(
-  [ok.data.announcedTuitionFee, ok.data.studentTuitionFee, ok.data.studentCourseFee, ok.data.studentTotal, ok.data.announcedTotal, ok.data.paymentPlan],
-  ["500000", "400000", "50000", "474000", "", "X"]
-)
+const fees = { feeMeb: "500000", feeTransfer: "400000", feeCreditCard: "430000" }
 const status = (r: { ok: boolean; status?: number }) => (r.ok ? 200 : r.status)
-assert.equal(status(applyFeeLockOnCreate({ studentTuitionFee: "1" }, profile, false)), 403)
-assert.equal(status(applyFeeLockOnCreate({ studentTuitionFee: "400000" }, { announcedTuitionFee: null, studentTuitionFee: "400000" }, false)), 400)
-const boss = applyFeeLockOnCreate({ announcedTuitionFee: "600.000", studentTuitionFee: "1" }, profile, true)
-assert.ok(boss.ok && boss.data.announcedTuitionFee === "600000")
+const create = (data: object, student = fees as Parameters<typeof applyFeeLockOnCreate>[1], boss = false) =>
+  applyFeeLockOnCreate(data as Record<string, unknown>, student, boss)
+
+const havale = create({ paymentMethod: "Havale", announcedTuitionFee: "500.000", studentTuitionFee: "400000", studentTotal: "1", announcedTotal: "", studentCourseFee: "1", paymentPlan: "X" })
+assert.ok(havale.ok)
+assert.deepEqual(
+  ["paymentMethod", "announcedTuitionFee", "studentTuitionFee", "studentCourseFee", "studentTotal", "announcedTotal", "paymentPlan"].map((k) => havale.data[k]),
+  ["Havale", "500000", "400000", "50000", "474000", "", "X"]
+)
+const kart = create({ paymentMethod: "Kredi Kartı" })
+assert.ok(kart.ok && kart.data.studentTuitionFee === "430000")
+// Kredi kartı seçip havale tutarını göndermek kabul edilmez
+assert.equal(status(create({ paymentMethod: "Kredi Kartı", studentTuitionFee: "400000" })), 403)
+assert.equal(status(create({ paymentMethod: "Havale", announcedTuitionFee: "1" })), 403)
+assert.equal(status(create({ studentTuitionFee: "400000" })), 400)
+assert.equal(status(create({ paymentMethod: "Nakit" })), 400)
+assert.equal(status(create({ paymentMethod: "Havale" }, { ...fees, feeMeb: null })), 400)
+assert.equal(status(create({ paymentMethod: "Havale" }, { ...fees, feeTransfer: null })), 400)
+assert.equal(status(create({ paymentMethod: "Kredi Kartı" }, { ...fees, feeTransfer: null })), 200)
+const boss = create({ announcedTuitionFee: "600.000", studentTuitionFee: "1", paymentMethod: "Nakit" }, fees, true)
+assert.ok(boss.ok && boss.data.announcedTuitionFee === "600000" && !("paymentMethod" in boss.data))
 
 // --- kilit: düzenleme ve PDF
-const stored = { announcedTuitionFee: "500000", studentTuitionFee: "400000", studentTotal: "470000", studentClothingFee: "3000" }
-assert.equal(status(applyFeeLockOnUpdate(stored, { studentTuitionFee: "1" }, false)), 403)
-const upd = applyFeeLockOnUpdate(stored, { ...stored, studentTotal: "1", studentClothingFee: "4000", announcedCourseFee: "9", schoolLicenseNo: "5" }, false)
-assert.ok(upd.ok)
-assert.deepEqual(upd.data, { ...stored, schoolLicenseNo: "5" })
-assert.deepEqual(withStoredFees(stored, { studentTuitionFee: "1", installments: [1], contractNo: "7" }), { ...stored, contractNo: "7" })
+const stored = { paymentMethod: "Havale", announcedTuitionFee: "500000", studentTuitionFee: "390000", studentTotal: "393000", studentClothingFee: "3000" }
+const update = (data: object, open = true, old: Record<string, unknown> = stored) => applyFeeLockOnUpdate(old, data as Record<string, unknown>, false, fees, open)
+assert.equal(status(update({ studentTuitionFee: "1" })), 403)
+const same = update({ ...stored, studentTotal: "1", studentClothingFee: "4000", announcedCourseFee: "9", schoolLicenseNo: "5" })
+assert.ok(same.ok)
+assert.deepEqual(same.data, { ...stored, schoolLicenseNo: "5" })
+const switched = update({ ...stored, paymentMethod: "Kredi Kartı", studentTuitionFee: "430000" })
+assert.ok(switched.ok)
+assert.deepEqual(switched.data, { ...stored, paymentMethod: "Kredi Kartı", studentTuitionFee: "430000", studentTotal: "433000" })
+assert.equal(status(update({ ...stored, paymentMethod: "Kredi Kartı" }, false)), 403)
+assert.equal(status(update({ ...stored, paymentMethod: "Kredi Kartı", studentTuitionFee: "2" })), 403)
+// Ödeme şekli olmayan eski sözleşme aynen kalır
+const old = { announcedTuitionFee: "200000", studentTuitionFee: "150000" }
+const kept = update({ ...old, contractNo: "3" }, false, old)
+assert.ok(kept.ok)
+assert.deepEqual(kept.data, { ...old, contractNo: "3" })
+assert.deepEqual(withStoredFees(old, { studentTuitionFee: "1", installments: [1], contractNo: "7" }), { ...old, contractNo: "7" })
+
+// --- ödeme şekli ve plan
+assert.deepEqual(plansForMethod(PAYMENT_PLANS, "Havale"), ["İŞBANKASI OTS 3 TAKSİT", "VAKIFBANK OTS 3 TAKSİT", "AKBANK OTS 3 TAKSİT", "ZİRAAT OTS 4 TAKSİT"])
+assert.equal(plansForMethod(PAYMENT_PLANS, "Kredi Kartı").length, 10)
+assert.equal(planAfterMethodChange(PAYMENT_PLANS[0], "Havale"), "")
+assert.equal(planAfterMethodChange("Havale", "Kredi Kartı"), "")
+assert.equal(planAfterMethodChange(PAYMENT_PLANS[0], "Kredi Kartı"), PAYMENT_PLANS[0])
 
 // --- ödeme planları
 assert.deepEqual(PAYMENT_PLANS.slice(0, 2), ["Ziraat Bank Kredi Kartı 10 Taksit", "İşbank Kredi Kartı 2+4 Taksit"])

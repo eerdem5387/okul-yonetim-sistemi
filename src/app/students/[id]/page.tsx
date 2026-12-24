@@ -163,8 +163,6 @@ interface ProfileData {
     fatherPhone: string
     fatherAddress: string
     fatherOccupation: string
-    announcedTuitionFee: string | null
-    studentTuitionFee: string | null
     feeMeb: string | null
     feeTransfer: string | null
     feeCreditCard: string | null
@@ -353,8 +351,6 @@ export default function StudentDetailDashboardPage() {
           fatherPhone: s.fatherPhone,
           fatherAddress: s.fatherAddress,
           fatherOccupation: s.fatherOccupation,
-          announcedTuitionFee: s.announcedTuitionFee || "",
-          studentTuitionFee: s.studentTuitionFee || "",
           feeMeb: formatFee(s.feeMeb),
           feeTransfer: formatFee(s.feeTransfer),
           feeCreditCard: formatFee(s.feeCreditCard),
@@ -672,26 +668,17 @@ export default function StudentDetailDashboardPage() {
                     ["motherPhone", "Anne telefon"],
                     ["fatherName", "Baba adı"],
                     ["fatherPhone", "Baba telefon"],
-                    ["announcedTuitionFee", "İlan edilen ücret"],
-                    ["studentTuitionFee", "Öğrenci ücreti"],
-                  ].map(([key, label]) => {
-                    const lockedFee =
-                      (key === "announcedTuitionFee" || key === "studentTuitionFee") && !canEditFees
-                    return (
-                      <div key={key} className="space-y-1">
-                        <Label htmlFor={key}>{label}</Label>
-                        <Input
-                          id={key}
-                          type={key === "birthDate" ? "date" : "text"}
-                          value={editForm[key] || ""}
-                          onChange={(e) => setEditForm((f) => ({ ...f, [key]: e.target.value }))}
-                          readOnly={lockedFee}
-                          title={lockedFee ? "Yalnızca kurucu ve sistem yöneticisi düzenleyebilir" : undefined}
-                          className={lockedFee ? "bg-gray-100 cursor-not-allowed" : undefined}
-                        />
-                      </div>
-                    )
-                  })}
+                  ].map(([key, label]) => (
+                    <div key={key} className="space-y-1">
+                      <Label htmlFor={key}>{label}</Label>
+                      <Input
+                        id={key}
+                        type={key === "birthDate" ? "date" : "text"}
+                        value={editForm[key] || ""}
+                        onChange={(e) => setEditForm((f) => ({ ...f, [key]: e.target.value }))}
+                      />
+                    </div>
+                  ))}
                   <div className="space-y-1">
                     <Label htmlFor="bookPaymentPaid">Kitap durumu</Label>
                     <select
@@ -705,7 +692,7 @@ export default function StudentDetailDashboardPage() {
                     </select>
                   </div>
                   <fieldset className="space-y-3 rounded-lg border border-blue-200 bg-blue-50/50 p-4 md:col-span-2">
-                    <legend className="px-1 text-sm font-semibold text-gray-900">Kayıt yenilemede veliye gösterilecek ücretler</legend>
+                    <legend className="px-1 text-sm font-semibold text-gray-900">Kayıt yenileme ücretleri (veliye gösterilir ve sözleşmede kullanılır)</legend>
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                       {FEE_QUOTE_FIELDS.map(({ key, label }) => (
                         <div key={key} className="space-y-1">
@@ -857,25 +844,21 @@ export default function StudentDetailDashboardPage() {
           </TabsContent>
 
           <TabsContent value="registration" className="space-y-6">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
               <Card>
                 <CardContent className="p-5">
                   <p className="text-sm text-gray-600">Kayıt durumu</p>
                   <p className="mt-1 font-semibold">{student.registrationStatusText}</p>
                 </CardContent>
               </Card>
-              <Card>
-                <CardContent className="p-5">
-                  <p className="text-sm text-gray-600">İlan edilen ücret</p>
-                  <p className="mt-1 font-semibold">{student.announcedTuitionFee || "—"}</p>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="p-5">
-                  <p className="text-sm text-gray-600">Öğrenci ücreti</p>
-                  <p className="mt-1 font-semibold">{student.studentTuitionFee || "—"}</p>
-                </CardContent>
-              </Card>
+              {FEE_QUOTE_FIELDS.map(({ key, label }) => (
+                <Card key={key}>
+                  <CardContent className="p-5">
+                    <p className="text-sm text-gray-600">{label}</p>
+                    <p className="mt-1 font-semibold">{student[key] ? `${formatFee(student[key])} ₺` : "—"}</p>
+                  </CardContent>
+                </Card>
+              ))}
               <Card>
                 <CardContent className="p-5">
                   <p className="text-sm text-gray-600">Kitap durumu</p>

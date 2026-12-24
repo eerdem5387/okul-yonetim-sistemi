@@ -12,7 +12,7 @@ import { buildStudentSearchWhere } from "@/lib/turkish-search"
 import { bookStatusData, withBookStatus } from "@/lib/student-book-payment"
 import { requireStaff, requireStaffAccess } from "@/lib/auth/api-guard"
 import { canEditTuitionFees } from "@/lib/students/tuition-access"
-import { normalizeTuitionFee } from "@/lib/students/fee-quote"
+import { FEE_QUOTE_FIELDS, parseFeeInput } from "@/lib/students/fee-quote"
 import { gradeBandWhereClause } from "@/lib/student-grade-level"
 import { ensureParentAccountForStudent, normalizeTcInput, parseBirthDateInput } from "@/lib/students/student-input"
 import { syncPreEnrollmentFlagsSafe } from "@/lib/pre-enrollment"
@@ -195,7 +195,6 @@ export async function POST(request: NextRequest) {
             firstName, lastName, tcNumber, birthDate, grade, address,
             motherName, motherTc, motherPhone, motherAddress, motherOccupation,
             fatherName, fatherTc, fatherPhone, fatherAddress, fatherOccupation,
-            announcedTuitionFee, studentTuitionFee,
             registrationStatusOverride,
             bookPaymentPaid,
         } = body
@@ -237,8 +236,20 @@ export async function POST(request: NextRequest) {
             }, { status: 400 })
         }
 
-        // Öğrenim ücreti alanları yalnızca sistem yöneticisi tarafından girilebilir (sunucuda doğrulanır).
-        const canSetTuition = canEditTuitionFees(actor.department, actor.staffId)
+        // Ücretler yalnızca kurucu ve sistem yöneticisi tarafından girilebilir (sunucuda doğrulanır).
+        const feeQuotes: Record<string, string | null> = {}
+        if (canEditTuitionFees(actor.department, actor.staffId)) {
+            for (const { key, label } of FEE_QUOTE_FIELDS) {
+                const fee = parseFeeInput(body[key])
+                if (fee === undefined) {
+                    return NextResponse.json(
+                        { error: `${label}: geçerli bir tutar yazın (ör. 425.000).` },
+                        { status: 400 }
+                    )
+                }
+                feeQuotes[key] = fee
+            }
+        }
 
         let statusOverride: string | null = null
         let statusPeriodLabel: string | null = null
@@ -298,12 +309,7 @@ export async function POST(request: NextRequest) {
                           await getBookPeriodLabel()
                       )
                     : {}),
-                ...(canSetTuition
-                    ? {
-                          announcedTuitionFee: normalizeTuitionFee(announcedTuitionFee) ?? (text(announcedTuitionFee) || null),
-                          studentTuitionFee: normalizeTuitionFee(studentTuitionFee) ?? (text(studentTuitionFee) || null),
-                      }
-                    : {}),
+                ...feeQuotes,
             }
         })
 

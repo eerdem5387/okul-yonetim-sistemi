@@ -38,7 +38,7 @@ export function PaymentStatusPicker({
       <Label id="egitim-ucreti-durumu" className="text-lg font-semibold">
         Eğitim Ücreti Ödeme Durumu *
       </Label>
-      <p className="text-sm text-gray-600">Velinin eğitim ücretini ödeyip ödemediğini seçin. Kitap ve forma ödemesi buraya dahil değildir.</p>
+      <p className="text-sm text-gray-600">Eğitim ücreti henüz ödenmediyse “Alınmadı” seçin. Kitap ve forma ödemesi buraya dahil değildir.</p>
       <div role="radiogroup" aria-labelledby="egitim-ucreti-durumu" className="grid grid-cols-1 gap-2 sm:max-w-xl sm:grid-cols-2">
         {option(true)}
         {option(false)}

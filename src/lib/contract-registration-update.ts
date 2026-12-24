@@ -117,14 +117,25 @@ export async function updateRenewalContract(
 ): Promise<{ ok: true; renewal: unknown } | { ok: false } & PutError> {
   const existing = await prisma.renewal.findUnique({
     where: { id: renewalId },
-    select: { studentId: true, contractData: true },
+    select: {
+      studentId: true,
+      contractData: true,
+      student: { select: { feeMeb: true, feeTransfer: true, feeCreditCard: true } },
+    },
   })
   if (!existing) {
     return { ok: false, status: 404, error: "Renewal not found" }
   }
 
   const oldRaw = (existing.contractData || {}) as Record<string, unknown>
-  const fees = applyFeeLockOnUpdate(oldRaw, incomingRaw, canEditFees)
+  const bookPeriodLabel = await getBookPeriodLabel()
+  const fees = applyFeeLockOnUpdate(
+    oldRaw,
+    incomingRaw,
+    canEditFees,
+    existing.student,
+    academicYearLabelsEquivalent(oldRaw.academicYear, bookPeriodLabel)
+  )
   if (!fees.ok) return fees
   const incoming = fees.data
   const merged: Record<string, unknown> = { ...oldRaw, ...incoming }
@@ -190,7 +201,6 @@ export async function updateRenewalContract(
   }
 
   // Eski bir yılın sözleşmesi düzenlenirken öğrencinin bu dönemki kitap durumu değişmez
-  const bookPeriodLabel = await getBookPeriodLabel()
   const renewal = await prisma.$transaction(async (tx) => {
     const updated = await tx.renewal.update({
       where: { id: renewalId },
