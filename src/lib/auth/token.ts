@@ -12,6 +12,9 @@ export function getStaffTokenMaxAgeMs(): number {
 /** İstemci tarafı süre kontrolü (sunucu `.env` ile farklı olabilir; varsayılan 15 gün). */
 export const STAFF_TOKEN_MAX_AGE_MS = DEFAULT_STAFF_TOKEN_MAX_AGE_MS
 
+/** Veli oturum süresi: 30 gün (sunucu ve web istemcisi ortak kullanır) */
+export const PARENT_TOKEN_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
+
 export const REMEMBER_STAFF_TC_KEY = "remember_staff_tc"
 
 const STAFF_ROLES = new Set([

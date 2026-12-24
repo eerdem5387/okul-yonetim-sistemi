@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    // İmza + süre (24 saat) kontrolü
+    // İmza + süre (30 gün) kontrolü
     const verified = verifySessionToken(token, "parent")
     if (!verified) {
       return NextResponse.json(

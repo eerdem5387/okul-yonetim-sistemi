@@ -1,5 +1,5 @@
 import { clearStaffSession, redirectToStaffLogin } from "@/lib/permissions/client"
-import { isStaffAuthRole, isStaffTokenExpired } from "@/lib/auth/token"
+import { isStaffAuthRole, isStaffTokenExpired, PARENT_TOKEN_MAX_AGE_MS } from "@/lib/auth/token"
 
 const AUTH_API_EXEMPT = [
   "/api/auth/tc-login",
@@ -7,9 +7,6 @@ const AUTH_API_EXEMPT = [
   "/api/auth/parent-login",
   "/api/ib/auth",
 ]
-
-/** Veli token süresi (sunucu: session-token.ts PARENT_TOKEN_MAX_AGE_MS ile aynı) */
-const PARENT_TOKEN_MAX_AGE_MS = 24 * 60 * 60 * 1000
 
 function shouldGuardStaffSession(): boolean {
   if (typeof window === "undefined") return false
@@ -83,7 +80,7 @@ function parentTokenExpired(token: string): boolean {
 
 let parentRedirecting = false
 
-/** Veli oturumu sona erdiyse (24 saat) veli giriş sayfasına yönlendirir. */
+/** Veli oturumu sona erdiyse (30 gün) veli giriş sayfasına yönlendirir. */
 function handleParentUnauthorized(): void {
   if (parentRedirecting) return
   if (localStorage.getItem("auth_role") !== "parent") return

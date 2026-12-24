@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "crypto"
-import { getStaffTokenMaxAgeMs, isStaffAuthRole } from "@/lib/auth/token"
+import { getStaffTokenMaxAgeMs, isStaffAuthRole, PARENT_TOKEN_MAX_AGE_MS } from "@/lib/auth/token"
 
 /**
  * İmzalı oturum token'ları (yalnızca sunucu).
@@ -11,7 +11,7 @@ import { getStaffTokenMaxAgeMs, isStaffAuthRole } from "@/lib/auth/token"
  *       IB:       `ib_viewer_${viewerId}_${ts}`
  *   - imza: HMAC-SHA256(AUTH_TOKEN_SECRET, payload), base64url
  *
- * İmzasız eski token'lar reddedilir: imzaya geçiş 2026-11-18'de yapıldı, en uzun oturum 15 gün olduğundan
+ * İmzasız eski token'lar reddedilir: imzaya geçiş 2026-11-18'de yapıldı, en uzun oturum 30 gün olduğundan
  * geçerli eski token kalmadı. Gerekirse `AUTH_ACCEPT_LEGACY_TOKENS=true` ile geçici olarak açılabilir.
  */
 
@@ -28,7 +28,6 @@ export interface VerifiedSessionToken {
   legacy: boolean
 }
 
-const PARENT_TOKEN_MAX_AGE_MS = 24 * 60 * 60 * 1000
 const IB_VIEWER_TOKEN_MAX_AGE_MS = 24 * 60 * 60 * 1000
 /** Saat kaymasına izin (gelecek tarihli token'lar için) */
 const CLOCK_SKEW_MS = 5 * 60 * 1000

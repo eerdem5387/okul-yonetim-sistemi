@@ -36,6 +36,12 @@ async function main() {
   const parent = m.createParentSessionToken("cmparent1")
   check("geçerli veli token'ı veli olarak kabul edilir", m.verifySessionToken(parent, "parent")?.subjectId === "cmparent1")
   check("veli token'ı personel olarak reddedilir", m.verifySessionToken(parent, "staff") === null)
+  const parentAged = (days: number) => {
+    const p = `parent_cmparent1_${Date.now() - days * 24 * 60 * 60 * 1000}`
+    return `${p}.${createHmac("sha256", process.env.AUTH_TOKEN_SECRET!).update(p).digest("base64url")}`
+  }
+  check("29 günlük veli token'ı kabul edilir", m.verifySessionToken(parentAged(29), "parent") !== null)
+  check("31 günlük veli token'ı reddedilir", m.verifySessionToken(parentAged(31), "parent") === null)
   const ib = m.createIbViewerSessionToken("cmib1")
   check("IB token'ı kabul edilir", m.verifySessionToken(ib, "ib_viewer")?.subjectId === "cmib1")
 
