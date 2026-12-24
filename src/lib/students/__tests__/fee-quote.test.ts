@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { formatFee, parseFeeInput } from "../fee-quote"
+import { formatFee, isEarlyRegistration, parseFeeInput } from "../fee-quote"
 
 for (const [input, expected] of [
   ["425000", "425000"],
@@ -28,4 +28,6 @@ assert.equal(formatFee("425000.50"), "425.000,50")
 assert.equal(formatFee(null), "")
 // Formda gösterilen değer yeniden kaydedilince değişmez
 for (const v of ["425000", "425000.50", "1250000", "999"]) assert.equal(parseFeeInput(formatFee(v)), v)
+assert.equal(isEarlyRegistration(new Date("2027-01-25T23:59:00+03:00")), true)
+assert.equal(isEarlyRegistration(new Date("2027-01-26T00:00:00+03:00")), false)
 console.log("fee-quote: tüm testler geçti")

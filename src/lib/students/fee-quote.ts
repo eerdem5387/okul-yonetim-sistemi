@@ -11,6 +11,16 @@ export const FEE_QUOTE_FIELDS = [
 export type FeeQuoteKey = (typeof FEE_QUOTE_FIELDS)[number]["key"]
 export type FeeQuote = Record<FeeQuoteKey, string | null>
 
+/** Erken kayıt indirimi havale ve kredi kartı ücretindedir; MEB ücreti normal fiyattır */
+export const EARLY_FEE_KEYS: readonly FeeQuoteKey[] = ["feeTransfer", "feeCreditCard"]
+
+/** Erken kayıt döneminin son anı: 25 Ocak 2027 gün sonu (Türkiye). Her dönem güncellenir. */
+const EARLY_REGISTRATION_ENDS = new Date("2027-01-26T00:00:00+03:00")
+
+export function isEarlyRegistration(now: Date = new Date()): boolean {
+  return now < EARLY_REGISTRATION_ENDS
+}
+
 /**
  * Elle yazılan tutarı saklanacak biçime çevirir: "425.000", "425000 TL", "425.000,50".
  * Boşsa null, tutar olarak okunamıyorsa undefined döner.

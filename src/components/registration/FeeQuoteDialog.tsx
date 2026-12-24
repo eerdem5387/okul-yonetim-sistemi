@@ -2,9 +2,9 @@
 
 import { useEffect, useRef } from "react"
 import { createPortal } from "react-dom"
-import { ArrowRight, Building2, CreditCard, Landmark, Loader2, X } from "lucide-react"
+import { ArrowRight, Building2, CreditCard, Landmark, Loader2, Tag, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { FEE_QUOTE_FIELDS, formatFee, type FeeQuote, type FeeQuoteKey } from "@/lib/students/fee-quote"
+import { EARLY_FEE_KEYS, FEE_QUOTE_FIELDS, formatFee, isEarlyRegistration, type FeeQuote, type FeeQuoteKey } from "@/lib/students/fee-quote"
 import { cn } from "@/lib/utils"
 
 const STYLES: Record<FeeQuoteKey, { icon: typeof Building2; card: string; badge: string; amount: string }> = {
@@ -40,6 +40,7 @@ export function FeeQuoteDialog({
   onProceed: () => void
 }) {
   const boxRef = useRef<HTMLDivElement>(null)
+  const early = isEarlyRegistration()
   const closeRef = useRef(onClose)
   useEffect(() => {
     closeRef.current = onClose
@@ -121,7 +122,15 @@ export function FeeQuoteDialog({
                     <span className={cn("flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white sm:h-14 sm:w-14", style.badge)}>
                       <Icon className="h-6 w-6 sm:h-7 sm:w-7" />
                     </span>
-                    <span className="text-lg font-semibold leading-snug text-gray-800 sm:text-2xl">{label}</span>
+                    <span className="min-w-0">
+                      <span className="block text-lg font-semibold leading-snug text-gray-800 sm:text-2xl">{label}</span>
+                      {early && amount && EARLY_FEE_KEYS.includes(key) && (
+                        <span className={cn("mt-2 inline-flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-base font-bold text-white sm:text-lg", style.badge)}>
+                          <Tag className="h-5 w-5" aria-hidden />
+                          Erken Kayıt Ücreti
+                        </span>
+                      )}
+                    </span>
                   </div>
                   {status === "loading" ? (
                     <Loader2 className="h-10 w-10 animate-spin text-gray-400" aria-label="Yükleniyor" />
