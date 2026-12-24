@@ -3,7 +3,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { requireStaffAccess } from "@/lib/auth/api-guard"
 import { withStoredFees } from "@/lib/contract-fee-lock"
-import { generatePDF, generateCombinedContractHTML, resolveStudentAddress } from "@/lib/pdf-generator"
+import { generatePDF } from "@/lib/pdf-generator"
+import { contractPdfOptions, generateCombinedContractHTML, resolveStudentAddress } from "@/lib/contract-pdf"
 
 // GET handler for testing route availability
 export async function POST(
@@ -192,7 +193,7 @@ export async function POST(
         // PDF oluştur
         let pdfBuffer: Buffer
         try {
-            const result = await generatePDF(combinedHTML)
+            const result = await generatePDF(combinedHTML, contractPdfOptions(safeStudent, finalMainContractData))
             // generatePDF Buffer döndürür (Puppeteer page.pdf())
             pdfBuffer = Buffer.isBuffer(result) ? result : Buffer.from(result)
         } catch (pdfError) {
