@@ -612,6 +612,21 @@ select {
   line-height: 1.5;
 }
 
+/* Yukarıdaki genel kural Tailwind boşluklarını ezer; içinde simge olan alanlarda (arama, şifre göster) yer aç */
+input[class*="pl-8"],
+input[class*="pl-9"],
+input[class*="pl-10"],
+input[class*="pl-11"] {
+  padding-left: 2.5rem;
+}
+
+input[class*="pr-9"],
+input[class*="pr-10"],
+input[class*="pr-11"],
+input[class*="pr-12"] {
+  padding-right: 2.75rem;
+}
+
 textarea {
   height: auto;
   min-height: 6rem;

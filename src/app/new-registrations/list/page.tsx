@@ -395,7 +395,7 @@ export default function NewRegistrationsListPage() {
   }
 
   // Birden fazla sözleşmesi olan öğrenci için detay görünümü
-  if (selectedGroup && selectedGroup.contracts.length > 1) {
+  if (!selectedContract && selectedGroup && selectedGroup.contracts.length > 1) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 p-3 sm:p-4 md:p-6 lg:p-8">
         <div className="max-w-6xl mx-auto">
@@ -504,12 +504,7 @@ export default function NewRegistrationsListPage() {
       <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 p-3 sm:p-4 md:p-6 lg:p-8">
         <div className="max-w-6xl mx-auto">
           <Button
-            onClick={() => {
-              setSelectedContract(null)
-              if (selectedGroup) {
-                setSelectedGroup(null)
-              }
-            }}
+            onClick={() => setSelectedContract(null)}
             variant="outline"
             className="mb-4"
           >

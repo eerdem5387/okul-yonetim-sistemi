@@ -505,8 +505,8 @@ export default function BasvurularView({ arsiv = false }: { arsiv?: boolean }) {
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 p-3 sm:p-4 md:p-6 lg:p-8">
       {/* Page Header */}
       <div className="page-header animate-fade-in mb-4 sm:mb-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
-          <div className="flex-shrink-0">
+        <div className="flex flex-col 2xl:flex-row 2xl:items-center 2xl:justify-between gap-3 sm:gap-4">
+          <div className="min-w-0 2xl:flex-shrink-0">
             <h1 className="page-title text-xl sm:text-2xl lg:text-3xl">
               {arsiv ? "Bursluluk Başvuru Arşivi" : "Bursluluk Sınavı Başvuruları"}
             </h1>
@@ -516,7 +516,7 @@ export default function BasvurularView({ arsiv = false }: { arsiv?: boolean }) {
                 : `${donemEtiketi(AKTIF_BURSLULUK_DONEM)} dönemi · başvuru sisteminden gelen başvurular`}
             </p>
           </div>
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3 w-full sm:w-auto">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center 2xl:justify-end gap-2 sm:gap-3 w-full min-w-0 2xl:w-auto">
             {arsiv ? (
               <>
                 <select
