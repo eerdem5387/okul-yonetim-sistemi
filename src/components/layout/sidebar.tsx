@@ -34,6 +34,7 @@ import {
   Archive,
   History,
   AlertTriangle,
+  BarChart3,
 } from "lucide-react"
 import { useState, useEffect } from "react"
 import { UnreadBadge } from "@/components/comms/UnreadBadge"
@@ -67,6 +68,7 @@ const allNavigation = [
   { name: "Kayıt Yenileme", href: "/renewal", icon: FileText, roles: ["admin", "principal", "student_affairs", "head_counselor"] },
   { name: "Yenileme Listesi", href: "/renewal/list", icon: FileText, roles: ["admin", "principal", "student_affairs", "head_counselor"] },
   { name: "Yenileme Randevuları", href: "/renewal/randevular", icon: Calendar, roles: ["admin", "principal", "student_affairs", "counselor", "head_counselor"] },
+  { name: "Kayıt İstatistikleri", href: "/renewal/istatistik", icon: BarChart3, roles: ["admin", "principal", "student_affairs", "head_counselor"] },
   // 4. Teklif Görüşmeleri
   { name: "Teklif Görüşmeleri", href: "/teklif-gorusmeleri", icon: Handshake, roles: ["admin", "principal", "student_affairs", "head_counselor"], anyPermission: ["applications.view", "randevularim.view"] },
   // 4b. Aday Öğrenci Tespiti
@@ -160,6 +162,7 @@ export function useMainNavigation() {
     "/renewal": "registrations.view",
     "/renewal/list": "registrations.view",
     "/renewal/randevular": "registrations.view",
+    "/renewal/istatistik": "registrations.view",
     "/teklif-gorusmeleri": "applications.view",
     "/aday-ogrenci-tespiti": "aday_tespit.view",
     "/yonetim/parent-meetings": "parent_meetings.view",

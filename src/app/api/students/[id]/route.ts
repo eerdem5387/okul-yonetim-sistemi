@@ -11,6 +11,7 @@ import {
 } from "@/lib/student-book-payment"
 import { requireStaff, requireStaffAccess } from "@/lib/auth/api-guard"
 import { canEditTuitionFees } from "@/lib/students/tuition-access"
+import { FEE_QUOTE_FIELDS, parseFeeInput } from "@/lib/students/fee-quote"
 import { normalizeTcInput, parseBirthDateInput } from "@/lib/students/student-input"
 import { syncPreEnrollmentFlagsSafe } from "@/lib/pre-enrollment"
 
@@ -129,6 +130,18 @@ export async function PUT(
             }
             if (studentTuitionFee !== undefined) {
                 updateData.studentTuitionFee = studentTuitionFee || null
+            }
+            // Kayıt yenilemede veliye gösterilen üç ücret
+            for (const { key, label } of FEE_QUOTE_FIELDS) {
+                if (body[key] === undefined) continue
+                const fee = parseFeeInput(body[key])
+                if (fee === undefined) {
+                    return NextResponse.json(
+                        { error: `${label}: geçerli bir tutar yazın (ör. 425.000).` },
+                        { status: 400 }
+                    )
+                }
+                updateData[key] = fee
             }
         }
 

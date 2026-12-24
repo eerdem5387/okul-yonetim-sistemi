@@ -4,14 +4,13 @@ import { CopyAddressButton } from "@/components/registration/CopyAddressButton"
 import { FormSectionNav } from "@/components/registration/FormSectionNav"
 import { isoDateTR } from "@/lib/dates"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Download, Users, Clock, TrendingUp, GraduationCap, List, ExternalLink } from "lucide-react"
+import { Download, List, ExternalLink } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { GradeStatCard } from "@/components/registration/GradeStatCard"
 import {
   contractYearLabelFromAcademicYear,
   resolveActiveAndNextAcademicYear,
@@ -58,32 +57,6 @@ export default function NewRegistrationPage() {
   /** Sözleşme JSON — API doğrulaması için zorunlu */
   const [contractAcademicYearId, setContractAcademicYearId] = useState("")
 
-  // İstatistikler
-  const [stats, setStats] = useState({
-    total: 0,
-    today: 0,
-    thisWeek: 0,
-    thisMonth: 0,
-    sinifStats: {} as Record<string, number>,
-    sinifBreakdown: {} as Record<
-      string,
-      {
-        mevcut: number
-        newRegistration: number
-        newRegistrations?: number
-        renewed: number
-        notRenewed: number
-        total: number
-        percent: number
-        notRenewedStudents?: Array<{
-          id: string
-          firstName: string
-          lastName: string
-          tcNumber: string
-        }>
-      }
-    >,
-  })
   
   // Öğrenci Bilgileri Formu
   const [studentFormData, setStudentFormData] = useState({
@@ -305,33 +278,6 @@ export default function NewRegistrationPage() {
   }
 
 
-  const fetchStats = useCallback(async () => {
-    try {
-      const response = await fetch(`/api/new-registrations/stats`)
-      if (response.ok) {
-        const data = await response.json()
-        // API response formatını kontrol et ve state'e set et
-        if (data && typeof data === 'object') {
-          setStats({
-            total: data.total || 0,
-            today: data.today || 0,
-            thisWeek: data.thisWeek || 0,
-            thisMonth: data.thisMonth || 0,
-            sinifStats: data.sinifStats || {},
-            sinifBreakdown: data.sinifBreakdown || {},
-          })
-        } else {
-          console.error("[New Registration] Invalid stats data format:", data)
-        }
-      } else {
-        const errorData = await response.json().catch(() => ({}))
-        console.error("[New Registration] Stats API error:", response.status, errorData)
-      }
-    } catch (error) {
-      console.error("Error fetching stats:", error)
-    }
-  }, [])
-
   // Registration date ve payment due date'i otomatik ayarla
   useEffect(() => {
     if (mainContractData.registrationDate && !mainContractData.paymentDueDate) {
@@ -345,10 +291,6 @@ export default function NewRegistrationPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mainContractData.registrationDate])
-
-  useEffect(() => {
-    fetchStats()
-  }, [fetchStats, mainContractData.academicYear])
 
   useEffect(() => {
     let cancelled = false
@@ -691,8 +633,6 @@ export default function NewRegistrationPage() {
         })
         setCreatedStudentId(null)
         
-        // İstatistikleri yenile
-        await fetchStats()
       } else {
         const errorData = await pdfResponse.json().catch(() => ({}))
         notify(`⚠️ PDF oluşturulurken hata oluştu!\n\n${errorData.error || errorData.details || "Bilinmeyen hata"}`)
@@ -723,89 +663,6 @@ export default function NewRegistrationPage() {
       </div>
 
       <div className="max-w-7xl mx-auto space-y-4 sm:space-y-6">
-        {/* İstatistik Kartları */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
-          <Card className="border-0 shadow-lg bg-gradient-to-br from-blue-600 to-indigo-600 text-white">
-            <CardContent className="pt-4 sm:pt-6 pb-4 sm:pb-6">
-              <div className="flex items-center justify-between">
-                <div className="min-w-0 flex-1">
-                  <p className="text-blue-100 text-xs sm:text-sm font-medium mb-1 truncate">Toplam Kayıt</p>
-                  <p className="text-xl sm:text-2xl lg:text-3xl font-bold">{stats.total}</p>
-                </div>
-                <Users className="h-6 w-6 sm:h-8 sm:w-8 lg:h-10 lg:w-10 text-blue-200 flex-shrink-0 ml-2" />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="border-0 shadow-lg bg-gradient-to-br from-green-600 to-emerald-600 text-white">
-            <CardContent className="pt-4 sm:pt-6 pb-4 sm:pb-6">
-              <div className="flex items-center justify-between">
-                <div className="min-w-0 flex-1">
-                  <p className="text-green-100 text-xs sm:text-sm font-medium mb-1 truncate">Bugün</p>
-                  <p className="text-xl sm:text-2xl lg:text-3xl font-bold">{stats.today}</p>
-                </div>
-                <Clock className="h-6 w-6 sm:h-8 sm:w-8 lg:h-10 lg:w-10 text-green-200 flex-shrink-0 ml-2" />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="border-0 shadow-lg bg-gradient-to-br from-orange-600 to-amber-600 text-white">
-            <CardContent className="pt-4 sm:pt-6 pb-4 sm:pb-6">
-              <div className="flex items-center justify-between">
-                <div className="min-w-0 flex-1">
-                  <p className="text-orange-100 text-xs sm:text-sm font-medium mb-1 truncate">Bu Hafta</p>
-                  <p className="text-xl sm:text-2xl lg:text-3xl font-bold">{stats.thisWeek}</p>
-                </div>
-                <TrendingUp className="h-6 w-6 sm:h-8 sm:w-8 lg:h-10 lg:w-10 text-orange-200 flex-shrink-0 ml-2" />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="border-0 shadow-lg bg-gradient-to-br from-purple-600 to-pink-600 text-white">
-            <CardContent className="pt-4 sm:pt-6 pb-4 sm:pb-6">
-              <div className="flex items-center justify-between">
-                <div className="min-w-0 flex-1">
-                  <p className="text-purple-100 text-xs sm:text-sm font-medium mb-1 truncate">Bu Ay</p>
-                  <p className="text-xl sm:text-2xl lg:text-3xl font-bold">{stats.thisMonth}</p>
-                </div>
-                <TrendingUp className="h-6 w-6 sm:h-8 sm:w-8 lg:h-10 lg:w-10 text-purple-200 flex-shrink-0 ml-2" />
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Sınıf Bazında İstatistikler */}
-        <Card className="border-0 shadow-lg">
-          <CardHeader className="pb-3 sm:pb-4">
-            <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
-              <GraduationCap className="h-4 w-4 sm:h-5 sm:w-5 text-blue-600" />
-              Sınıf Bazında Kayıtlar
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 sm:gap-3">
-              {siniflar.map((sinif) => {
-                const b = stats.sinifBreakdown[sinif]
-                const pct = b?.percent ?? 0
-                return (
-                  <GradeStatCard
-                    key={sinif}
-                    gradeLabel={sinif}
-                    percent={pct}
-                    breakdown={{
-                      mevcut: b?.mevcut ?? b?.total ?? 0,
-                      newRegistration:
-                        b?.newRegistration ?? b?.newRegistrations ?? stats.sinifStats[sinif] ?? 0,
-                      renewed: b?.renewed ?? 0,
-                      notRenewed: b?.notRenewed ?? 0,
-                      notRenewedStudents: b?.notRenewedStudents ?? [],
-                    }}
-                  />
-                )
-              })}
-            </div>
-          </CardContent>
-        </Card>
         <FormSectionNav
           sections={[
             { id: "bolum-ogrenci", label: "Öğrenci" },

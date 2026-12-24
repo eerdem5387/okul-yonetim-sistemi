@@ -1,6 +1,7 @@
 "use client"
 import { notify } from "@/lib/notify"
 import { canEditTuitionFeesInBrowser } from "@/lib/students/tuition-access"
+import { FEE_QUOTE_FIELDS, formatFee } from "@/lib/students/fee-quote"
 import { isoDateTR } from "@/lib/dates"
 
 import { useCallback, useEffect, useState } from "react"
@@ -164,6 +165,9 @@ interface ProfileData {
     fatherOccupation: string
     announcedTuitionFee: string | null
     studentTuitionFee: string | null
+    feeMeb: string | null
+    feeTransfer: string | null
+    feeCreditCard: string | null
     bookPaymentPaid: boolean | null
     registrationStatusText: string
     registrationStatusOverride: string | null
@@ -351,6 +355,9 @@ export default function StudentDetailDashboardPage() {
           fatherOccupation: s.fatherOccupation,
           announcedTuitionFee: s.announcedTuitionFee || "",
           studentTuitionFee: s.studentTuitionFee || "",
+          feeMeb: formatFee(s.feeMeb),
+          feeTransfer: formatFee(s.feeTransfer),
+          feeCreditCard: formatFee(s.feeCreditCard),
           bookPaymentPaid: s.bookPaymentPaid === true ? "true" : "false",
         })
       }
@@ -697,6 +704,32 @@ export default function StudentDetailDashboardPage() {
                       <option value="false">Almadı</option>
                     </select>
                   </div>
+                  <fieldset className="space-y-3 rounded-lg border border-blue-200 bg-blue-50/50 p-4 md:col-span-2">
+                    <legend className="px-1 text-sm font-semibold text-gray-900">Kayıt yenilemede veliye gösterilecek ücretler</legend>
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                      {FEE_QUOTE_FIELDS.map(({ key, label }) => (
+                        <div key={key} className="space-y-1">
+                          <Label htmlFor={key}>{label}</Label>
+                          <div className="relative">
+                            <Input
+                              id={key}
+                              type="text"
+                              inputMode="decimal"
+                              placeholder="Örn: 425.000"
+                              value={editForm[key] || ""}
+                              onChange={(e) => setEditForm((f) => ({ ...f, [key]: e.target.value }))}
+                              readOnly={!canEditFees}
+                              className={cn("pr-9", !canEditFees && "bg-gray-100 cursor-not-allowed")}
+                            />
+                            <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-sm text-gray-500">₺</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    {!canEditFees && (
+                      <p className="text-xs text-gray-600">Ücretleri yalnızca kurucu ve sistem yöneticisi düzenleyebilir.</p>
+                    )}
+                  </fieldset>
                   <div className="md:col-span-2 flex gap-2 pt-2">
                     <Button onClick={handleSaveProfile} disabled={saving}>
                       {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
@@ -726,6 +759,9 @@ export default function StudentDetailDashboardPage() {
                       label="Kitap durumu"
                       value={student.bookPaymentPaid === true ? "Aldı" : "Almadı"}
                     />
+                    {FEE_QUOTE_FIELDS.map(({ key, label }) => (
+                      <InfoRow key={key} label={label} value={student[key] ? `${formatFee(student[key])} ₺` : ""} />
+                    ))}
                   </CardContent>
                 </Card>
 

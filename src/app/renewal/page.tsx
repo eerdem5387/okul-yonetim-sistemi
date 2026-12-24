@@ -7,7 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Download, Users, Clock, TrendingUp, GraduationCap, List, ExternalLink } from "lucide-react"
+import { Banknote, Download, List, ExternalLink } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
@@ -32,10 +32,10 @@ import {
   validateUniformFields,
 } from "@/lib/registration-form-validation"
 import { renewalTargetClassLabel } from "@/lib/student-grade-level"
-import { RenewalGradeExplainer } from "@/components/registration/RenewalGradeExplainer"
 import { StudentPicker } from "@/components/registration/StudentPicker"
 import { BookStatusPicker } from "@/components/registration/BookStatusPicker"
-import { GradeStatCard } from "@/components/registration/GradeStatCard"
+import { FeeQuoteDialog } from "@/components/registration/FeeQuoteDialog"
+import type { FeeQuote } from "@/lib/students/fee-quote"
 
 interface Student {
   id: string
@@ -60,22 +60,18 @@ interface Student {
   bookPaymentPaid?: boolean | null
 }
 
-const siniflar = [
-  "5. Sınıf",
-  "6. Sınıf",
-  "7. Sınıf",
-  "8. Sınıf",
-  "9. Sınıf",
-  "10. Sınıf",
-  "11. Sınıf",
-  "12. Sınıf",
-]
+type FeeQuoteState = { status: "loading" | "ready" | "error"; fees: FeeQuote | null }
 
 export default function RenewalPage() {
   const router = useRouter()
   const [students, setStudents] = useState<Student[]>([])
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null)
   const [studentsLoading, setStudentsLoading] = useState(true)
+  // Öğrenci seçilince veliye gösterilen ücret ekranı
+  const [feeDialogOpen, setFeeDialogOpen] = useState(false)
+  const [feeQuote, setFeeQuote] = useState<FeeQuoteState>({ status: "loading", fees: null })
+  /** Son istek: başka öğrenciye geçilirse eski yanıt yok sayılır */
+  const detailsRequest = useRef(0)
   const [hasExistingRenewal, setHasExistingRenewal] = useState(false)
   const [existingRenewalInfo, setExistingRenewalInfo] = useState<string>("")
   const [renewalTarget, setRenewalTarget] = useState<{
@@ -86,32 +82,6 @@ export default function RenewalPage() {
   const [renewalSetupMessage, setRenewalSetupMessage] = useState<string | null>(null)
   const [renewalYearLoading, setRenewalYearLoading] = useState(true)
   
-  // İstatistikler
-  const [stats, setStats] = useState({
-    total: 0,
-    today: 0,
-    thisWeek: 0,
-    thisMonth: 0,
-    sinifStats: {} as Record<string, number>,
-    sinifBreakdown: {} as Record<
-      string,
-      {
-        mevcut: number
-        newRegistration: number
-        renewed: number
-        notRenewed: number
-        total: number
-        percent: number
-        notRenewedStudents?: Array<{
-          id: string
-          firstName: string
-          lastName: string
-          tcNumber: string
-        }>
-      }
-    >,
-  })
-
   // Ana Sözleşme Form Verileri
   const [mainContractData, setMainContractData] = useState({
     // Öğrenci ve Sözleşme Bilgileri
@@ -350,33 +320,6 @@ export default function RenewalPage() {
   }, [])
 
 
-  const fetchStats = useCallback(async () => {
-    try {
-      const response = await fetch(`/api/renewals/stats`)
-      if (response.ok) {
-        const data = await response.json()
-        // API response formatını kontrol et ve state'e set et
-        if (data && typeof data === 'object') {
-          setStats({
-            total: data.total || 0,
-            today: data.today || 0,
-            thisWeek: data.thisWeek || 0,
-            thisMonth: data.thisMonth || 0,
-            sinifStats: data.sinifStats || {},
-            sinifBreakdown: data.sinifBreakdown || {},
-          })
-        } else {
-          console.error("[Renewal] Invalid stats data format:", data)
-        }
-      } else {
-        const errorData = await response.json().catch(() => ({}))
-        console.error("[Renewal] Stats API error:", response.status, errorData)
-      }
-    } catch (error) {
-      console.error("Error fetching stats:", error)
-    }
-  }, [])
-
   useEffect(() => {
     let cancelled = false
     ;(async () => {
@@ -432,8 +375,7 @@ export default function RenewalPage() {
 
   useEffect(() => {
     fetchStudents()
-    fetchStats()
-  }, [fetchStudents, fetchStats])
+  }, [fetchStudents])
 
   // Sözleşme numarasını otomatik oluştur
   const generateContractNumber = async (date: string) => {
@@ -507,28 +449,6 @@ export default function RenewalPage() {
     
     updateData()
   }, [])
-
-  // Öğrenci seçildiğinde öğrenim ücreti bilgilerini otomatik doldur
-  useEffect(() => {
-    if (selectedStudent) {
-      // Öğrencinin güncel bilgilerini çek (öğrenim ücreti dahil)
-      fetch(`/api/students/${selectedStudent.id}?format=legacy`)
-        .then(res => res.json())
-        .then((student: Student) => {
-          if (student.announcedTuitionFee || student.studentTuitionFee) {
-            setMainContractData(prev => ({
-              ...prev,
-              announcedTuitionFee: student.announcedTuitionFee || prev.announcedTuitionFee,
-              studentTuitionFee: student.studentTuitionFee || prev.studentTuitionFee
-            }))
-          }
-        })
-        .catch(err => {
-          console.error("Error fetching student details:", err)
-        })
-    }
-  }, [selectedStudent?.id]) // eslint-disable-line react-hooks/exhaustive-deps
-
 
   const handleDownloadCombinedPDF = async () => {
     if (!selectedStudent) {
@@ -693,8 +613,41 @@ export default function RenewalPage() {
     }
   }
 
+  /** Güncel öğrenci kaydı: veliye gösterilen ücretler ile sözleşmenin öğrenim ücreti alanları */
+  const loadStudentDetails = async (studentId: string) => {
+    const request = ++detailsRequest.current
+    setFeeQuote({ status: "loading", fees: null })
+    try {
+      const response = await fetch(`/api/students/${studentId}?format=legacy`)
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      const details: Student & FeeQuote = await response.json()
+      if (request !== detailsRequest.current) return
+      setFeeQuote({
+        status: "ready",
+        fees: { feeMeb: details.feeMeb, feeTransfer: details.feeTransfer, feeCreditCard: details.feeCreditCard },
+      })
+      const refreshedClass = renewalTargetClassLabel(details.grade)
+      setMainContractData(prev => ({
+        ...prev,
+        announcedTuitionFee: details.announcedTuitionFee || prev.announcedTuitionFee,
+        studentTuitionFee: details.studentTuitionFee || prev.studentTuitionFee,
+        ...(refreshedClass ? { studentClass: refreshedClass } : {}),
+      }))
+    } catch (err) {
+      console.error("Error fetching student details:", err)
+      if (request === detailsRequest.current) setFeeQuote({ status: "error", fees: null })
+    }
+  }
+
+  const proceedToContract = () => {
+    setFeeDialogOpen(false)
+    // Pencere kapanıp sayfa yeniden kaydırılabilir olunca forma in
+    setTimeout(() => document.getElementById("sozlesme-formu")?.scrollIntoView({ block: "start", behavior: "smooth" }), 50)
+  }
+
   const handleStudentSelect = async (student: Student) => {
     setSelectedStudent(student)
+    setFeeDialogOpen(true)
     setHasExistingRenewal(false)
     setExistingRenewalInfo("")
     // Bu dönem için önceden "Aldı" işaretlendiyse seçili gelir
@@ -710,33 +663,13 @@ export default function RenewalPage() {
       studentClass: nextClass,
       studentBirthDate: formattedBirthDate, // ISO formatında sakla (YYYY-MM-DD)
       contractStudentName: fullName,
-      contractParentName: ""
+      contractParentName: "",
+      // Önceki öğrencinin ücreti yeni öğrencinin sözleşmesinde kalmasın
+      announcedTuitionFee: "",
+      studentTuitionFee: ""
     }))
     
-    // Öğrencinin detaylarını çek (öğrenim ücreti dahil)
-    try {
-      const response = await fetch(`/api/students/${student.id}?format=legacy`)
-      if (response.ok) {
-        const studentDetails: Student = await response.json()
-        const refreshedClass = renewalTargetClassLabel(studentDetails.grade)
-        if (
-          studentDetails.announcedTuitionFee ||
-          studentDetails.studentTuitionFee ||
-          refreshedClass
-        ) {
-          setMainContractData(prev => ({
-            ...prev,
-            announcedTuitionFee:
-              studentDetails.announcedTuitionFee || prev.announcedTuitionFee,
-            studentTuitionFee:
-              studentDetails.studentTuitionFee || prev.studentTuitionFee,
-            ...(refreshedClass ? { studentClass: refreshedClass } : {}),
-          }))
-        }
-      }
-    } catch (err) {
-      console.error("Error fetching student details:", err)
-    }
+    await loadStudentDetails(student.id)
   }
 
   // Randevular sekmesinden "Yenilemeye Geç" ile gelindiğinde (?studentId=…) öğrenci seçili açılır
@@ -814,94 +747,6 @@ export default function RenewalPage() {
       </div>
 
       <div className="max-w-7xl mx-auto space-y-4 sm:space-y-6">
-        {/* İstatistik Kartları */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
-          <Card className="border-0 shadow-lg bg-gradient-to-br from-blue-600 to-indigo-600 text-white">
-            <CardContent className="pt-4 sm:pt-6 pb-4 sm:pb-6">
-              <div className="flex items-center justify-between">
-                <div className="min-w-0 flex-1">
-                  <p className="text-blue-100 text-xs sm:text-sm font-medium mb-1 truncate">Toplam Kayıt</p>
-                  <p className="text-xl sm:text-2xl lg:text-3xl font-bold">{stats.total}</p>
-                </div>
-                <Users className="h-6 w-6 sm:h-8 sm:w-8 lg:h-10 lg:w-10 text-blue-200 flex-shrink-0 ml-2" />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="border-0 shadow-lg bg-gradient-to-br from-green-600 to-emerald-600 text-white">
-            <CardContent className="pt-4 sm:pt-6 pb-4 sm:pb-6">
-              <div className="flex items-center justify-between">
-                <div className="min-w-0 flex-1">
-                  <p className="text-green-100 text-xs sm:text-sm font-medium mb-1 truncate">Bugün</p>
-                  <p className="text-xl sm:text-2xl lg:text-3xl font-bold">{stats.today}</p>
-                </div>
-                <Clock className="h-6 w-6 sm:h-8 sm:w-8 lg:h-10 lg:w-10 text-green-200 flex-shrink-0 ml-2" />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="border-0 shadow-lg bg-gradient-to-br from-orange-600 to-amber-600 text-white">
-            <CardContent className="pt-4 sm:pt-6 pb-4 sm:pb-6">
-              <div className="flex items-center justify-between">
-                <div className="min-w-0 flex-1">
-                  <p className="text-orange-100 text-xs sm:text-sm font-medium mb-1 truncate">Bu Hafta</p>
-                  <p className="text-xl sm:text-2xl lg:text-3xl font-bold">{stats.thisWeek}</p>
-                </div>
-                <TrendingUp className="h-6 w-6 sm:h-8 sm:w-8 lg:h-10 lg:w-10 text-orange-200 flex-shrink-0 ml-2" />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="border-0 shadow-lg bg-gradient-to-br from-purple-600 to-pink-600 text-white">
-            <CardContent className="pt-4 sm:pt-6 pb-4 sm:pb-6">
-              <div className="flex items-center justify-between">
-                <div className="min-w-0 flex-1">
-                  <p className="text-purple-100 text-xs sm:text-sm font-medium mb-1 truncate">Bu Ay</p>
-                  <p className="text-xl sm:text-2xl lg:text-3xl font-bold">{stats.thisMonth}</p>
-                </div>
-                <TrendingUp className="h-6 w-6 sm:h-8 sm:w-8 lg:h-10 lg:w-10 text-purple-200 flex-shrink-0 ml-2" />
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Sınıf Bazında İstatistikler */}
-        <Card className="border-0 shadow-lg">
-          <CardHeader className="pb-3 sm:pb-4">
-            <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
-              <GraduationCap className="h-4 w-4 sm:h-5 sm:w-5 text-blue-600" />
-              Sınıf Bazında Kayıtlar (mevcut sınıfa göre)
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <RenewalGradeExplainer compact className="mb-3" />
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 sm:gap-3">
-              {siniflar.map((sinif) => {
-                const b = stats.sinifBreakdown[sinif]
-                const mevcut = b?.mevcut ?? 0
-                const newRegistration = b?.newRegistration ?? 0
-                const renewed = b?.renewed ?? stats.sinifStats[sinif] ?? 0
-                const notRenewed = b?.notRenewed ?? 0
-                const pct = b?.percent ?? 0
-                return (
-                  <GradeStatCard
-                    key={sinif}
-                    gradeLabel={sinif}
-                    percent={pct}
-                    breakdown={{
-                      mevcut,
-                      newRegistration,
-                      renewed,
-                      notRenewed,
-                      notRenewedStudents: b?.notRenewedStudents ?? [],
-                    }}
-                  />
-                )
-              })}
-            </div>
-          </CardContent>
-        </Card>
-
         {/* Öğrenci Seçimi */}
         <Card id="ogrenci-secimi">
           <CardHeader>
@@ -918,7 +763,13 @@ export default function RenewalPage() {
 
             {selectedStudent && (
               <div className={`p-4 rounded ${hasExistingRenewal ? 'bg-red-50 border-2 border-red-300' : 'bg-gray-50'}`}>
-                <h3 className="font-medium mb-2">Seçilen Öğrenci Bilgileri</h3>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-medium">Seçilen Öğrenci Bilgileri</h3>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setFeeDialogOpen(true)}>
+                    <Banknote className="h-4 w-4 mr-2" />
+                    Ücretleri Göster
+                  </Button>
+                </div>
                 {hasExistingRenewal && (
                   <div className="mb-3 p-3 bg-red-100 border border-red-300 rounded text-red-800">
                     <p className="font-semibold">⚠️ Uyarı!</p>
@@ -957,7 +808,7 @@ export default function RenewalPage() {
         {selectedStudent && (
           <>
             {/* Ana Sözleşme Formu */}
-            <Card className={hasExistingRenewal ? 'opacity-60 pointer-events-none' : ''}>
+            <Card id="sozlesme-formu" className={`scroll-mt-4 ${hasExistingRenewal ? 'opacity-60 pointer-events-none' : ''}`}>
               <CardHeader>
                 <CardTitle className="text-blue-600">EĞİTİM ÖĞRETİM HİZMET SÖZLEŞMESİ</CardTitle>
                 <CardDescription>Ana sözleşme formu - Öğrenci ve ödeme bilgileri</CardDescription>
@@ -1455,6 +1306,20 @@ export default function RenewalPage() {
           </>
         )}
       </div>
+
+      {selectedStudent && feeDialogOpen && (
+        <FeeQuoteDialog
+          studentName={`${selectedStudent.firstName} ${selectedStudent.lastName}`}
+          gradeLabel={mainContractData.studentClass}
+          yearLabel={renewalTarget?.label}
+          fees={feeQuote.fees}
+          status={feeQuote.status}
+          alreadyRenewed={hasExistingRenewal}
+          onRetry={() => void loadStudentDetails(selectedStudent.id)}
+          onClose={() => setFeeDialogOpen(false)}
+          onProceed={proceedToContract}
+        />
+      )}
     </div>
   )
 }
