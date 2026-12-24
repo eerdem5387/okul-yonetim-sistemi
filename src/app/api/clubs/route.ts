@@ -94,7 +94,7 @@ export async function GET(request: NextRequest) {
         return NextResponse.json(clubs)
     } catch (error) {
         console.error("Error fetching clubs:", error)
-        return NextResponse.json({ error: "Failed to fetch clubs" }, { status: 500 })
+        return NextResponse.json({ error: "Kulüpler yüklenemedi." }, { status: 500 })
     }
 }
 
@@ -124,7 +124,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(club)
     } catch (error) {
         console.error("Error creating club:", error)
-        return NextResponse.json({ error: "Failed to create club" }, { status: 500 })
+        return NextResponse.json({ error: "Kulüp oluşturulamadı." }, { status: 500 })
     }
 }
 
@@ -159,7 +159,7 @@ export async function PUT(request: NextRequest) {
         return NextResponse.json(club)
     } catch (error) {
         console.error("Error updating club:", error)
-        return NextResponse.json({ error: "Failed to update club" }, { status: 500 })
+        return NextResponse.json({ error: "Kulüp güncellenemedi." }, { status: 500 })
     }
 }
 
@@ -185,6 +185,6 @@ export async function DELETE(request: NextRequest) {
         return NextResponse.json({ success: true })
     } catch (error) {
         console.error("Error deleting clubs:", error)
-        return NextResponse.json({ error: "Failed to delete clubs" }, { status: 500 })
+        return NextResponse.json({ error: "Kulüpler silinemedi." }, { status: 500 })
     }
 }

@@ -48,7 +48,7 @@ export async function GET(request: NextRequest) {
         })
     } catch (error) {
         console.error("Error exporting students:", error)
-        return NextResponse.json({ error: "Failed to export" }, { status: 500 })
+        return NextResponse.json({ error: "Dışa aktarılamadı. Lütfen tekrar deneyin." }, { status: 500 })
     }
 }
 

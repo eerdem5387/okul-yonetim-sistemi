@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
         return NextResponse.json(registrations)
     } catch (error) {
         console.error("Error fetching new registrations:", error)
-        return NextResponse.json({ error: "Failed to fetch new registrations" }, { status: 500 })
+        return NextResponse.json({ error: "Yeni kayıtlar yüklenemedi." }, { status: 500 })
     }
 }
 
@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
 
         // Validasyon
         if (!studentId) {
-            return NextResponse.json({ error: "studentId is required" }, { status: 400 })
+            return NextResponse.json({ error: "Eksik bilgi: studentId" }, { status: 400 })
         }
 
         // Öğrencinin var olup olmadığını kontrol et
@@ -62,7 +62,7 @@ export async function POST(request: NextRequest) {
         })
 
         if (!student) {
-            return NextResponse.json({ error: "Student not found" }, { status: 404 })
+            return NextResponse.json({ error: "Öğrenci bulunamadı." }, { status: 404 })
         }
 
         const contractDataObj = (contractData || {}) as Record<string, unknown>
@@ -152,7 +152,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(registration)
     } catch (error) {
         console.error("Error creating new registration:", error)
-        return NextResponse.json({ error: "Failed to create new registration" }, { status: 500 })
+        return NextResponse.json({ error: "Yeni kayıt oluşturulamadı." }, { status: 500 })
     }
 }
 
@@ -186,6 +186,6 @@ export async function DELETE(request: NextRequest) {
         return NextResponse.json({ success: true })
     } catch (error) {
         console.error("Error deleting new registrations:", error)
-        return NextResponse.json({ error: "Failed to delete new registrations" }, { status: 500 })
+        return NextResponse.json({ error: "Yeni kayıtlar silinemedi." }, { status: 500 })
     }
 }

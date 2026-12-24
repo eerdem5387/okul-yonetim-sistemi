@@ -62,7 +62,7 @@ export async function POST(
             })
 
             if (!renewalContract) {
-                return NextResponse.json({ error: "Contract not found" }, { status: 404 })
+                return NextResponse.json({ error: "Sözleşme bulunamadı." }, { status: 404 })
             }
 
             student = renewalContract.student
@@ -73,7 +73,7 @@ export async function POST(
         }
 
         if (!student) {
-            return NextResponse.json({ error: "Student not found" }, { status: 404 })
+            return NextResponse.json({ error: "Öğrenci bulunamadı." }, { status: 404 })
         }
 
         // Student verilerini güvenli şekilde hazırla
@@ -183,7 +183,7 @@ export async function POST(
         } catch (htmlError) {
             console.error("Error generating HTML:", htmlError)
             return NextResponse.json({
-                error: "Failed to generate PDF HTML"
+                error: "PDF oluşturulamadı."
             }, { status: 500 })
         }
 
@@ -196,7 +196,7 @@ export async function POST(
         } catch (pdfError) {
             console.error("Error generating PDF:", pdfError)
             return NextResponse.json({
-                error: "Failed to generate PDF"
+                error: "PDF oluşturulamadı."
             }, { status: 500 })
         }
 
@@ -251,7 +251,7 @@ export async function POST(
         }
         
         return NextResponse.json({
-            error: "Failed to generate combined PDF"
+            error: "PDF oluşturulamadı."
         }, { status: 500 })
     }
 }

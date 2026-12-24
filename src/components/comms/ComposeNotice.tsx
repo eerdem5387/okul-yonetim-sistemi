@@ -5,6 +5,7 @@ import { Check, ChevronLeft, ChevronRight, Loader2, Send, X } from "lucide-react
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { notify } from "@/lib/notify"
+import { askConfirm } from "./ask-confirm"
 import { NOTICE_TYPE_LABEL } from "@/lib/comms/labels"
 import { analyzeTemplate, type AutoValues, type FillValues } from "@/lib/comms/placeholders"
 import { ComposeFinal } from "./ComposeFinal"
@@ -151,6 +152,7 @@ export function ComposeNotice({
   }
 
   const submit = async () => {
+    if (!(await askConfirm({ title: `${label} gönderilsin mi?`, description: `“${draft.subject.trim()}” iletisi ${ctx.recipients.length} kişiye gönderilecek. Emin misiniz?`, confirmLabel: "Evet, gönder" }))) return
     setBusy(true)
     try {
       const j = await commsApi<{ count: number; batchId: string }>("/api/comms/notices", {

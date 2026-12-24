@@ -52,6 +52,6 @@ export async function PUT(
         return NextResponse.json(contract)
     } catch (error) {
         console.error("Error updating uniform contract:", error)
-        return NextResponse.json({ error: "Failed to update uniform contract" }, { status: 500 })
+        return NextResponse.json({ error: "Kıyafet sözleşmesi güncellenemedi." }, { status: 500 })
     }
 }

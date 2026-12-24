@@ -16,12 +16,12 @@ export async function GET(
     const data = await getIbViewerStudentDashboard(studentId, scope.eventWhere)
 
     if (!data) {
-      return NextResponse.json({ error: "Student not found" }, { status: 404 })
+      return NextResponse.json({ error: "Öğrenci bulunamadı." }, { status: 404 })
     }
 
     return NextResponse.json({ ...data, academicYear: scope.academicYear, academicYearScope: scope.mode })
   } catch (error) {
     console.error("IB student dashboard error:", error)
-    return NextResponse.json({ error: "Failed to load student dashboard" }, { status: 500 })
+    return NextResponse.json({ error: "Öğrenci bilgileri yüklenemedi." }, { status: 500 })
   }
 }

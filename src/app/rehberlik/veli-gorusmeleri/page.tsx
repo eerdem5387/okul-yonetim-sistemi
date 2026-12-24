@@ -64,6 +64,8 @@ export default function VeliGorusmeleriPage() {
   const [currentPage, setCurrentPage] = useState(1)
   const [totalPages, setTotalPages] = useState(1)
   const [totalMeetings, setTotalMeetings] = useState(0)
+  // Sunucu, süzgece uyan bütün kayıtlardan hesaplar (ekrandaki 50 kayıttan değil)
+  const [periodCounts, setPeriodCounts] = useState({ thisMonth: 0, thisYear: 0 })
 
   const [formData, setFormData] = useState({
     studentId: "",
@@ -109,6 +111,7 @@ export default function VeliGorusmeleriPage() {
       if (response.ok) {
         const data = await response.json()
         setMeetings(data.meetings || [])
+        setPeriodCounts(data.stats ?? { thisMonth: 0, thisYear: 0 })
         setTotalMeetings(data.pagination?.total || 0)
         setTotalPages(data.pagination?.totalPages || 1)
       }
@@ -275,22 +278,8 @@ export default function VeliGorusmeleriPage() {
   }, [students, selectedStudentId])
 
   const stats = useMemo(() => {
-    const now = new Date()
-    return {
-      total: totalMeetings,
-      thisMonth: meetings.filter((m) => {
-        const meetingDate = new Date(m.meetingDate)
-        return (
-          meetingDate.getMonth() === now.getMonth() &&
-          meetingDate.getFullYear() === now.getFullYear()
-        )
-      }).length,
-      thisYear: meetings.filter((m) => {
-        const meetingDate = new Date(m.meetingDate)
-        return meetingDate.getFullYear() === now.getFullYear()
-      }).length,
-    }
-  }, [meetings, totalMeetings])
+    return { total: totalMeetings, ...periodCounts }
+  }, [periodCounts, totalMeetings])
 
   return (
     <div>

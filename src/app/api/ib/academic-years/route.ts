@@ -15,6 +15,6 @@ export async function GET(request: NextRequest) {
     })
   } catch (error) {
     console.error("IB academic years error:", error)
-    return NextResponse.json({ error: "Failed to load academic years" }, { status: 500 })
+    return NextResponse.json({ error: "Akademik yıllar yüklenemedi." }, { status: 500 })
   }
 }

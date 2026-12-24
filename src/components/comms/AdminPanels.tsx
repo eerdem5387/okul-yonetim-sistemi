@@ -5,6 +5,7 @@ import { Loader2, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { notify } from "@/lib/notify"
+import { askConfirm } from "./ask-confirm"
 import { TEMPLATE_KIND_LABEL } from "@/lib/comms/labels"
 import { analyzeTemplate, scopeOfKind } from "@/lib/comms/placeholders"
 import { FieldInsertBar, TemplateText, TemplateWarnings } from "./TemplateFields"
@@ -47,6 +48,7 @@ export function TemplatesAdmin() {
   }
 
   const save = async () => {
+    if (!(await askConfirm({ title: editingId ? "Şablon güncellensin mi?" : "Şablon eklensin mi?", description: `“${title.trim()}” şablonu kaydedilecek. Emin misiniz?` }))) return
     setBusy(true)
     try {
       await commsApi(editingId ? `/api/comms/templates/${editingId}` : "/api/comms/templates", {
@@ -64,6 +66,7 @@ export function TemplatesAdmin() {
   }
 
   const toggleActive = async (t: CommsTemplate) => {
+    if (!(await askConfirm({ title: t.isActive ? "Şablon pasifleştirilsin mi?" : "Şablon aktifleştirilsin mi?", description: `“${t.title}” şablonu ${t.isActive ? "artık seçilemez" : "yeniden seçilebilir"}. Emin misiniz?` }))) return
     try {
       await commsApi(`/api/comms/templates/${t.id}`, { method: "PATCH", body: { isActive: !t.isActive } })
       await load()

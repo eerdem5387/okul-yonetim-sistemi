@@ -1,5 +1,6 @@
 "use client"
 
+import { askConfirm } from "@/components/comms/ask-confirm"
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import {
@@ -325,6 +326,13 @@ export function KurucuFinanceDashboard() {
   }, [load, loadRequests])
 
   async function decideRequest(id: string, action: "approve" | "reject", reason?: string) {
+    const approve = action === "approve"
+    const sure = await askConfirm({
+      title: approve ? "Talep onaylansın mı?" : "Talep reddedilsin mi?",
+      description: `Satın alma talebini ${approve ? "onaylamak" : "reddetmek"} üzeresiniz. Emin misiniz?`,
+      tone: approve ? "success" : "danger",
+    })
+    if (!sure) return
     setRequestBusyId(id)
     setRequestsError(null)
     try {

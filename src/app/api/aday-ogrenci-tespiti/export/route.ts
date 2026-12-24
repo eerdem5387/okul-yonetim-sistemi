@@ -154,7 +154,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error("Error exporting aday öğrenci tespitleri:", error)
     return NextResponse.json(
-      { error: "Failed to export aday öğrenci tespitleri" },
+      { error: "Aday öğrenci tespitleri dışa aktarılamadı." },
       { status: 500 }
     )
   }

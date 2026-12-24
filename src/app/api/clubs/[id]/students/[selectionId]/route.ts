@@ -24,13 +24,13 @@ export async function GET(
         })
 
         if (!selection) {
-            return NextResponse.json({ error: "Selection not found" }, { status: 404 })
+            return NextResponse.json({ error: "Seçim bulunamadı." }, { status: 404 })
         }
 
         return NextResponse.json(selection)
     } catch (error) {
         console.error("Error fetching club selection:", error)
-        return NextResponse.json({ error: "Failed to fetch club selection" }, { status: 500 })
+        return NextResponse.json({ error: "Kulüp seçimi yüklenemedi." }, { status: 500 })
     }
 }
 
@@ -51,6 +51,6 @@ export async function DELETE(
         return NextResponse.json({ success: true })
     } catch (error) {
         console.error("Error removing student from club:", error)
-        return NextResponse.json({ error: "Failed to remove student from club" }, { status: 500 })
+        return NextResponse.json({ error: "Öğrenci kulüpten çıkarılamadı." }, { status: 500 })
     }
 }

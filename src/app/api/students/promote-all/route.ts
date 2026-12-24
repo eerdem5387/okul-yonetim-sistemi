@@ -43,6 +43,6 @@ export async function POST(request: NextRequest) {
     })
   } catch (error) {
     console.error("Error promoting students:", error)
-    return NextResponse.json({ error: "Failed to promote students" }, { status: 500 })
+    return NextResponse.json({ error: "Öğrenciler üst sınıfa geçirilemedi." }, { status: 500 })
   }
 }

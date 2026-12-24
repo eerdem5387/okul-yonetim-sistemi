@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
         return NextResponse.json(contracts)
     } catch (error) {
         console.error("Error fetching uniform contracts:", error)
-        return NextResponse.json({ error: "Failed to fetch uniform contracts" }, { status: 500 })
+        return NextResponse.json({ error: "Kıyafet sözleşmeleri yüklenemedi." }, { status: 500 })
     }
 }
 
@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
         const { studentId, contractData } = body
 
         if (!studentId || typeof studentId !== "string") {
-            return NextResponse.json({ error: "studentId is required" }, { status: 400 })
+            return NextResponse.json({ error: "Eksik bilgi: studentId" }, { status: 400 })
         }
         if (contractData !== undefined && (contractData === null || typeof contractData !== "object" || Array.isArray(contractData))) {
             return NextResponse.json({ error: "contractData geçersiz" }, { status: 400 })
@@ -63,7 +63,7 @@ export async function POST(request: NextRequest) {
         })
 
         if (!student) {
-            return NextResponse.json({ error: "Student not found" }, { status: 404 })
+            return NextResponse.json({ error: "Öğrenci bulunamadı." }, { status: 404 })
         }
 
         const contract = await prisma.uniformContract.create({
@@ -85,6 +85,6 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(contract)
     } catch (error) {
         console.error("Error creating uniform contract:", error)
-        return NextResponse.json({ error: "Failed to create uniform contract" }, { status: 500 })
+        return NextResponse.json({ error: "Kıyafet sözleşmesi oluşturulamadı." }, { status: 500 })
     }
 }

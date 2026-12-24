@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { notify } from "@/lib/notify"
+import { askConfirm } from "./ask-confirm"
 import { canManageLeavesClient } from "@/components/hr/hr-utils"
 import { formatCommsDate, REQUEST_STATUS_LABEL } from "@/lib/comms/labels"
 import { analyzeTemplate, formatFills, missingFills, type FillValues } from "@/lib/comms/placeholders"
@@ -606,12 +607,12 @@ function RequestDetail({
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="Örn: Uygundur, ilgili birime iletildi."
               />
-              <div className="flex flex-wrap justify-end gap-2">
-                <Button variant="outline" disabled={busy !== null} onClick={() => void ask("reject")}>
+              <div className="flex gap-3">
+                <Button variant="outline" className="min-w-32 flex-1 border-red-300 text-red-700 hover:bg-red-50 hover:text-red-800" disabled={busy !== null} onClick={() => void ask("reject")}>
                   {busy === "reject" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <X className="mr-1 h-4 w-4" />}
                   Reddet
                 </Button>
-                <Button disabled={busy !== null} onClick={() => void ask("approve")}>
+                <Button className="min-w-32 flex-1 bg-emerald-600 text-white hover:bg-emerald-700" disabled={busy !== null} onClick={() => void ask("approve")}>
                   {busy === "approve" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-1 h-4 w-4" />}
                   Onayla
                 </Button>
@@ -690,6 +691,7 @@ function NewRequestDialog({
   }, [open])
 
   const submit = async () => {
+    if (!(await askConfirm({ title: "Talep gönderilsin mi?", description: `“${subject.trim()}” talebi ${toFounder ? "kurucuya" : "yönetime"} iletilecek. Emin misiniz?`, confirmLabel: "Evet, gönder" }))) return
     setBusy(true)
     try {
       await commsApi("/api/comms/requests", {

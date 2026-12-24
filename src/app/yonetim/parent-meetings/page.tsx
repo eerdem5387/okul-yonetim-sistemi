@@ -57,6 +57,8 @@ export default function YonetimParentMeetingsPage() {
   const [currentPage, setCurrentPage] = useState(1)
   const [totalPages, setTotalPages] = useState(1)
   const [totalMeetings, setTotalMeetings] = useState(0)
+  // Sunucu, süzgece uyan bütün kayıtlardan hesaplar (ekrandaki 50 kayıttan değil)
+  const [periodCounts, setPeriodCounts] = useState({ thisMonth: 0, thisYear: 0 })
 
   const fetchStudents = useCallback(async () => {
     try {
@@ -113,6 +115,7 @@ export default function YonetimParentMeetingsPage() {
       if (selectedStudentId) params.append("studentId", selectedStudentId)
       if (startDate) params.append("startDate", startDate)
       if (endDate) params.append("endDate", endDate)
+      if (selectedCounselor) params.append("counselorName", selectedCounselor)
 
       const response = await fetch(`/api/parent-meetings?${params.toString()}`, {
         headers: staffAuthHeaders(),
@@ -121,21 +124,13 @@ export default function YonetimParentMeetingsPage() {
 
       if (response.ok) {
         const data = await response.json()
-        let fetchedMeetings: ParentMeeting[] = Array.isArray(data.meetings)
+        const fetchedMeetings: ParentMeeting[] = Array.isArray(data.meetings)
           ? data.meetings
           : []
-
-        if (selectedCounselor) {
-          fetchedMeetings = fetchedMeetings.filter(
-            (m) => m.counselorName === selectedCounselor
-          )
-        }
-
         setMeetings(fetchedMeetings)
+        setPeriodCounts(data.stats ?? { thisMonth: 0, thisYear: 0 })
 
-        const total = selectedCounselor
-          ? fetchedMeetings.length
-          : Number(data.pagination?.total ?? fetchedMeetings.length)
+        const total = Number(data.pagination?.total ?? fetchedMeetings.length)
 
         setTotalMeetings(total)
         setTotalPages(Math.max(1, Number(data.pagination?.totalPages ?? 1)))
@@ -217,22 +212,8 @@ export default function YonetimParentMeetingsPage() {
   }, [students, selectedStudentId])
 
   const stats = useMemo(() => {
-    const now = new Date()
-    return {
-      total: totalMeetings,
-      thisMonth: meetings.filter((m) => {
-        const meetingDate = new Date(m.meetingDate)
-        return (
-          meetingDate.getMonth() === now.getMonth() &&
-          meetingDate.getFullYear() === now.getFullYear()
-        )
-      }).length,
-      thisYear: meetings.filter((m) => {
-        const meetingDate = new Date(m.meetingDate)
-        return meetingDate.getFullYear() === now.getFullYear()
-      }).length,
-    }
-  }, [meetings, totalMeetings])
+    return { total: totalMeetings, ...periodCounts }
+  }, [periodCounts, totalMeetings])
 
   return (
     <div className="p-3 sm:p-4 md:p-6 space-y-4 sm:space-y-6">
@@ -351,7 +332,10 @@ export default function YonetimParentMeetingsPage() {
               <select
                 id="counselorFilter"
                 value={selectedCounselor}
-                onChange={(e) => setSelectedCounselor(e.target.value)}
+                onChange={(e) => {
+                  setSelectedCounselor(e.target.value)
+                  setCurrentPage(1)
+                }}
                 className="w-full h-9 sm:h-10 px-3 py-2 border border-gray-300 rounded-md text-xs sm:text-sm bg-white"
               >
                 <option value="">Tüm kişiler</option>

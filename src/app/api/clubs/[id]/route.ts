@@ -47,13 +47,13 @@ export async function GET(
         })
 
         if (!club) {
-            return NextResponse.json({ error: "Club not found" }, { status: 404 })
+            return NextResponse.json({ error: "Kulüp bulunamadı." }, { status: 404 })
         }
 
         return NextResponse.json(club)
     } catch (error) {
         console.error("Error fetching club:", error)
-        return NextResponse.json({ error: "Failed to fetch club" }, { status: 500 })
+        return NextResponse.json({ error: "Kulüp yüklenemedi." }, { status: 500 })
     }
 }
 
@@ -92,7 +92,7 @@ export async function PUT(
         return NextResponse.json(club)
     } catch (error) {
         console.error("Error updating club:", error)
-        return NextResponse.json({ error: "Failed to update club" }, { status: 500 })
+        return NextResponse.json({ error: "Kulüp güncellenemedi." }, { status: 500 })
     }
 }
 

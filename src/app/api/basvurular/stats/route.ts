@@ -127,7 +127,7 @@ export async function GET(request: NextRequest) {
     })
   } catch (error) {
     console.error("Error fetching stats:", error)
-    return NextResponse.json({ error: "Failed to fetch stats" }, { status: 500 })
+    return NextResponse.json({ error: "İstatistikler yüklenemedi." }, { status: 500 })
   }
 }
 

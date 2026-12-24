@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { notify } from "@/lib/notify"
+import { askConfirm } from "./ask-confirm"
 import { formatCommsDate } from "@/lib/comms/labels"
 import { ATTACHMENT_LIMITS, attachmentProblem } from "@/lib/comms/attachment-rules"
 import { shrinkImage } from "@/lib/comms/shrink-image"
@@ -170,7 +171,7 @@ export function GroupsPanel({
         </ul>
       </aside>
 
-      <main className={`min-h-0 flex-1 flex-col ${selectedId ? "flex" : "hidden md:flex"}`}>
+      <main className={`min-h-0 min-w-0 flex-1 flex-col ${selectedId ? "flex" : "hidden md:flex"}`}>
         {!selectedId ? (
           <EmptyState title="Bir grup seçin" />
         ) : (
@@ -350,6 +351,7 @@ function GroupThread({
 
   const send = async () => {
     if ((!text.trim() && !attachment) || sending) return
+    if (!(await askConfirm({ title: "Mesaj gönderilsin mi?", description: `${text.trim() ? `“${text.trim().slice(0, 160)}${text.trim().length > 160 ? "…" : ""}”` : attachment?.name}\n\nGruptaki herkes görür. Emin misiniz?`, confirmLabel: "Evet, gönder" }))) return
     setSending(true)
     try {
       await commsApi(`/api/comms/class-groups/${groupId}/messages`, {
@@ -608,7 +610,7 @@ function GroupThread({
               maxLength={4000}
               onChange={(e) => setText(e.target.value)}
               placeholder="Mesaj yazın… (Shift+Enter yeni satır)"
-              className="max-h-40 min-h-[2.5rem] flex-1 resize-none rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+              className="max-h-40 min-h-[2.5rem] min-w-0 flex-1 resize-none rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault()
@@ -745,6 +747,7 @@ function CreateGroupDialog({
   const cls = classes.find((c) => c.id === classId)
 
   const submit = async () => {
+    if (!(await askConfirm({ title: "Grup oluşturulsun mu?", description: `${cls?.name ?? "Sınıf"} velileri gruba otomatik eklenir. Emin misiniz?` }))) return
     setBusy(true)
     try {
       const j = await commsApi<{ group: { id: string }; parentCount: number }>("/api/comms/class-groups", {
@@ -865,7 +868,8 @@ function GroupSettingsDialog({
     }
   }, [open, detail.title, loadCandidates])
 
-  const patch = async (body: Record<string, unknown>, msg: string) => {
+  const patch = async (body: Record<string, unknown>, msg: string, question: string) => {
+    if (!(await askConfirm({ title: question, description: "Değişiklik gruptaki herkes için geçerli olur. Emin misiniz?" }))) return
     setBusy(true)
     try {
       await commsApi(`/api/comms/class-groups/${detail.id}`, { method: "PATCH", body })
@@ -880,6 +884,7 @@ function GroupSettingsDialog({
   }
 
   const addMembers = async () => {
+    if (!(await askConfirm({ title: `${addIds.length} kişi gruba eklensin mi?`, description: "Eklenen kişiler grup mesajlarını görür ve yazabilir. Emin misiniz?" }))) return
     setBusy(true)
     try {
       const j = await commsApi<{ added: number }>(`/api/comms/class-groups/${detail.id}/members`, {
@@ -898,6 +903,7 @@ function GroupSettingsDialog({
   }
 
   const removeMember = async (staffId: string) => {
+    if (!(await askConfirm({ title: "Kişi gruptan çıkarılsın mı?", description: "Bu kişi grup mesajlarını artık göremez. Emin misiniz?", confirmLabel: "Evet, çıkar", tone: "danger" }))) return
     setBusy(true)
     try {
       await commsApi(`/api/comms/class-groups/${detail.id}/members?staffId=${staffId}`, { method: "DELETE" })
@@ -941,7 +947,7 @@ function GroupSettingsDialog({
                 <Button
                   variant="outline"
                   disabled={busy || !title.trim() || title.trim() === detail.title}
-                  onClick={() => void patch({ title: title.trim() }, "Grup adı güncellendi")}
+                  onClick={() => void patch({ title: title.trim() }, "Grup adı güncellendi", "Grup adı değiştirilsin mi?")}
                 >
                   Kaydet
                 </Button>
@@ -961,7 +967,8 @@ function GroupSettingsDialog({
                   onChange={(e) =>
                     void patch(
                       { parentsCanPost: e.target.checked },
-                      e.target.checked ? "Veliler artık yazabilir" : "Veli yazma kapatıldı"
+                      e.target.checked ? "Veliler artık yazabilir" : "Veli yazma kapatıldı",
+                      e.target.checked ? "Veliler gruba yazabilsin mi?" : "Velilerin yazması kapatılsın mı?"
                     )
                   }
                 />
@@ -973,7 +980,7 @@ function GroupSettingsDialog({
                     className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm"
                     disabled={busy}
                     value={detail.counselorStaffId ?? ""}
-                    onChange={(e) => void patch({ counselorStaffId: e.target.value || null }, "Rehber güncellendi")}
+                    onChange={(e) => void patch({ counselorStaffId: e.target.value || null }, "Rehber güncellendi", "Rehber öğretmen değiştirilsin mi?")}
                   >
                     <option value="">Rehber yok</option>
                     {detail.counselorStaff ? (
@@ -1114,6 +1121,7 @@ function AnnouncementDialog({
   }, [open])
 
   const submit = async () => {
+    if (!(await askConfirm({ title: "Duyuru gönderilsin mi?", description: `“${subject.trim()}” duyurusu gruptaki tüm velilere gönderilecek. Emin misiniz?`, confirmLabel: "Evet, gönder" }))) return
     setBusy(true)
     try {
       const j = await commsApi<{ recipientCount: number }>("/api/comms/class-announcements", {

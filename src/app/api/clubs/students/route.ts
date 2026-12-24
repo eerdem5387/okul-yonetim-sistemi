@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
         const studentId = searchParams.get('studentId')
 
         if (!studentId) {
-            return NextResponse.json({ error: "studentId is required" }, { status: 400 })
+            return NextResponse.json({ error: "Eksik bilgi: studentId" }, { status: 400 })
         }
 
         // Personel ya da öğrencinin velisi
@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
         })
     } catch (error) {
         console.error("Error fetching student clubs:", error)
-        return NextResponse.json({ error: "Failed to fetch student clubs" }, { status: 500 })
+        return NextResponse.json({ error: "Öğrencinin kulüpleri yüklenemedi." }, { status: 500 })
     }
 }
 
@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
         const { studentId, clubSelections } = body
 
         if (!studentId) {
-            return NextResponse.json({ error: "studentId is required" }, { status: 400 })
+            return NextResponse.json({ error: "Eksik bilgi: studentId" }, { status: 400 })
         }
 
         // Personel oturumu (ör. kulüp öğretmeni) yalnızca Kulüp Yönetimi düzenleme yetkisiyle;
@@ -143,13 +143,14 @@ export async function POST(request: NextRequest) {
 
             if (fullClubs.length > 0) {
                 throw new Error(JSON.stringify({
-                    error: "Some clubs are at full capacity",
+                    error: `Kontenjanı dolan kulüp var: ${fullClubs.map((c) => c.name).join(", ")}`,
                     fullClubs
                 }))
             }
 
             const createdSelections = await tx.clubSelection.createMany({
-                data: clubSelections,
+                // Öğrenci numarası istekteki satırlardan değil, yetkisi denetlenen studentId'den alınır
+                data: [...new Set(clubIds as string[])].map((clubId) => ({ clubId, studentId })),
                 skipDuplicates: true
             })
 
@@ -193,6 +194,6 @@ export async function POST(request: NextRequest) {
             }
         }
 
-        return NextResponse.json({ error: "Failed to save club selections" }, { status: 500 })
+        return NextResponse.json({ error: "Kulüp seçimi kaydedilemedi. Lütfen tekrar deneyin." }, { status: 500 })
     }
 }

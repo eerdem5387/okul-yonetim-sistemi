@@ -132,7 +132,7 @@ export async function GET(request: NextRequest) {
     })
   } catch (error) {
     console.error("Error fetching basvurular:", error)
-    return NextResponse.json({ error: "Failed to fetch basvurular" }, { status: 500 })
+    return NextResponse.json({ error: "Başvurular yüklenemedi." }, { status: 500 })
   }
 }
 

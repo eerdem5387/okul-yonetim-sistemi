@@ -41,10 +41,10 @@ async function main() {
 
   const legacy = `admin_${founderId}_${Date.now()}`
   delete process.env.AUTH_ACCEPT_LEGACY_TOKENS
-  check("imzasız eski token varsayılan olarak kabul edilir (legacy=true)", m.verifySessionToken(legacy, "staff")?.legacy === true)
-  process.env.AUTH_ACCEPT_LEGACY_TOKENS = "false"
-  check("AUTH_ACCEPT_LEGACY_TOKENS=false iken imzasız token reddedilir", m.verifySessionToken(legacy, "staff") === null)
-  check("bayrak kapalıyken imzalı token yine kabul edilir", m.verifySessionToken(valid, "staff") !== null)
+  check("imzasız eski token varsayılan olarak reddedilir", m.verifySessionToken(legacy, "staff") === null)
+  check("imzalı token kabul edilir", m.verifySessionToken(valid, "staff") !== null)
+  process.env.AUTH_ACCEPT_LEGACY_TOKENS = "true"
+  check("AUTH_ACCEPT_LEGACY_TOKENS=true iken imzasız token kabul edilir", m.verifySessionToken(legacy, "staff")?.legacy === true)
   delete process.env.AUTH_ACCEPT_LEGACY_TOKENS
   check("gelecek tarihli eski token reddedilir", m.verifySessionToken(`admin_${founderId}_${Date.now() + 365 * 86400000}`) === null)
   check("bilinmeyen rollü token reddedilir", m.verifySessionToken(`superuser_${founderId}_${Date.now()}`) === null)

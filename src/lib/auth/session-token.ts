@@ -11,8 +11,8 @@ import { getStaffTokenMaxAgeMs, isStaffAuthRole } from "@/lib/auth/token"
  *       IB:       `ib_viewer_${viewerId}_${ts}`
  *   - imza: HMAC-SHA256(AUTH_TOKEN_SECRET, payload), base64url
  *
- * Geçiş dönemi: imzasız eski token'lar `AUTH_ACCEPT_LEGACY_TOKENS` kapatılana kadar (varsayılan açık)
- * kabul edilir ve loglanır.
+ * İmzasız eski token'lar reddedilir: imzaya geçiş 2026-11-18'de yapıldı, en uzun oturum 15 gün olduğundan
+ * geçerli eski token kalmadı. Gerekirse `AUTH_ACCEPT_LEGACY_TOKENS=true` ile geçici olarak açılabilir.
  */
 
 export type SessionTokenKind = "staff" | "parent" | "ib_viewer"
@@ -51,8 +51,7 @@ function getSecret(): string {
 
 export function isLegacyTokenAcceptanceEnabled(): boolean {
   const raw = process.env.AUTH_ACCEPT_LEGACY_TOKENS?.trim().toLowerCase()
-  if (!raw) return true
-  return !["0", "false", "no", "off"].includes(raw)
+  return Boolean(raw) && ["1", "true", "yes", "on"].includes(raw!)
 }
 
 function sign(payload: string): string {

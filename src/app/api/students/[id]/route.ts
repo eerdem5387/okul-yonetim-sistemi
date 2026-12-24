@@ -33,7 +33,7 @@ export async function GET(
         })
 
         if (!row) {
-            return NextResponse.json({ error: "Student not found" }, { status: 404 })
+            return NextResponse.json({ error: "Öğrenci bulunamadı." }, { status: 404 })
         }
         const student = withBookStatus(row, await getBookPeriodLabel())
 
@@ -45,7 +45,7 @@ export async function GET(
         return NextResponse.json({ student })
     } catch (error) {
         console.error("Error fetching student:", error)
-        return NextResponse.json({ error: "Failed to fetch student" }, { status: 500 })
+        return NextResponse.json({ error: "Öğrenci yüklenemedi." }, { status: 500 })
     }
 }
 
@@ -212,7 +212,7 @@ export async function PUT(
                 code: "TC_NUMBER_EXISTS"
             }, { status: 409 })
         }
-        return NextResponse.json({ error: "Failed to update student" }, { status: 500 })
+        return NextResponse.json({ error: "Öğrenci güncellenemedi." }, { status: 500 })
     }
 }
 
@@ -282,6 +282,6 @@ export async function DELETE(
         return NextResponse.json({ success: true })
     } catch (error) {
         console.error("Error deleting student:", error)
-        return NextResponse.json({ error: "Failed to delete student" }, { status: 500 })
+        return NextResponse.json({ error: "Öğrenci silinemedi." }, { status: 500 })
     }
 }

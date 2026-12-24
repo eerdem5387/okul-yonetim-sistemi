@@ -39,7 +39,7 @@ export async function GET(
         })
 
         if (!club) {
-            return NextResponse.json({ error: "Club not found" }, { status: 404 })
+            return NextResponse.json({ error: "Kulüp bulunamadı." }, { status: 404 })
         }
 
         // Test bot uyumluluğu için
@@ -62,7 +62,7 @@ export async function GET(
         })
     } catch (error) {
         console.error("Error fetching club students:", error)
-        return NextResponse.json({ error: "Failed to fetch club students" }, { status: 500 })
+        return NextResponse.json({ error: "Kulüp öğrencileri yüklenemedi." }, { status: 500 })
     }
 }
 
@@ -83,7 +83,7 @@ export async function POST(
         })
 
         if (!club) {
-            return NextResponse.json({ error: "Club not found" }, { status: 404 })
+            return NextResponse.json({ error: "Kulüp bulunamadı." }, { status: 404 })
         }
 
         if (club.selections.length >= club.capacity) {
@@ -99,7 +99,7 @@ export async function POST(
         })
 
         if (existingSelection) {
-            return NextResponse.json({ error: "Student is already in this club" }, { status: 400 })
+            return NextResponse.json({ error: "Öğrenci zaten bu kulüpte." }, { status: 400 })
         }
 
         // Etüt (ÖÇG), diğer kulüpler veya sınıf denemesiyle saat çakışması varsa ekleme yapılmaz
@@ -122,6 +122,6 @@ export async function POST(
         return NextResponse.json(selection)
     } catch (error) {
         console.error("Error adding student to club:", error)
-        return NextResponse.json({ error: "Failed to add student to club" }, { status: 500 })
+        return NextResponse.json({ error: "Öğrenci kulübe eklenemedi." }, { status: 500 })
     }
 }

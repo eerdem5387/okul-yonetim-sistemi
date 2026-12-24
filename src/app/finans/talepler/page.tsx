@@ -1,5 +1,6 @@
 "use client"
 
+import { askConfirm } from "@/components/comms/ask-confirm"
 import { useCallback, useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -111,7 +112,7 @@ export default function FinansTaleplerPage() {
       const input = window.prompt("Red gerekçesi (opsiyonel):")
       if (input === null) return // İptal: talep reddedilmez
       reason = input.trim() || undefined
-    }
+    } else if (!(await askConfirm({ title: "Talep onaylansın mı?", description: "Satın alma talebini onaylamak üzeresiniz. Emin misiniz?", tone: "success" }))) return
     setBusyId(id)
     setError(null)
     setNotice(null)

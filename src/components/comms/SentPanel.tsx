@@ -5,6 +5,7 @@ import { BellRing, ChevronLeft, FileDown, Loader2, Undo2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { notify } from "@/lib/notify"
+import { askConfirm } from "./ask-confirm"
 import { formatCommsDate, NOTICE_TYPE_LABEL } from "@/lib/comms/labels"
 import { AttachmentList } from "./Attachments"
 import { downloadNoticePdf } from "./InboxPanel"
@@ -98,6 +99,7 @@ export function SentPanel({
 
   const remind = async (noticeIds?: string[]) => {
     if (!selected) return
+    if (!(await askConfirm({ title: "Hatırlatma gönderilsin mi?", description: noticeIds ? "Bu kişiye okuma hatırlatması gönderilecek. Emin misiniz?" : "İletiyi henüz görmeyen herkese hatırlatma gönderilecek. Emin misiniz?" }))) return
     setReminding(true)
     try {
       const j = await commsApi<{ reminded: number; skipped: number }>(

@@ -8,6 +8,7 @@ import { formatCommsDate, NOTICE_TYPE_LABEL } from "@/lib/comms/labels"
 import { notifyCommsUnreadChanged } from "./unread-events"
 import { getAuthHeaders } from "./auth"
 import { fullName, NOTICE_TYPE_BADGE, Pill } from "./shared"
+import { AskConfirmHost, askConfirm } from "./ask-confirm"
 import { AttachmentList } from "./Attachments"
 import type { CommsFile, NoticeType } from "./types"
 
@@ -83,6 +84,7 @@ export function NoticeGate({ children }: { children: ReactNode }) {
 
   return (
     <>
+      <AskConfirmHost />
       <div style={{ display: "contents" }} inert={blocked}>
         {children}
       </div>
@@ -145,6 +147,7 @@ function NoticeScreen({ notice, position, total, onDone }: {
 
   const proceed = async () => {
     if (busy) return
+    if (!(await askConfirm({ title: "Okudum olarak kaydedilsin mi?", description: "İletiyi okuduğunuz tarih ve saatiyle resmi kayda geçer. Emin misiniz?" }))) return
     setBusy(true)
     setError("")
     try {

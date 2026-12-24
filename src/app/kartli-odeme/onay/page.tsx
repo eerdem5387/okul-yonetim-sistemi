@@ -1,5 +1,6 @@
 "use client"
 
+import { askConfirm } from "@/components/comms/ask-confirm"
 import { useCallback, useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { notify } from "@/lib/notify"
@@ -38,7 +39,7 @@ function Pending({ overview, onChanged }: { overview: WalletOverview; onChanged:
     if (kind === "reject") {
       reason = window.prompt(`Makbuz ${row.receiptNo} reddedilsin. Gerekçe:`)
       if (!reason?.trim()) return
-    }
+    } else if (!(await askConfirm({ title: "Yükleme onaylansın mı?", description: `${formatTL(row.amountKurus)} öğrencinin bakiyesine geçecek. Emin misiniz?`, tone: "success" }))) return
     setBusy(row.id)
     try {
       if (kind === "approve") await api(`/api/wallet/topups/${row.id}/approve`, { method: "POST" })

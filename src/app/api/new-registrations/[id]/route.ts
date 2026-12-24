@@ -34,13 +34,13 @@ export async function GET(
         })
 
         if (!registration) {
-            return NextResponse.json({ error: "Registration not found" }, { status: 404 })
+            return NextResponse.json({ error: "Kayıt bulunamadı." }, { status: 404 })
         }
 
         return NextResponse.json(registration)
     } catch (error) {
         console.error("Error fetching new registration:", error)
-        return NextResponse.json({ error: "Failed to fetch new registration" }, { status: 500 })
+        return NextResponse.json({ error: "Yeni kayıt yüklenemedi." }, { status: 500 })
     }
 }
 
@@ -67,6 +67,6 @@ export async function PUT(
         return NextResponse.json(result.registration)
     } catch (error) {
         console.error("Error updating new registration:", error)
-        return NextResponse.json({ error: "Failed to update new registration" }, { status: 500 })
+        return NextResponse.json({ error: "Yeni kayıt güncellenemedi." }, { status: 500 })
     }
 }

@@ -17,6 +17,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ ...data, academicYear: scope.academicYear, academicYearScope: scope.mode })
   } catch (error) {
     console.error("IB dashboard error:", error)
-    return NextResponse.json({ error: "Failed to load dashboard" }, { status: 500 })
+    return NextResponse.json({ error: "Bilgiler yüklenemedi." }, { status: 500 })
   }
 }

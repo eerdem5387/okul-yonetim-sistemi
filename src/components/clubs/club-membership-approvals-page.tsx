@@ -1,4 +1,5 @@
 "use client"
+import { askConfirm } from "@/components/comms/ask-confirm"
 import { notify } from "@/lib/notify"
 
 import { useCallback, useEffect, useState } from "react"
@@ -53,6 +54,13 @@ export function ClubMembershipApprovalsPage({
   }, [load])
 
   const decide = async (id: string, decision: "approve" | "reject") => {
+    const approve = decision === "approve"
+    const sure = await askConfirm({
+      title: approve ? "Talep onaylansın mı?" : "Talep reddedilsin mi?",
+      description: `Kulüp üyelik talebini ${approve ? "onaylamak" : "reddetmek"} üzeresiniz. Emin misiniz?`,
+      tone: approve ? "success" : "danger",
+    })
+    if (!sure) return
     setBusyId(id)
     try {
       const res = await fetch("/api/clubs/membership-requests", {

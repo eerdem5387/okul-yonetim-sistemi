@@ -68,6 +68,8 @@ export default function VeliGorusmeleriPage() {
   const [currentPage, setCurrentPage] = useState(1)
   const [totalPages, setTotalPages] = useState(1)
   const [totalMeetings, setTotalMeetings] = useState(0)
+  // Sunucu, süzgece uyan bütün kayıtlardan hesaplar (ekrandaki 50 kayıttan değil)
+  const [periodCounts, setPeriodCounts] = useState({ thisMonth: 0, thisYear: 0 })
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [userRole, setUserRole] = useState<string | null>(null)
   const [isViewOnly, setIsViewOnly] = useState(false)
@@ -111,20 +113,14 @@ export default function VeliGorusmeleriPage() {
       if (selectedStudentId) params.append("studentId", selectedStudentId)
       if (startDate) params.append("startDate", startDate)
       if (endDate) params.append("endDate", endDate)
+      if (selectedCounselor) params.append("counselorName", selectedCounselor)
 
       const response = await fetch(`/api/parent-meetings?${params.toString()}`)
       if (response.ok) {
         const data = await response.json()
-        let fetchedMeetings = data.meetings || []
-        
-        // Rehberlik uzmanı filtresi (frontend'de)
-        if (selectedCounselor) {
-          fetchedMeetings = fetchedMeetings.filter((m: ParentMeeting) => 
-            m.counselorName === selectedCounselor
-          )
-        }
-        
+        const fetchedMeetings = data.meetings || []
         setMeetings(fetchedMeetings)
+        setPeriodCounts(data.stats ?? { thisMonth: 0, thisYear: 0 })
         setTotalMeetings(data.pagination?.total || 0)
         setTotalPages(data.pagination?.totalPages || 1)
       }
@@ -309,22 +305,8 @@ export default function VeliGorusmeleriPage() {
   }, [students, selectedStudentId])
 
   const stats = useMemo(() => {
-    const now = new Date()
-    return {
-      total: totalMeetings,
-      thisMonth: meetings.filter((m) => {
-        const meetingDate = new Date(m.meetingDate)
-        return (
-          meetingDate.getMonth() === now.getMonth() &&
-          meetingDate.getFullYear() === now.getFullYear()
-        )
-      }).length,
-      thisYear: meetings.filter((m) => {
-        const meetingDate = new Date(m.meetingDate)
-        return meetingDate.getFullYear() === now.getFullYear()
-      }).length,
-    }
-  }, [meetings, totalMeetings])
+    return { total: totalMeetings, ...periodCounts }
+  }, [periodCounts, totalMeetings])
 
   return (
     <div className="p-3 sm:p-4 md:p-6 space-y-4 sm:space-y-6 relative">{/* Header */}
@@ -443,7 +425,10 @@ export default function VeliGorusmeleriPage() {
               <select
                 id="counselorFilter"
                 value={selectedCounselor}
-                onChange={(e) => setSelectedCounselor(e.target.value)}
+                onChange={(e) => {
+                  setSelectedCounselor(e.target.value)
+                  setCurrentPage(1)
+                }}
                 className="w-full h-9 sm:h-10 px-3 py-2 border border-gray-300 rounded-md text-xs sm:text-sm bg-white"
               >
                 <option value="">Tüm Rehberlik Uzmanları</option>

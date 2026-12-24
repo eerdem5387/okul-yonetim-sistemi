@@ -170,6 +170,6 @@ export async function GET(request: NextRequest) {
     })
   } catch (error) {
     console.error("Error exporting basvurular:", error)
-    return NextResponse.json({ error: "Failed to export basvurular" }, { status: 500 })
+    return NextResponse.json({ error: "Başvurular dışa aktarılamadı." }, { status: 500 })
   }
 }

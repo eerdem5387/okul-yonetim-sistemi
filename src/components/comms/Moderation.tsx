@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { notify } from "@/lib/notify"
+import { askConfirm } from "./ask-confirm"
 import { formatCommsDate } from "@/lib/comms/labels"
 import { commsApi, ConfirmDialog, EmptyState, Spinner } from "./shared"
 
@@ -63,10 +64,13 @@ export function MessageActionsDialog({
         <Button
           disabled={!reason || busy}
           onClick={() =>
-            void run(async () => {
+            void (async () => {
+              if (!(await askConfirm({ title: "Şikâyet gönderilsin mi?", description: "Mesaj okul yönetimine iletilir. Emin misiniz?" }))) return
+              await run(async () => {
               await commsApi("/api/comms/reports", { method: "POST", body: { messageId: message?.id, reason, note } })
               notify("Şikâyetiniz okul yönetimine iletildi")
-            })
+              })
+            })()
           }
         >
           Şikâyet et
@@ -76,11 +80,14 @@ export function MessageActionsDialog({
             variant="outline"
             disabled={busy}
             onClick={() =>
-              void run(async () => {
+              void (async () => {
+                if (!(await askConfirm({ title: `${message.senderName} engellensin mi?`, description: "Bu kişinin sohbet mesajlarını görmez, bildirimlerini almazsınız. Emin misiniz?", tone: "danger" }))) return
+                await run(async () => {
                 await commsApi("/api/comms/blocks", { method: "POST", body: { messageId: message.id } })
                 notify(`${message.senderName} engellendi. Mesajlarını artık görmezsiniz.`)
                 onBlocked()
-              })
+                })
+              })()
             }
           >
             {message.senderName} kişisini engelle
@@ -106,6 +113,7 @@ export function BlockedDialog({ open, onClose, onChanged }: { open: boolean; onC
   }, [open, load])
 
   const unblock = async (key: string) => {
+    if (!(await askConfirm({ title: "Engel kaldırılsın mı?", description: "Bu kişinin mesajlarını yeniden görürsünüz. Emin misiniz?" }))) return
     try {
       await commsApi(`/api/comms/blocks?key=${encodeURIComponent(key)}`, { method: "DELETE" })
       await load()
@@ -172,6 +180,8 @@ export function ReportsPanel({ onChanged }: { onChanged: () => void }) {
   }, [load])
 
   const resolve = async (id: string, outcome: "REMOVED" | "DISMISSED") => {
+    // Kaldırma kendi penceresinde sorulur
+    if (outcome === "DISMISSED" && !(await askConfirm({ title: "Mesaj yerinde bırakılsın mı?", description: "Şikâyet kapatılır, mesaj sohbette kalır. Emin misiniz?" }))) return
     try {
       await commsApi(`/api/comms/reports/${id}`, { method: "PATCH", body: { outcome } })
       notify(outcome === "REMOVED" ? "Mesaj kaldırıldı" : "Şikâyet kapatıldı")

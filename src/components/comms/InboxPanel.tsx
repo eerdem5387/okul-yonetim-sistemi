@@ -5,6 +5,7 @@ import { CheckCircle2, ChevronLeft, FileDown, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { notify } from "@/lib/notify"
+import { askConfirm } from "./ask-confirm"
 import { formatCommsDate, NOTICE_TYPE_LABEL } from "@/lib/comms/labels"
 import { AttachmentList, downloadFile } from "./Attachments"
 import { notifyCommsUnreadChanged } from "./unread-events"
@@ -56,6 +57,7 @@ export function InboxPanel({ focusId, onChanged }: { focusId?: string | null; on
   const current = (notices ?? []).find((n) => n.id === selectedId) || null
 
   const ack = async (id: string) => {
+    if (!(await askConfirm({ title: "Okudum olarak kaydedilsin mi?", description: "İletiyi okuduğunuz tarih ve saatiyle resmi kayda geçer. Emin misiniz?" }))) return
     setAcking(true)
     try {
       const j = await commsApi<{ notice: OfficialNotice }>(`/api/comms/notices/${id}/ack`, { method: "POST" })
@@ -148,7 +150,7 @@ export function InboxPanel({ focusId, onChanged }: { focusId?: string | null; on
         </div>
       </aside>
 
-      <main className={`min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 ${current ? "block" : "hidden md:block"}`}>
+      <main className={`min-h-0 min-w-0 flex-1 overflow-y-auto p-4 sm:p-6 ${current ? "block" : "hidden md:block"}`}>
         {!current ? (
           <EmptyState title="Bir ileti seçin" hint="Okuduğunuz iletiyi “Görüldü” olarak işaretlemeyi unutmayın; bu resmi bir kayıttır." />
         ) : (

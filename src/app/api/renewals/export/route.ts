@@ -97,7 +97,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error("Error exporting renewals:", error)
     return NextResponse.json(
-      { error: "Failed to export" },
+      { error: "Dışa aktarılamadı. Lütfen tekrar deneyin." },
       { status: 500 },
     )
   }

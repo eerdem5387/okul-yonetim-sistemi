@@ -11,6 +11,7 @@ export async function GET(request: NextRequest) {
     const studentId = searchParams.get("studentId")
     const startDate = searchParams.get("startDate")
     const endDate = searchParams.get("endDate")
+    const counselorName = searchParams.get("counselorName")
     const page = parseInt(searchParams.get("page") || "1")
     const limit = parseInt(searchParams.get("limit") || "50")
 
@@ -18,6 +19,10 @@ export async function GET(request: NextRequest) {
 
     if (studentId) {
       whereConditions.studentId = studentId
+    }
+
+    if (counselorName) {
+      whereConditions.counselorName = counselorName
     }
 
     if (startDate || endDate) {
@@ -31,7 +36,8 @@ export async function GET(request: NextRequest) {
       if (endDate) {
         whereConditions.meetingDate = {
           ...whereConditions.meetingDate as Record<string, unknown>,
-          lte: new Date(endDate)
+          // Yalnız gün gelirse o günün tamamı dahil
+          lte: new Date(/^\d{4}-\d{2}-\d{2}$/.test(endDate) ? `${endDate}T23:59:59.999Z` : endDate)
         }
       }
     }
@@ -39,7 +45,14 @@ export async function GET(request: NextRequest) {
     const safeLimit = Number.isFinite(limit) && limit > 0 ? Math.min(limit, 200) : 50
     const safePage = Number.isFinite(page) && page > 0 ? page : 1
 
-    const [meetings, total] = await Promise.all([
+    // Özet sayılar ekrandaki sayfadan değil, süzgece uyan bütün kayıtlardan hesaplanır
+    const now = new Date()
+    const between = (from: Date, to: Date) =>
+      prisma.parentMeeting.count({ where: { AND: [whereConditions, { meetingDate: { gte: from, lt: to } }] } })
+    const y = now.getFullYear()
+    const m = now.getMonth()
+
+    const [meetings, total, thisMonth, thisYear] = await Promise.all([
       prisma.parentMeeting.findMany({
         where: whereConditions,
         include: {
@@ -61,11 +74,14 @@ export async function GET(request: NextRequest) {
         skip: (safePage - 1) * safeLimit,
         take: safeLimit
       }),
-      prisma.parentMeeting.count({ where: whereConditions })
+      prisma.parentMeeting.count({ where: whereConditions }),
+      between(new Date(Date.UTC(y, m, 1)), new Date(Date.UTC(y, m + 1, 1))),
+      between(new Date(Date.UTC(y, 0, 1)), new Date(Date.UTC(y + 1, 0, 1)))
     ])
 
     return NextResponse.json({
       meetings: Array.isArray(meetings) ? meetings : [],
+      stats: { thisMonth, thisYear },
       pagination: {
         page: safePage,
         limit: safeLimit,

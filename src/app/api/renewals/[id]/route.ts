@@ -33,13 +33,13 @@ export async function GET(
         })
 
         if (!renewal) {
-            return NextResponse.json({ error: "Renewal not found" }, { status: 404 })
+            return NextResponse.json({ error: "Kayıt yenileme bulunamadı." }, { status: 404 })
         }
 
         return NextResponse.json(renewal)
     } catch (error) {
         console.error("Error fetching renewal:", error)
-        return NextResponse.json({ error: "Failed to fetch renewal" }, { status: 500 })
+        return NextResponse.json({ error: "Kayıt yenileme yüklenemedi." }, { status: 500 })
     }
 }
 
@@ -64,6 +64,6 @@ export async function PUT(
         return NextResponse.json(result.renewal)
     } catch (error) {
         console.error("Error updating renewal:", error)
-        return NextResponse.json({ error: "Failed to update renewal" }, { status: 500 })
+        return NextResponse.json({ error: "Kayıt yenileme güncellenemedi." }, { status: 500 })
     }
 }

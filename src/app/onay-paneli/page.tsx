@@ -1,4 +1,5 @@
 "use client";
+import { askConfirm } from "@/components/comms/ask-confirm"
 import { notify } from "@/lib/notify"
 
 import { useState, useEffect } from "react";
@@ -190,6 +191,7 @@ interface ScheduleInfo {
   };
 
   const handleApprove = async (approvalId: string) => {
+    if (!(await askConfirm({ title: "Değişiklik onaylansın mı?", description: "Ders programı değişikliği hemen uygulanır. Emin misiniz?", tone: "success" }))) return
     setActionLoading(approvalId);
     try {
       // Onaylayan kişinin staff ID'sini al
