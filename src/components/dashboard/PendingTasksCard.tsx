@@ -11,8 +11,9 @@ type PendingItem = { key: string; label: string; count: number; href: string }
 /**
  * "Bekleyen işlerim": farklı ekranlara dağılmış onay bekleyen işleri tek kartta sayılarla gösterir.
  * Satıra tıklayınca ilgili ekran açılır; işlem her zamanki gibi orada yapılır.
+ * `exclude`: başka yerde gösterilen satırın anahtarı; `onlyIfPending`: bekleyen iş yoksa kart gizlenir.
  */
-export function PendingTasksCard() {
+export function PendingTasksCard({ exclude, onlyIfPending }: { exclude?: string; onlyIfPending?: boolean } = {}) {
   const { navigation } = useMainNavigation()
   const [items, setItems] = useState<PendingItem[] | null>(null)
 
@@ -32,15 +33,16 @@ export function PendingTasksCard() {
   }, [])
 
   const visibleHrefs = navigation.map((item) => item.href)
-  const visible = (items ?? []).filter((item) =>
+  const visible = (items ?? []).filter((item) => item.key !== exclude &&
     visibleHrefs.some((href) => href !== "/" && (item.href === href || item.href.startsWith(`${href}/`)))
   )
   if (items === null || visible.length === 0) return null
 
   const total = visible.reduce((sum, item) => sum + item.count, 0)
+  if (onlyIfPending && total === 0) return null
 
   return (
-    <Card className="mb-4 border-0 bg-white/90 shadow-md sm:mb-6">
+    <Card className={`border-0 bg-white/90 shadow-md ${onlyIfPending ? "" : "mb-4 sm:mb-6"}`}>
       <CardHeader className="px-4 pb-2 pt-4 sm:px-6">
         <div className="flex items-center gap-2">
           <Inbox className="h-5 w-5 text-amber-600" aria-hidden="true" />

@@ -335,7 +335,7 @@ export function Sidebar() {
 
   return (
     <>
-      <MobileMenuButton open={mobileMenuOpen} onToggle={() => setMobileMenuOpen(!mobileMenuOpen)} />
+      <MobileMenuButton open={mobileMenuOpen} onToggle={() => setMobileMenuOpen(!mobileMenuOpen)} title="Okul Yönetim Sistemi" />
       <CommandPalette pages={pages.map((item) => ({ name: item.name, href: item.href }))} />
 
       {/* Mobile Overlay */}

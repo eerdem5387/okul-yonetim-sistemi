@@ -289,14 +289,7 @@ export default function HomePage() {
   }
 
   if (isKurucu) {
-    return (
-      <>
-        <div className="px-3 pt-3 sm:px-4 sm:pt-4 md:px-6 md:pt-6 lg:px-8 lg:pt-8">
-          <PendingTasksCard />
-        </div>
-        <KurucuFinanceDashboard />
-      </>
-    )
+    return <KurucuFinanceDashboard />
   }
 
   return (

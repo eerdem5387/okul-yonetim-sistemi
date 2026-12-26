@@ -101,11 +101,10 @@ export async function GET(request: NextRequest) {
       }
     : null
 
-  const live = await fetchMuhasebeFinanceSummary(
-    ledgerMonth,
-    undefined,
-    activeYear?.name
-  )
+  const [live, nextLive] = await Promise.all([
+    fetchMuhasebeFinanceSummary(ledgerMonth, undefined, activeYear?.name),
+    nextAcademicYear ? fetchMuhasebeFinanceSummary(ledgerMonth, undefined, nextAcademicYear.name) : null,
+  ])
 
   let finance = live?.founder ?? null
   if (finance?.rows?.length) {
@@ -166,6 +165,12 @@ export async function GET(request: NextRequest) {
       preEnrollmentTargetYear,
     },
     finance,
+    /** Sonraki yılın sözleşmelerinden beklenen ve tahsil edilen */
+    nextYearFinance: nextLive?.founder
+      ? { expectedIncome: nextLive.founder.expectedIncome, collectedTotal: nextLive.founder.collectedTotal }
+      : null,
+    /** Seçilen ayla biten son 6 ay */
+    trend: live?.series ?? [],
     financeAvailable: Boolean(finance),
   })
 }

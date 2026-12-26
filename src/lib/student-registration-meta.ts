@@ -367,11 +367,12 @@ function contractStartYear(contractData: unknown, yearRows: YearRowDb[]): number
 
 /**
  * `year`: "period" (varsayılan) açık kayıt yenileme dönemi; "active" aktif akademik yıl
- * (yenileme dönemi sonraki yıla geçmiş olsa bile bu yılın kayıtları).
+ * (yenileme dönemi sonraki yıla geçmiş olsa bile bu yılın kayıtları); "next" aktif yıldan sonraki yıl
+ * (dönem henüz o yıla geçmemiş olsa bile). Sonraki yıl tanımlı değilse "next" boş kümeler döndürür.
  */
 export async function getRenewalTargetContext(
   client: PrismaClient,
-  year: "period" | "active" = "period"
+  year: "period" | "active" | "next" = "period"
 ): Promise<{
   target: RenewalTargetInfo | null
   /**
@@ -415,12 +416,14 @@ export async function getRenewalTargetContext(
   ])
 
   const list = toListItems(yearRows)
-  const { active } = resolveActiveAndNextAcademicYear(list)
+  const { active, next } = resolveActiveAndNextAcademicYear(list)
   const activeLabel = active ? contractYearLabelFromAcademicYear(active) : null
   const renewalTarget: RegistrationYearTarget | null =
     year === "active" && active && activeLabel
       ? { id: active.id, name: active.name, label: activeLabel }
-      : resolveRenewalYearTargetForStats(yearRows, renewals)
+      : year === "next"
+        ? next && { id: next.id, name: next.name, label: contractYearLabelFromAcademicYear(next) }
+        : resolveRenewalYearTargetForStats(yearRows, renewals)
   const renewalMatchTargets: Array<{ id: string | null; label: string }> = renewalTarget
     ? [{ id: renewalTarget.id, label: renewalTarget.label }]
     : []

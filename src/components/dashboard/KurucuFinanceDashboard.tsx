@@ -3,23 +3,24 @@
 import { askConfirm } from "@/components/comms/ask-confirm"
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
+import { AlertTriangle, ChevronRight, ClipboardList, Loader2, X } from "lucide-react"
+import { PendingTasksCard } from "@/components/dashboard/PendingTasksCard"
 import {
-  AlertTriangle,
-  ArrowLeftRight,
-  BadgeCheck,
-  BookCheck,
-  BookX,
-  CalendarDays,
-  CalendarRange,
-  ClipboardList,
-  Loader2,
-  Receipt,
-  RefreshCw,
-  UserPlus,
-  Users,
-  Wallet,
-  X,
-} from "lucide-react"
+  ActiveYearCard,
+  Bar,
+  CommsPanel,
+  GradeTable,
+  MoreLink,
+  NextYearCard,
+  OverviewSkeleton,
+  Panel as Box,
+  PipelineCard,
+  SchoolPanel,
+  Section,
+  TrendChart,
+  pct,
+} from "@/components/dashboard/kurucu-overview"
+import type { FounderOverview } from "@/lib/founder/types"
 import { staffAuthHeaders } from "@/lib/permissions/client"
 
 type Panel = "collected" | "expenses" | "monthly" | "daily" | "pending" | "approved" | null
@@ -78,6 +79,8 @@ type LedgerRow = {
   payerIdentityNo?: string | null
 }
 
+const INCOME_SWATCHES = ["bg-indigo-600", "bg-sky-500", "bg-emerald-600", "bg-amber-500", "bg-violet-500", "bg-rose-500", "bg-slate-500"]
+
 type Finance = {
   tenantName?: string | null
   academicYear?: string | null
@@ -101,27 +104,11 @@ type Finance = {
 
 type Payload = {
   academicYear: { id: string; name: string } | null
-  registrations: {
-    total: number
-    newRegistrations: number
-    renewals: number
-    renewalBooks?: { received: number; notReceived: number }
-    preEnrollmentNextYear?: number
-    preEnrollmentTargetYear?: { id: string; name: string; label: string } | null
-  }
   finance: Finance | null
+  nextYearFinance: { expectedIncome: number; collectedTotal: number } | null
+  trend: Array<{ month: string; income: number; expense: number }>
   financeAvailable: boolean
 }
-
-const INCOME_SWATCHES = [
-  "bg-indigo-600",
-  "bg-sky-500",
-  "bg-emerald-600",
-  "bg-amber-500",
-  "bg-violet-500",
-  "bg-rose-500",
-  "bg-slate-500",
-]
 
 function incomeLines(finance: Finance) {
   if (finance.incomeCategories?.length) return finance.incomeCategories
@@ -262,11 +249,6 @@ function dayLabel(iso: string) {
   return date.toLocaleDateString("tr-TR")
 }
 
-function share(part: number, total: number) {
-  if (total <= 0) return null
-  return Math.round((part / total) * 100)
-}
-
 export function KurucuFinanceDashboard() {
   const [data, setData] = useState<Payload | null>(null)
   const [month, setMonth] = useState("")
@@ -274,6 +256,8 @@ export function KurucuFinanceDashboard() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [title, setTitle] = useState("Panel")
+  const [overview, setOverview] = useState<FounderOverview | null>(null)
+  const [overviewError, setOverviewError] = useState<string | null>(null)
   const [requests, setRequests] = useState<ExpenseRequest[]>([])
   const [requestsError, setRequestsError] = useState<string | null>(null)
   const [requestBusyId, setRequestBusyId] = useState<string | null>(null)
@@ -287,14 +271,26 @@ export function KurucuFinanceDashboard() {
         headers: staffAuthHeaders(),
         cache: "no-store",
       })
-      const json = await res.json()
-      if (!res.ok) throw new Error(json.error || "Özet yüklenemedi")
+      const json = await res.json().catch(() => null)
+      if (!res.ok || !json) throw new Error(json?.error || "Finans özeti yüklenemedi")
       setData(json)
       setMonth(json.finance?.selectedMonth || nextMonth || "")
     } catch (err) {
       setError(err instanceof Error ? err.message : "Özet yüklenemedi")
     } finally {
       setLoading(false)
+    }
+  }, [])
+
+  const loadOverview = useCallback(async () => {
+    setOverviewError(null)
+    try {
+      const res = await fetch("/api/dashboard/kurucu", { headers: staffAuthHeaders(), cache: "no-store" })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error((json as { error?: string }).error || "Panel özeti yüklenemedi")
+      setOverview(json as FounderOverview)
+    } catch (err) {
+      setOverviewError(err instanceof Error ? err.message : "Panel özeti yüklenemedi")
     }
   }, [])
 
@@ -322,8 +318,9 @@ export function KurucuFinanceDashboard() {
     const department = localStorage.getItem("staff_department")
     setTitle(department === "KURUCU" ? "Kurucu paneli" : "Yönetim paneli")
     void load()
+    void loadOverview()
     void loadRequests()
-  }, [load, loadRequests])
+  }, [load, loadOverview, loadRequests])
 
   async function decideRequest(id: string, action: "approve" | "reject", reason?: string) {
     const approve = action === "approve"
@@ -356,10 +353,6 @@ export function KurucuFinanceDashboard() {
   }
 
   const finance = data?.finance
-  const regs = data?.registrations
-  const collectionRate = finance ? share(finance.collectedTotal, finance.expectedIncome) : null
-  const newShare = regs ? share(regs.newRegistrations, regs.total) : null
-  const renewalShare = regs ? share(regs.renewals, regs.total) : null
   const collectedLines = finance ? incomeLines(finance) : []
   const splitTotal = collectedLines.reduce((sum, line) => sum + line.amount, 0)
   const pendingRequests = requests.filter((row) => row.status === "PENDING")
@@ -369,291 +362,206 @@ export function KurucuFinanceDashboard() {
   const today = titleCaseTr(
     new Date().toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" })
   )
+  const monthIncome = finance ? bookedTotal(finance.rows.filter((row) => row.side === "INCOME")) : 0
+  const monthExpense = finance ? bookedTotal(finance.rows.filter((row) => row.side === "EXPENSE")) : 0
+  const lists: Array<{ key: Exclude<Panel, null>; label: string; hint: string }> = finance
+    ? [
+        { key: "monthly", label: "Aylık gelir gider dökümü", hint: monthLabel(finance.selectedMonth) },
+        { key: "daily", label: "Günlük gelir gider", hint: `${finance.daily.length} gün hareket` },
+        { key: "expenses", label: "Bu ayın giderleri", hint: money(finance.expenseTotal) },
+        { key: "collected", label: "Tahsilat listesi", hint: `${finance.incomeDetails?.length ?? 0} tahsilat` },
+        { key: "approved", label: "Onaylanmış talepler", hint: `${approvedRequests.length} talep` },
+      ]
+    : [{ key: "approved", label: "Onaylanmış talepler", hint: `${approvedRequests.length} talep` }]
+  const jumps = [
+    { id: "kayitlar", label: "Kayıtlar" },
+    { id: "finans", label: "Finans" },
+    { id: "haberlesme", label: "İç haberleşme" },
+    { id: "okul", label: "Okul geneli" },
+  ]
 
   return (
-    <div className="min-h-screen w-full px-4 py-5 sm:px-6 lg:px-8 xl:px-10 2xl:px-12">
-      <div className="w-full space-y-5 xl:space-y-6">
+    <div className="min-h-screen w-full px-4 py-5 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-[1500px] space-y-8">
         <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">
-              Aktif akademik yıl
-            </p>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl xl:text-4xl">
-              {title}
-            </h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">{title}</h1>
+            <p className="mt-1 text-sm text-slate-500">{today}</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center rounded-full border border-slate-200/80 bg-white/90 px-3 py-1.5 text-sm font-medium text-slate-700 shadow-sm">
-              {data?.academicYear?.name ?? "Aktif akademik yıl yok"}
-            </span>
-            <span className="text-sm text-slate-500">{today}</span>
-          </div>
+          <nav aria-label="Panel bölümleri" className="-mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+            {jumps.map((item) => (
+              <a
+                key={item.id}
+                href={`#${item.id}`}
+                className="inline-flex min-h-9 shrink-0 items-center rounded-full border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 hover:border-indigo-300 hover:text-indigo-700"
+              >
+                {item.label}
+              </a>
+            ))}
+          </nav>
         </header>
 
-        {error ? (
-          <Notice tone="red">{error}</Notice>
-        ) : null}
-        {requestsError ? <Notice tone="red">{requestsError}</Notice> : null}
-        {!data?.financeAvailable && data ? (
-          <Notice tone="amber">
-            Muhasebe özeti alınamadı. Kayıt sayıları okul kaydından, tutarlar muhasebeden gelir.
-          </Notice>
-        ) : null}
-        {finance && finance.collectedUnclassified > 0 && !finance.incomeCategories ? (
-          <Notice tone="amber">
-            {money(finance.collectedUnclassified)} tahsilat yeni kayıt veya yenileme olarak işaretli değil.
-            Toplam tahsilata dahil, iki satıra dağıtılmadı.
-          </Notice>
-        ) : null}
-
-        {pendingRequests.length > 0 ? (
-          <section className="rounded-2xl border border-amber-200/80 bg-amber-50/90 px-4 py-3.5 shadow-sm sm:px-5">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <ClipboardList className="h-4 w-4 text-amber-700" />
-                  <p className="text-sm font-semibold text-amber-950">
-                    {pendingRequests.length} bekleyen talep
+        <div className="space-y-3 empty:hidden">
+          {error ? <Notice tone="red">{error}</Notice> : null}
+          {requestsError ? <Notice tone="red">{requestsError}</Notice> : null}
+          {pendingRequests.length > 0 ? (
+            <section className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-4 sm:px-5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="flex items-center gap-2 text-sm font-semibold text-amber-950">
+                    <ClipboardList className="h-4 w-4 text-amber-700" aria-hidden />
+                    {pendingRequests.length} harcama talebi onay bekliyor
                   </p>
+                  <ul className="mt-2 space-y-1">
+                    {pendingRequests.slice(0, 3).map((row) => {
+                      const numeric = row.total == null || row.total === "" ? null : Number(row.total)
+                      const amount = numeric != null && Number.isFinite(numeric) ? moneyExact(numeric) : "Tutar yok"
+                      return (
+                        <li key={row.id} className="truncate text-sm text-amber-900">
+                          <span className="font-medium">{row.title || "Ürün / hizmet adı yok"}</span>
+                          {" · "}
+                          {row.requesterName || "—"} · {amount}
+                        </li>
+                      )
+                    })}
+                    {pendingRequests.length > 3 ? (
+                      <li className="text-xs font-medium text-amber-800">+{pendingRequests.length - 3} talep daha</li>
+                    ) : null}
+                  </ul>
                 </div>
-                <ul className="mt-2 space-y-1">
-                  {pendingRequests.slice(0, 3).map((row) => {
-                    const numeric = row.total == null || row.total === "" ? null : Number(row.total)
-                    const amount =
-                      numeric != null && Number.isFinite(numeric)
-                        ? moneyExact(numeric)
-                        : "Tutar yok"
-                    return (
-                      <li key={row.id} className="truncate text-sm text-amber-900/90">
-                        <span className="font-medium">{row.title || "Ürün / hizmet adı yok"}</span>
-                        <span className="text-amber-800/70">
-                          {" "}
-                          · {row.requesterName || "—"} · {amount}
-                        </span>
-                      </li>
-                    )
-                  })}
-                  {pendingRequests.length > 3 ? (
-                    <li className="text-xs font-medium text-amber-800/80">
-                      +{pendingRequests.length - 3} talep daha
-                    </li>
-                  ) : null}
-                </ul>
+                <button
+                  type="button"
+                  onClick={() => open("pending")}
+                  className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-amber-700 px-4 text-sm font-semibold text-white hover:bg-amber-800"
+                >
+                  Talepleri incele
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => open("pending")}
-                className="inline-flex shrink-0 items-center justify-center rounded-xl bg-amber-700 px-3.5 py-2 text-sm font-medium text-white hover:bg-amber-800"
-              >
-                Talepleri incele
+            </section>
+          ) : null}
+          <PendingTasksCard exclude="expense" onlyIfPending />
+        </div>
+
+        <Section id="kayitlar" title="Kayıtlar" hint="Bu yıl ve gelecek yıl yan yana" action={<MoreLink href="/renewal/istatistik">Kayıt istatistikleri</MoreLink>}>
+          {overviewError ? (
+            <div className="space-y-3">
+              <Notice tone="red">{overviewError}</Notice>
+              <button type="button" onClick={() => void loadOverview()} className="min-h-10 rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700">
+                Tekrar dene
               </button>
             </div>
-          </section>
-        ) : null}
-
-        {loading && !data ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 xl:gap-5">
-            {Array.from({ length: 13 }).map((_, index) => (
-              <div
-                key={index}
-                className="h-44 animate-pulse rounded-2xl border border-white/60 bg-white/50 xl:h-52"
-              />
-            ))}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 xl:gap-5">
-            <Metric
-              icon={<Users className="h-5 w-5" />}
-              label="Toplam kayıt sayısı"
-              value={regs ? String(regs.total) : "—"}
-              hint="Bu yıl kaydı olan öğrenciler"
-            />
-            <Metric
-              icon={<UserPlus className="h-5 w-5" />}
-              label="Yeni kayıt sayısı"
-              value={regs ? String(regs.newRegistrations) : "—"}
-              hint={newShare == null ? undefined : `Pay %${newShare}`}
-            />
-            <Metric
-              icon={<RefreshCw className="h-5 w-5" />}
-              label="Kayıt yenileme sayısı"
-              value={regs ? String(regs.renewals) : "—"}
-              hint={renewalShare == null ? undefined : `Pay %${renewalShare}`}
-            />
-            <Metric
-              icon={<BookCheck className="h-5 w-5" />}
-              label="Kayıt yenileyen, kitap alan"
-              value={regs?.renewalBooks ? String(regs.renewalBooks.received) : "—"}
-              hint={regs ? `Kaydını yenileyen ${regs.renewals} öğrenciden` : undefined}
-            />
-            <Metric
-              icon={<BookX className="h-5 w-5" />}
-              label="Kayıt yenileyen, kitap almayan"
-              value={regs?.renewalBooks ? String(regs.renewalBooks.notReceived) : "—"}
-              hint={regs ? `Kaydını yenileyen ${regs.renewals} öğrenciden` : undefined}
-            />
-            <Metric
-              icon={<CalendarRange className="h-5 w-5" />}
-              label="Sonraki yıl ön kayıt"
-              value={regs ? String(regs.preEnrollmentNextYear ?? 0) : "—"}
-              hint={
-                regs?.preEnrollmentTargetYear?.label
-                  ? `${regs.preEnrollmentTargetYear.label} — kayıtlı, eğitim henüz başlamadı`
-                  : "Kayıtlı; bünyede eğitime henüz başlamadı"
-              }
-            />
-
-            <Metric
-              icon={<Wallet className="h-5 w-5" />}
-              label="Toplam gelir"
-              value={finance ? money(finance.expectedIncome) : "—"}
-              hint="Beklenen yıllık ücret"
-            />
-            <div className="flex h-full min-h-[11rem] flex-col rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm shadow-slate-200/60 xl:min-h-[13.5rem] xl:p-7 2xl:min-h-[15rem] 2xl:p-8">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-sm font-medium text-slate-500 xl:text-base">Tahsil edilen</p>
-                <IconWrap>
-                  <Receipt className="h-5 w-5" />
-                </IconWrap>
+          ) : !overview ? (
+            <OverviewSkeleton />
+          ) : (
+            <div className="space-y-4">
+              <div className="grid gap-4 lg:grid-cols-2">
+                {overview.active ? (
+                  <ActiveYearCard year={overview.active} finance={finance ?? null} />
+                ) : (
+                  <Notice tone="amber">Aktif akademik yıl tanımlı değil. Akademik Takvim sayfasından seçebilirsiniz.</Notice>
+                )}
+                {overview.next ? (
+                  <NextYearCard year={overview.next} finance={data?.nextYearFinance ?? null} />
+                ) : (
+                  <Notice tone="amber">Sonraki akademik yıl tanımlı değil. Akademik Takvim sayfasından ekleyince burada görünür.</Notice>
+                )}
               </div>
-              <p className="mt-auto pt-8 text-4xl font-semibold leading-none tracking-tight text-slate-900 tabular-nums xl:text-5xl">
-                {finance ? money(finance.collectedTotal) : "—"}
-              </p>
-              <p className="mt-3 text-sm text-slate-500">Tüm kayıt tahsilatı</p>
-              {collectionRate != null ? (
-                <div className="mt-3">
-                  <div className="mb-1 flex items-center justify-between text-[11px] text-slate-500">
-                    <span>Tahsilat oranı</span>
-                    <span className="font-medium tabular-nums text-slate-700">%{collectionRate}</span>
+              {overview.next ? (
+                <div className="grid items-start gap-4 lg:grid-cols-3">
+                  <div className="min-w-0 lg:col-span-2">
+                    <GradeTable rows={overview.grades} activeLabel={overview.active?.label ?? "Bu yıl"} nextLabel={overview.next.label} />
                   </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      className="h-full rounded-full bg-emerald-600"
-                      style={{ width: `${collectionRate}%` }}
-                    />
-                  </div>
+                  <PipelineCard next={overview.next} pipeline={overview.pipeline} />
                 </div>
               ) : null}
             </div>
+          )}
+        </Section>
 
-            <button
-              type="button"
-              disabled={!finance}
-              aria-expanded={panel === "collected"}
-              onClick={() => open("collected")}
-              className={`flex h-full min-h-[11rem] flex-col rounded-2xl border bg-white p-5 text-left shadow-sm shadow-slate-200/60 transition disabled:cursor-default xl:min-h-[13.5rem] xl:p-7 2xl:min-h-[15rem] 2xl:p-8 ${
-                panel === "collected"
-                  ? "border-indigo-300 ring-2 ring-indigo-100"
-                  : "border-slate-200/80 hover:border-slate-300"
-              }`}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-sm font-medium text-slate-500 xl:text-base">Tahsil edilen gelir</p>
-                <IconWrap active={panel === "collected"}>
-                  <ArrowLeftRight className="h-5 w-5" />
-                </IconWrap>
-              </div>
-              {splitTotal > 0 ? (
-                <div className="mt-3 flex h-1.5 overflow-hidden rounded-full bg-slate-100">
-                  {collectedLines.map((line, index) =>
-                    line.amount > 0 ? (
-                      <div
-                        key={line.name}
-                        className={`h-full ${INCOME_SWATCHES[index % INCOME_SWATCHES.length]}`}
-                        style={{ width: `${(line.amount / splitTotal) * 100}%` }}
-                      />
-                    ) : null
-                  )}
-                </div>
-              ) : (
-                <div className="mt-3 h-1.5 rounded-full bg-slate-100" />
-              )}
-              <dl className="mt-3 space-y-2.5">
-                {collectedLines.map((line, index) => (
-                  <SplitLine
-                    key={line.name}
-                    swatch={INCOME_SWATCHES[index % INCOME_SWATCHES.length]}
-                    label={line.name}
-                    value={money(line.amount)}
-                  />
-                ))}
-                {!finance ? (
-                  <>
-                    <SplitLine swatch="bg-indigo-600" label="Yeni kayıt" value="—" />
-                    <SplitLine swatch="bg-sky-500" label="Kayıt yenileme" value="—" />
-                  </>
+        <Section id="finans" title="Finans" hint="Tutarlar muhasebeden anlık gelir" action={<MoreLink href="/finans">Finans sayfası</MoreLink>}>
+          {data && !data.financeAvailable ? (
+            <div className="mb-4">
+              <Notice tone="amber">Muhasebe özeti şu an alınamadı; tutarlar gösterilemiyor. Kayıt sayıları bundan etkilenmez.</Notice>
+            </div>
+          ) : null}
+          {finance && finance.collectedUnclassified > 0 && !finance.incomeCategories ? (
+            <div className="mb-4">
+              <Notice tone="amber">
+                {money(finance.collectedUnclassified)} tahsilat yeni kayıt veya yenileme olarak işaretli değil. Toplam tahsilata dahil, iki satıra
+                dağıtılmadı.
+              </Notice>
+            </div>
+          ) : null}
+          {loading && !data ? (
+            <OverviewSkeleton />
+          ) : (
+            <div className="grid items-start gap-4 lg:grid-cols-3">
+              {finance ? (
+                <Box className="lg:col-span-2">
+                  <dl className="grid grid-cols-1 gap-4 border-b border-slate-100 pb-5 sm:grid-cols-3">
+                    <MoneyFact label={`${monthLabel(finance.selectedMonth)} geliri`} value={monthIncome} tone="text-emerald-700" />
+                    <MoneyFact label={`${monthLabel(finance.selectedMonth)} gideri`} value={monthExpense} tone="text-rose-700" />
+                    <MoneyFact label="Kalan (gelir − gider)" value={monthIncome - monthExpense} tone="text-slate-900" />
+                  </dl>
+                  {data?.trend?.length ? (
+                    <div className="pt-5">
+                      <TrendChart series={data.trend} />
+                    </div>
+                  ) : null}
+                </Box>
+              ) : null}
+              <div className="space-y-4">
+                {finance ? (
+                  <Box>
+                    <h3 className="text-sm font-semibold text-slate-900">Tahsilat dağılımı</h3>
+                    <p className="text-xs text-slate-500">{finance.academicYear || data?.academicYear?.name}</p>
+                    <ul className="mt-3 space-y-3">
+                      {collectedLines.map((line) => (
+                        <li key={line.name}>
+                          <div className="mb-1 flex justify-between gap-3 text-sm">
+                            <span className="text-slate-600">{line.name}</span>
+                            <span className="font-semibold tabular-nums text-slate-900">{money(line.amount)}</span>
+                          </div>
+                          <Bar value={pct(line.amount, splitTotal)} color="bg-emerald-600" />
+                        </li>
+                      ))}
+                    </ul>
+                  </Box>
                 ) : null}
-              </dl>
-              <p className={`mt-3 text-xs font-medium ${panel === "collected" ? "text-indigo-700" : "text-slate-400"}`}>
-                {panel === "collected" ? "Kapat" : "Detayı aç"}
-              </p>
-            </button>
+                <Box className="!p-2">
+                  <ul className="divide-y divide-slate-100">
+                    {lists.map((item) => (
+                      <li key={item.key}>
+                        <button
+                          type="button"
+                          onClick={() => open(item.key)}
+                          className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left hover:bg-slate-50"
+                        >
+                          <span className="text-sm font-medium text-slate-800">{item.label}</span>
+                          <span className="flex items-center gap-1 whitespace-nowrap text-sm tabular-nums text-slate-500">
+                            {item.hint}
+                            <ChevronRight className="h-4 w-4 text-slate-400" aria-hidden />
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </Box>
+              </div>
+            </div>
+          )}
+        </Section>
 
-            <ActionCard
-              active={panel === "expenses"}
-              disabled={!finance}
-              onClick={() => open("expenses")}
-              icon={<Receipt className="h-5 w-5" />}
-              label="Giderler"
-              value={finance ? money(finance.expenseTotal) : "—"}
-              hint={finance ? monthLabel(finance.expenseMonth) : "Bu ay"}
-              action="Listeyi aç"
-            />
-            <ActionCard
-              active={panel === "monthly"}
-              disabled={!finance}
-              onClick={() => open("monthly")}
-              icon={<CalendarRange className="h-5 w-5" />}
-              label="Aylık gelir / gider"
-              value={finance ? monthLabel(finance.selectedMonth) : "—"}
-              hint={
-                finance ? (
-                  <span className="block">
-                    Gelir {money(bookedTotal(finance.rows.filter((row) => row.side === "INCOME")))}
-                    <span className="mt-0.5 block">
-                      Gider {money(bookedTotal(finance.rows.filter((row) => row.side === "EXPENSE")))}
-                    </span>
-                  </span>
-                ) : (
-                  "Ay seçmek için aç"
-                )
-              }
-              action="Aya bak"
-              compact
-            />
-            <ActionCard
-              active={panel === "daily"}
-              disabled={!finance}
-              onClick={() => open("daily")}
-              icon={<CalendarDays className="h-5 w-5" />}
-              label="Günlük gelir / gider"
-              value={finance ? monthLabel(finance.selectedMonth) : "—"}
-              hint={finance ? `${finance.daily.length} gün hareket` : "Seçilen ayın günleri"}
-              action="Günleri aç"
-              compact
-            />
-            <ActionCard
-              active={panel === "pending"}
-              disabled={false}
-              onClick={() => open("pending")}
-              icon={<ClipboardList className="h-5 w-5" />}
-              label="Bekleyen talepler"
-              value={String(pendingRequests.length)}
-              hint="Kurucu onayı bekliyor"
-              action="Talepleri aç"
-            />
-            <ActionCard
-              active={panel === "approved"}
-              disabled={false}
-              onClick={() => open("approved")}
-              icon={<BadgeCheck className="h-5 w-5" />}
-              label="Onaylanmış talepler"
-              value={String(approvedRequests.length)}
-              hint="Kurucu onayı verilmiş"
-              action="Talepleri aç"
-            />
-          </div>
-        )}
+        {overview ? (
+          <>
+            <Section id="haberlesme" title="İç haberleşme" action={<MoreLink href="/mesajlar">İç haberleşmeyi aç</MoreLink>}>
+              <CommsPanel comms={overview.comms} />
+            </Section>
+            <Section id="okul" title="Okul geneli">
+              <SchoolPanel school={overview.school} />
+            </Section>
+          </>
+        ) : null}
 
         {panel ? (
           <DashboardModal onClose={() => setPanel(null)}>
@@ -1287,93 +1195,11 @@ function StatementColumn({
   )
 }
 
-function Metric({
-  icon,
-  label,
-  value,
-  hint,
-}: {
-  icon: ReactNode
-  label: string
-  value: string
-  hint?: string
-}) {
+function MoneyFact({ label, value, tone }: { label: string; value: number; tone: string }) {
   return (
-    <div className="flex h-full min-h-[11rem] flex-col rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm shadow-slate-200/60 xl:min-h-[13.5rem] xl:p-7 2xl:min-h-[15rem] 2xl:p-8">
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-sm font-medium text-slate-500 xl:text-base">{label}</p>
-        <IconWrap>{icon}</IconWrap>
-      </div>
-      <p className="mt-auto pt-8 text-4xl font-semibold leading-none tracking-tight text-slate-900 tabular-nums xl:text-5xl">
-        {value}
-      </p>
-      {hint ? <p className="mt-3 text-sm text-slate-500">{hint}</p> : <p className="mt-3 h-5" />}
-    </div>
-  )
-}
-
-function ActionCard({
-  active,
-  disabled,
-  onClick,
-  icon,
-  label,
-  value,
-  hint,
-  action,
-  compact,
-}: {
-  active: boolean
-  disabled: boolean
-  onClick: () => void
-  icon: ReactNode
-  label: string
-  value: string
-  hint: ReactNode
-  action: string
-  compact?: boolean
-}) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      aria-expanded={active}
-      onClick={onClick}
-      className={`flex h-full min-h-[11rem] flex-col rounded-2xl border bg-white p-5 text-left shadow-sm shadow-slate-200/60 transition disabled:cursor-default xl:min-h-[13.5rem] xl:p-7 2xl:min-h-[15rem] 2xl:p-8 ${
-        active
-          ? "border-indigo-300 ring-2 ring-indigo-100"
-          : "border-slate-200/80 hover:border-slate-300"
-      }`}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-sm font-medium text-slate-500 xl:text-base">{label}</p>
-        <IconWrap active={active}>{icon}</IconWrap>
-      </div>
-      <p
-        className={`mt-auto pt-8 font-semibold leading-none tracking-tight text-slate-900 tabular-nums ${
-          compact ? "text-3xl xl:text-4xl" : "text-4xl xl:text-5xl"
-        }`}
-      >
-        {value}
-      </p>
-      <div className="mt-3 flex items-end justify-between gap-3">
-        <p className="min-w-0 text-sm leading-snug text-slate-500">{hint}</p>
-        <span className={`shrink-0 text-xs font-medium ${active ? "text-indigo-700" : "text-slate-400"}`}>
-          {active ? "Kapat" : action}
-        </span>
-      </div>
-    </button>
-  )
-}
-
-function SplitLine({ swatch, label, value }: { swatch: string; label: string; value: string }) {
-  return (
-    <div className="flex items-center justify-between gap-3 text-sm">
-      <span className="flex items-center gap-2 text-slate-500">
-        <span className={`h-2 w-2 rounded-full ${swatch}`} />
-        {label}
-      </span>
-      <span className="font-semibold tabular-nums text-slate-900">{value}</span>
+    <div>
+      <dt className="text-sm text-slate-500">{label}</dt>
+      <dd className={`mt-1 text-2xl font-semibold tabular-nums tracking-tight ${tone}`}>{money(value)}</dd>
     </div>
   )
 }
@@ -1390,18 +1216,6 @@ function MiniStat({ label, value, tone }: { label: string; value: string; tone: 
         {value}
       </p>
     </div>
-  )
-}
-
-function IconWrap({ children, active }: { children: ReactNode; active?: boolean }) {
-  return (
-    <span
-      className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl xl:h-11 xl:w-11 ${
-        active ? "bg-indigo-50 text-indigo-700" : "bg-slate-50 text-slate-500"
-      }`}
-    >
-      {children}
-    </span>
   )
 }
 
