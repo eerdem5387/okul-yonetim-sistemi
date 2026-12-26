@@ -2,8 +2,14 @@ import { NextRequest, NextResponse } from "next/server"
 import { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { getBookPeriodLabel, getRenewalTargetYear } from "@/lib/academic-year-contract-server"
-import { normalizeRegistrationStatusOverride } from "@/lib/student-registration-meta"
 import {
+    getRenewalTargetContext,
+    normalizeRegistrationStatusOverride,
+    registrationStatusText,
+    registrationStatusTextToOverride,
+} from "@/lib/student-registration-meta"
+import {
+    BOOK_FIELDS_SELECT,
     bookStatusData,
     isStudentBookReceived,
     syncBookStatusToRenewal,
@@ -70,7 +76,7 @@ export async function PUT(
 
         const current = await prisma.student.findUnique({
             where: { id: params.id },
-            select: { id: true, tcNumber: true, bookPaymentPaid: true, bookPaymentPeriodLabel: true },
+            select: { id: true, tcNumber: true, ...BOOK_FIELDS_SELECT },
         })
         if (!current) {
             return NextResponse.json({ error: "Öğrenci bulunamadı" }, { status: 404 })
@@ -157,10 +163,13 @@ export async function PUT(
             const received = bookPaymentPaid === true || bookPaymentPaid === "true"
             if (received !== isStudentBookReceived(current, bookPeriodLabel)) {
                 bookChangedTo = received
-                Object.assign(updateData, bookStatusData(received, bookPeriodLabel))
+                Object.assign(updateData, bookStatusData(received, bookPeriodLabel, current))
             }
         }
 
+        // Kayıt durumu: form her kayıtta gönderir. Yalnızca gerçekten değişiyorsa elle verilmiş sayılır;
+        // aksi halde başka bir alan düzeltilirken "Kaydı yenilenmedi" sabitlenir ve sözleşmenin önüne geçerdi.
+        let statusChanged = false
         if (registrationStatusOverride !== undefined) {
             const status = normalizeRegistrationStatusOverride(registrationStatusOverride)
             if (!status) {
@@ -172,18 +181,31 @@ export async function PUT(
                     { status: 400 }
                 )
             }
-            const target = await getRenewalTargetYear()
-            if (!target) {
-                return NextResponse.json(
-                    {
-                        error:
-                            "Kayıt yenileme dönemi açık değil. Ayarlar’dan dönemi açmadan kayıt durumu güncellenemez.",
-                    },
-                    { status: 400 }
+            const ctx = await getRenewalTargetContext(prisma)
+            const currentStatus = registrationStatusTextToOverride(
+                registrationStatusText(
+                    ctx.target,
+                    params.id,
+                    ctx.renewedStudentIds,
+                    ctx.newRegistrationStudentIds,
+                    ctx.futureYearOnlyNewRegistrationStudentIds
                 )
+            )
+            if (status !== currentStatus) {
+                const target = await getRenewalTargetYear()
+                if (!target) {
+                    return NextResponse.json(
+                        {
+                            error:
+                                "Kayıt yenileme dönemi açık değil. Ayarlar’dan dönemi açmadan kayıt durumu güncellenemez.",
+                        },
+                        { status: 400 }
+                    )
+                }
+                statusChanged = true
+                updateData.registrationStatusOverride = status
+                updateData.registrationStatusPeriodLabel = target.label
             }
-            updateData.registrationStatusOverride = status
-            updateData.registrationStatusPeriodLabel = target.label
         }
 
         // Hiçbir alan değişmiyorsa mevcut kaydı döndür (ör. yalnızca TC'si aynı gönderilen istek)
@@ -207,7 +229,7 @@ export async function PUT(
         const student = withBookStatus(updated, bookPeriodLabel)
 
         // Elle verilen kayıt durumu (örn. sonraki yıl "yeni kayıt") ön kayıt bayrağını etkiler
-        if (registrationStatusOverride !== undefined) await syncPreEnrollmentFlagsSafe()
+        if (statusChanged) await syncPreEnrollmentFlagsSafe()
 
         return NextResponse.json({ student })
     } catch (error) {

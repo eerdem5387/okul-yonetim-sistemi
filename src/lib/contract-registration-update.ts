@@ -11,7 +11,7 @@ import {
   validateNewRegistrationAcademicYear,
   validateRenewalAcademicYear,
 } from "@/lib/academic-year-contract-server"
-import { bookStatusData } from "@/lib/student-book-payment"
+import { BOOK_FIELDS_SELECT, bookStatusData } from "@/lib/student-book-payment"
 import { applyFeeLockOnUpdate } from "@/lib/contract-fee-lock"
 import { academicYearLabelsEquivalent } from "@/lib/student-registration-meta"
 
@@ -120,7 +120,7 @@ export async function updateRenewalContract(
     select: {
       studentId: true,
       contractData: true,
-      student: { select: { feeMeb: true, feeTransfer: true, feeCreditCard: true } },
+      student: { select: { feeMeb: true, feeTransfer: true, feeCreditCard: true, ...BOOK_FIELDS_SELECT } },
     },
   })
   if (!existing) {
@@ -218,7 +218,7 @@ export async function updateRenewalContract(
     if (typeof bookReceived === "boolean" && academicYearLabelsEquivalent(academicYear, bookPeriodLabel)) {
       await tx.student.update({
         where: { id: existing.studentId },
-        data: bookStatusData(bookReceived, bookPeriodLabel),
+        data: bookStatusData(bookReceived, bookPeriodLabel, existing.student),
       })
     }
     return updated

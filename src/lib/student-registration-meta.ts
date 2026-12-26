@@ -365,7 +365,14 @@ function contractStartYear(contractData: unknown, yearRows: YearRowDb[]): number
   return inferFirstAcademicStartYearFromLabel(label)
 }
 
-export async function getRenewalTargetContext(client: PrismaClient): Promise<{
+/**
+ * `year`: "period" (varsayılan) açık kayıt yenileme dönemi; "active" aktif akademik yıl
+ * (yenileme dönemi sonraki yıla geçmiş olsa bile bu yılın kayıtları).
+ */
+export async function getRenewalTargetContext(
+  client: PrismaClient,
+  year: "period" | "active" = "period"
+): Promise<{
   target: RenewalTargetInfo | null
   /**
    * Kayıt yenileme dönemi aktif yıldan sonraki bir yıl mı? Öyleyse aktif yılda (ve önce) yeni kayıt
@@ -407,15 +414,18 @@ export async function getRenewalTargetContext(client: PrismaClient): Promise<{
     }),
   ])
 
-  const renewalTarget = resolveRenewalYearTargetForStats(yearRows, renewals)
+  const list = toListItems(yearRows)
+  const { active } = resolveActiveAndNextAcademicYear(list)
+  const activeLabel = active ? contractYearLabelFromAcademicYear(active) : null
+  const renewalTarget: RegistrationYearTarget | null =
+    year === "active" && active && activeLabel
+      ? { id: active.id, name: active.name, label: activeLabel }
+      : resolveRenewalYearTargetForStats(yearRows, renewals)
   const renewalMatchTargets: Array<{ id: string | null; label: string }> = renewalTarget
     ? [{ id: renewalTarget.id, label: renewalTarget.label }]
     : []
 
   const newRegTargets = buildNewRegistrationMatchTargets(yearRows, newRegs)
-  const list = toListItems(yearRows)
-  const { active } = resolveActiveAndNextAcademicYear(list)
-  const activeLabel = active ? contractYearLabelFromAcademicYear(active) : null
 
   const renewedStudentIds = new Set<string>()
   for (const r of renewals) {
@@ -455,7 +465,8 @@ export async function getRenewalTargetContext(client: PrismaClient): Promise<{
   const periodStart = renewalTarget ? inferFirstAcademicStartYearFromLabel(renewalTarget.label) : null
   const activeStart = activeLabel ? inferFirstAcademicStartYearFromLabel(activeLabel) : null
   const periodAfterActiveYear = periodStart != null && activeStart != null && periodStart > activeStart
-  if (periodAfterActiveYear) {
+  // Aktif yıl sayımında da önceki yılların yeni kayıtları eski öğrencidir.
+  if (periodStart != null && (periodAfterActiveYear || year === "active")) {
     const newForPeriod = new Set<string>()
     for (const r of newRegs) {
       const start = contractStartYear(r.contractData, yearRows)

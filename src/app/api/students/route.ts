@@ -306,7 +306,8 @@ export async function POST(request: NextRequest) {
                 ...(bookPaymentPaid !== undefined && bookPaymentPaid !== null && bookPaymentPaid !== ""
                     ? bookStatusData(
                           bookPaymentPaid === true || bookPaymentPaid === "true",
-                          await getBookPeriodLabel()
+                          await getBookPeriodLabel(),
+                          null
                       )
                     : {}),
                 ...feeQuotes,

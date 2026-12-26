@@ -8,7 +8,7 @@ import {
   k12GradeWhereClause,
   parseStudentGradeLevel,
 } from "@/lib/student-grade-level"
-import { isStudentBookReceived } from "@/lib/student-book-payment"
+import { BOOK_FIELDS_SELECT, isStudentBookReceived } from "@/lib/student-book-payment"
 
 export const dynamic = "force-dynamic"
 
@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
 
     const students = await prisma.student.findMany({
       where: { AND: whereConditions },
-      select: { grade: true, bookPaymentPaid: true, bookPaymentPeriodLabel: true },
+      select: { grade: true, ...BOOK_FIELDS_SELECT },
     })
 
     const byGrade: Record<number, { received: number; notReceived: number }> = {}

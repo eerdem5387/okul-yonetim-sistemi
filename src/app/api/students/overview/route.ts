@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { requireStaff } from "@/lib/auth/api-guard"
 import { INCLUDE_PRE_ENROLLMENT, prisma } from "@/lib/prisma"
 import { getBookPeriodLabel } from "@/lib/academic-year-contract-server"
-import { bookCounts } from "@/lib/student-book-payment"
+import { BOOK_FIELDS_SELECT, bookCounts } from "@/lib/student-book-payment"
 import { getRenewalTargetContext } from "@/lib/student-registration-meta"
 import { contractYearLabelFromAcademicYear, resolveActiveAndNextAcademicYear } from "@/lib/academic-year-ui"
 import {
@@ -49,7 +49,7 @@ export async function GET(request: NextRequest) {
 
     const allStudents = await prisma.student.findMany({
       where: { AND: [k12GradeWhereClause(), INCLUDE_PRE_ENROLLMENT] },
-      select: { id: true, grade: true, bookPaymentPaid: true, bookPaymentPeriodLabel: true },
+      select: { id: true, grade: true, ...BOOK_FIELDS_SELECT },
     })
 
     /** Bu yıl okulda sayılan öğrenciler (gelecek yıl için ön kayıt olanlar hariç). */

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { requireStaffAccess } from "@/lib/auth/api-guard"
 import { prisma } from "@/lib/prisma"
 import { getBookPeriodLabel } from "@/lib/academic-year-contract-server"
-import { bookStatusData, syncBookStatusToRenewal } from "@/lib/student-book-payment"
+import { BOOK_FIELDS_SELECT, bookStatusData, syncBookStatusToRenewal } from "@/lib/student-book-payment"
 
 /** PATCH /api/students/[id]/book-payment — öğrenciyi kitap aldı olarak işaretle */
 export async function PATCH(
@@ -20,7 +20,7 @@ export async function PATCH(
 
     const existing = await prisma.student.findUnique({
       where: { id },
-      select: { id: true },
+      select: { id: true, ...BOOK_FIELDS_SELECT },
     })
 
     if (!existing) {
@@ -31,7 +31,7 @@ export async function PATCH(
     const student = await prisma.$transaction(async (tx) => {
       const updated = await tx.student.update({
         where: { id },
-        data: bookStatusData(true, periodLabel),
+        data: bookStatusData(true, periodLabel, existing),
         select: {
           id: true,
           firstName: true,

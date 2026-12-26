@@ -46,6 +46,8 @@ model Student {
   bookPaymentPaid               Boolean?
   /// Kitap bilgisinin ait olduğu kayıt yenileme dönemi (örn. 2027-2028), bkz. src/lib/student-book-payment.ts
   bookPaymentPeriodLabel        String?
+  /// Kitap bilgisi yeni döneme geçtiğinde, kitabın alındığı önceki dönemler (örn. ["2026-2027"])
+  bookReceivedPeriods           String[]  @default([])
   /// Okuldan ayrıldıysa tarih. Dolu olan öğrenciler varsayılan olarak tüm listelerden gizlenir
   /// (bkz. src/lib/prisma.ts); sözleşme, ödeme, yoklama ve sınav geçmişi korunur.
   leftAt                        DateTime?

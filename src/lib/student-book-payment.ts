@@ -7,12 +7,24 @@ import { academicYearLabelsEquivalent, normalizeAcademicYearLabel } from "@/lib/
  *
  * `periodLabel`: açık dönem etiketi (getBookPeriodLabel). null ise (dönem yok) işarete doğrudan bakılır.
  */
-type BookFields = { bookPaymentPaid: boolean | null; bookPaymentPeriodLabel: string | null }
+type BookFields = {
+  bookPaymentPaid: boolean | null
+  bookPaymentPeriodLabel: string | null
+  /** Kitabın alındığı önceki dönemler (bookStatusData yazar) */
+  bookReceivedPeriods: string[]
+}
+
+export const BOOK_FIELDS_SELECT = {
+  bookPaymentPaid: true,
+  bookPaymentPeriodLabel: true,
+  bookReceivedPeriods: true,
+} as const
 
 const periodKey = (label: string | null) => (label ? normalizeAcademicYearLabel(label) : null)
 
 export function isStudentBookReceived(s: BookFields, periodLabel: string | null): boolean {
   const key = periodKey(periodLabel)
+  if (key !== null && s.bookReceivedPeriods.includes(key)) return true
   return s.bookPaymentPaid === true && (key === null || s.bookPaymentPeriodLabel === key)
 }
 
@@ -29,6 +41,7 @@ export function studentBookNotReceivedWhere(periodLabel: string | null): Prisma.
       { bookPaymentPaid: null },
       ...(key ? [{ bookPaymentPeriodLabel: null }, { bookPaymentPeriodLabel: { not: key } }] : []),
     ],
+    ...(key ? { NOT: { bookReceivedPeriods: { has: key } } } : {}),
   }
 }
 
@@ -37,9 +50,16 @@ export function bookCounts(students: BookFields[], periodLabel: string | null) {
   return { received, notReceived: students.length - received }
 }
 
-/** Öğrenciye yazılacak alanlar. */
-export function bookStatusData(received: boolean, periodLabel: string | null) {
-  return { bookPaymentPaid: received, bookPaymentPeriodLabel: periodKey(periodLabel) }
+/**
+ * Öğrenciye yazılacak alanlar. `current`: öğrencinin şimdiki kitap bilgisi (yeni öğrencide null);
+ * başka bir döneme geçiliyorsa önceki dönemde kitabı aldığı bilgisi bookReceivedPeriods'ta korunur.
+ */
+export function bookStatusData(received: boolean, periodLabel: string | null, current: BookFields | null) {
+  const key = periodKey(periodLabel)
+  const periods = new Set(current?.bookReceivedPeriods ?? [])
+  if (current?.bookPaymentPaid && current.bookPaymentPeriodLabel) periods.add(current.bookPaymentPeriodLabel)
+  if (key) periods.delete(key)
+  return { bookPaymentPaid: received, bookPaymentPeriodLabel: key, bookReceivedPeriods: [...periods] }
 }
 
 /** Dönemin kayıt yenileme sözleşmesindeki "Kitap Alındı / Alınmadı" bilgisini öğrenciyle aynı tutar. */

@@ -185,10 +185,21 @@ export async function POST(request: NextRequest) {
                     },
                 },
             })
-            if (typeof bookReceived === "boolean") {
+            // Bu dönem için elle verilmiş durum (ör. "Kaydı yenilenmedi") artık geçersiz: sözleşme esas alınır
+            const clearStatus =
+                student.registrationStatusOverride !== null &&
+                academicYearLabelsEquivalent(student.registrationStatusPeriodLabel, targetYear.label)
+            if (typeof bookReceived === "boolean" || clearStatus) {
                 await tx.student.update({
                     where: { id: studentId },
-                    data: bookStatusData(bookReceived, targetYear.label),
+                    data: {
+                        ...(typeof bookReceived === "boolean"
+                            ? bookStatusData(bookReceived, targetYear.label, student)
+                            : {}),
+                        ...(clearStatus
+                            ? { registrationStatusOverride: null, registrationStatusPeriodLabel: null }
+                            : {}),
+                    },
                 })
             }
             // Aktif sınıf düzeyi yalnızca akademik yıl devrinde güncellenir; yenileme sadece

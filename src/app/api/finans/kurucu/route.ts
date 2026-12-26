@@ -4,8 +4,7 @@ import { INCLUDE_PRE_ENROLLMENT, prisma } from "@/lib/prisma"
 import { resolveStaffActor } from "@/lib/hr/actor"
 import { canViewFinance } from "@/lib/finance/access"
 import { fetchMuhasebeFinanceSummary } from "@/lib/finance/muhasebe-sync"
-import { getBookPeriodLabel } from "@/lib/academic-year-contract-server"
-import { bookCounts } from "@/lib/student-book-payment"
+import { BOOK_FIELDS_SELECT, bookCounts } from "@/lib/student-book-payment"
 import { getRenewalTargetContext } from "@/lib/student-registration-meta"
 import { buildEnrollmentRegistrationGradeBreakdown } from "@/lib/enrolled-grade-counts"
 import { k12GradeWhereClause, parseStudentGradeLevel } from "@/lib/student-grade-level"
@@ -36,11 +35,13 @@ export async function GET(request: NextRequest) {
     select: { id: true, name: true },
   })
 
-  const [ctx, students, yearRows] = await Promise.all([
+  // Panel başlıktaki aktif yılı gösterir; yenileme dönemi sonraki yıla geçse de sayılar bu yıla aittir.
+  const [ctx, periodCtx, students, yearRows] = await Promise.all([
+    getRenewalTargetContext(prisma, "active"),
     getRenewalTargetContext(prisma),
     prisma.student.findMany({
       where: { AND: [k12GradeWhereClause(), INCLUDE_PRE_ENROLLMENT] },
-      select: { id: true, grade: true, bookPaymentPaid: true, bookPaymentPeriodLabel: true },
+      select: { id: true, grade: true, ...BOOK_FIELDS_SELECT },
     }),
     prisma.academicYear.findMany({
       where: { parentActiveYearId: null },
@@ -78,7 +79,7 @@ export async function GET(request: NextRequest) {
         !ctx.futureYearOnlyNewRegistrationStudentIds.has(s.id) &&
         parseStudentGradeLevel(s.grade) != null
     ),
-    await getBookPeriodLabel()
+    ctx.target?.label ?? null
   )
 
   const { next: nextAcademicYear } = resolveActiveAndNextAcademicYear(
@@ -91,7 +92,7 @@ export async function GET(request: NextRequest) {
       parentActiveYearId: r.parentActiveYearId,
     })),
   )
-  const preEnrollmentNextYear = ctx.futureYearOnlyNewRegistrationStudentIds.size
+  const preEnrollmentNextYear = periodCtx.futureYearOnlyNewRegistrationStudentIds.size
   const preEnrollmentTargetYear = nextAcademicYear
     ? {
         id: nextAcademicYear.id,
