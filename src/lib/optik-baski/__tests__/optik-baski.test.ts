@@ -3,6 +3,7 @@ import { alanIcerigi, kodlanacakDizi } from "../isaretler"
 import { PDFDocument, PDFRawStream, decodePDFRawStream } from "pdf-lib"
 import { readFileSync } from "node:fs"
 import { baskiPdfOlustur } from "../pdf"
+import { ondalikOku } from "../ondalik"
 import { profilTemizle } from "../sunucu"
 import { baskiPlani, derslikPaketleri, planSuz } from "../plan"
 import { VARSAYILAN_AYARLAR, type BaloncukAlani, type BaskiBasvurusu, type OptikSablon } from "../tipler"
@@ -197,3 +198,6 @@ alanKaydirmaTesti().catch((e) => {
   console.error(e)
   process.exit(1)
 })
+
+esit(["0,5", "0.5", "-0,5", "−0.5", ".5", "3."].map(ondalikOku), [0.5, 0.5, -0.5, -0.5, 0.5, 3], "ondalık yazım")
+esit(["", "-", "0,5,1", "abc"].map(ondalikOku), [null, null, null, null], "geçersiz ondalık")

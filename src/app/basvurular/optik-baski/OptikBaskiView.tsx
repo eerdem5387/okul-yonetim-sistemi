@@ -26,6 +26,7 @@ import {
 } from "@/lib/optik-baski/tipler"
 import { oturumAnahtari, oturumEtiketi, sinifNo } from "@/lib/optik-baski/veri"
 import { FormOnizleme } from "./FormOnizleme"
+import { OndalikKutu } from "./OndalikKutu"
 
 type KayitliAyar = { id: string; ad: string; donem: string; ayarlar: BaskiAyarlari; updatedAt: string }
 type Profil = YaziciProfili & { id?: string }
@@ -539,14 +540,14 @@ export default function OptikBaskiView() {
                 <Input value={profil.ad} placeholder="Yazıcı adı" onChange={(e) => setProfil({ ...profil, ad: e.target.value })} />
                 <div className="grid grid-cols-2 gap-2">
                   {([
-                    ["kaydirmaXMm", "Yatay kaydırma (mm, + sağa)", 0.1],
-                    ["kaydirmaYMm", "Dikey kaydırma (mm, + aşağı)", 0.1],
-                    ["olcekX", "Yatay ölçek", 0.001],
-                    ["olcekY", "Dikey ölçek", 0.001],
-                  ] as const).map(([k, etiket, adim]) => (
+                    ["kaydirmaXMm", "Yatay kaydırma (mm, + sağa)"],
+                    ["kaydirmaYMm", "Dikey kaydırma (mm, + aşağı)"],
+                    ["olcekX", "Yatay ölçek"],
+                    ["olcekY", "Dikey ölçek"],
+                  ] as const).map(([k, etiket]) => (
                     <div key={k} className="space-y-1">
                       <Label className="text-xs">{etiket}</Label>
-                      <Input type="number" step={adim} value={profil[k]} onChange={(e) => setProfil({ ...profil, [k]: Number(e.target.value) })} />
+                      <OndalikKutu value={profil[k]} onDeger={(n) => setProfil({ ...profil, [k]: n })} />
                     </div>
                   ))}
                 </div>
@@ -566,16 +567,12 @@ export default function OptikBaskiView() {
                             {(["x", "y"] as const).map((yon) => {
                               const k = alanKaydirmaAnahtari(s.anahtar, a.id, yon)
                               return (
-                                <Input
+                                <OndalikKutu
                                   key={yon}
-                                  type="number"
-                                  step={0.1}
-                                  min={-4}
-                                  max={4}
                                   aria-label={`${a.etiket} ${yon === "x" ? "yatay" : "dikey"} kaydırma (mm)`}
                                   className="h-8 px-2"
                                   value={profil.alanKaydirma?.[k] ?? 0}
-                                  onChange={(e) => setProfil({ ...profil, alanKaydirma: { ...profil.alanKaydirma, [k]: Number(e.target.value) } })}
+                                  onDeger={(n) => setProfil({ ...profil, alanKaydirma: { ...profil.alanKaydirma, [k]: n } })}
                                 />
                               )
                             })}
