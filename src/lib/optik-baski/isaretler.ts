@@ -78,7 +78,7 @@ export function alanIcerigi(alan: OptikAlan, deger: string): AlanSonucu {
   karakterler.forEach((ch, i) => {
     const s = secenekler.indexOf(ch)
     if (s < 0) return
-    daireler.push({ ...baloncukMerkezi(alan, i, s), r })
+    daireler.push({ ...baloncukMerkezi(alan, i, s), r, alan: alan.id })
   })
   return { daireler, yazilar: [], uyarilar }
 }

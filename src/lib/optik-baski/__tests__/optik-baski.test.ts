@@ -1,6 +1,9 @@
 import { EYOTEK_TURTEK_201, OZDEBIR_LGS_5_8 } from "../hazir-sablonlar"
 import { alanIcerigi, kodlanacakDizi } from "../isaretler"
-import { profilMatrisi } from "../pdf"
+import { PDFDocument, PDFRawStream, decodePDFRawStream } from "pdf-lib"
+import { readFileSync } from "node:fs"
+import { baskiPdfOlustur } from "../pdf"
+import { profilTemizle } from "../sunucu"
 import { baskiPlani, derslikPaketleri, planSuz } from "../plan"
 import { VARSAYILAN_AYARLAR, type BaloncukAlani, type BaskiBasvurusu, type OptikSablon } from "../tipler"
 import { adSoyadAyir, ogrenciDegerleri, sinifNo, telefon10 } from "../veri"
@@ -149,19 +152,41 @@ console.log("optik-baski testleri geçti")
 }
 console.log("derslik sıralaması testleri geçti")
 
-{
-  // Alt kısım kaydırması: üst kenarda 0, ortada yarısı, altta tamamı; dikey konum değişmez
-  const PT = 72 / 25.4
-  const nokta = (alt: number, x: number, y: number) => {
-    const [a, , c, d, e, f] = profilMatrisi(297, { ad: "t", kaydirmaXMm: -6.3, kaydirmaYMm: -4, olcekX: 1.043, olcekY: 1.04, altKaydirmaMm: alt })
-    const px = x * PT, py = (297 - y) * PT
-    return { x: (a * px + c * py + e) / PT, y: 297 - (d * py + f) / PT }
-  }
-  for (const [y, fark] of [[0, 0], [148.5, 0.75], [297, 1.5]] as const) {
-    const o = nokta(0, 60, y), n = nokta(1.5, 60, y)
-    assert(Math.abs(n.x - o.x - fark) < 1e-9, `alt kaydırma y=${y}`)
-    assert(Math.abs(n.y - o.y) < 1e-9, "dikey değişmez")
-  }
-  assert(Math.abs(nokta(0, 60, 100).x - (60 * 1.043 - 6.3)) < 1e-9 && Math.abs(nokta(0, 60, 100).y - (100 * 1.04 - 4)) < 1e-9, "eski profil aynı")
+/** Üretilen PDF'teki daire merkezleri (mm, form koordinatı) */
+async function pdfDaireleri(alanKaydirma?: Record<string, number>) {
+  const s = sablonlar[0]!
+  const degerler: Record<string, string> = { ad: "ALİ", soyad: "YILMAZ", tc: "12345678901", telefon: "5321234567", sinif: "4", sube: "B" }
+  const daireler = Object.entries(degerler).flatMap(([id, d]) => alanIcerigi(alan(s, id), d).daireler)
+  const f = readFileSync("public/fonts/Inter-Medium.ttf")
+  const bytes = await baskiPdfOlustur([{ sablon: s, daireler, yazilar: [] }], {
+    fontBytes: f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength) as ArrayBuffer,
+    profil: { ad: "t", kaydirmaXMm: -6.3, kaydirmaYMm: -4, olcekX: 1.043, olcekY: 1.04, alanKaydirma },
+  })
+  const doc = await PDFDocument.load(bytes)
+  const icerik = doc.context
+    .enumerateIndirectObjects()
+    .flatMap(([, o]) => (o instanceof PDFRawStream && !o.dict.toString().includes("/Length1") && !o.dict.toString().includes("/Type") ? [Buffer.from(decodePDFRawStream(o).decode()).toString("latin1")] : []))
+    .find((x) => x.includes("1.043 0 0 1.04"))!
+  // Her daire "x y m" ile sol ucundan başlar
+  const ilk = [...icerik.matchAll(/1 0 0 1 ([\d.-]+) ([\d.-]+) cm\s+1 0 0 1 0 0 cm|([\d.-]+) ([\d.-]+) m\b/g)].map((m) => [Number(m[1] ?? m[3]) * (25.4 / 72), Number(m[2] ?? m[4]) * (25.4 / 72)])
+  return { daireler, ilk }
 }
-console.log("alt kısım kaydırması testi geçti")
+
+async function alanKaydirmaTesti() {
+  const E = "eyotek-turtek-201"
+  const once = await pdfDaireleri()
+  const sonra = await pdfDaireleri({ [`${E}:soyad`]: 1, [`${E}:telefon`]: 1, [`${E}:sinif`]: 1, [`${E}:sube`]: 1, "ozdebir-lgs-5-8:tc": 1 })
+  esit(once.ilk.length, once.daireler.length, "PDF'teki daire sayısı")
+  once.daireler.forEach((d, i) => {
+    const beklenen = d.alan === "ad" || d.alan === "tc" ? 0 : 1
+    assert(Math.abs(sonra.ilk[i]![0]! - once.ilk[i]![0]! - beklenen) < 1e-6, `${d.alan} yatay ${beklenen} mm`)
+    assert(sonra.ilk[i]![1] === once.ilk[i]![1], `${d.alan} dikey değişmez`)
+  })
+  esit(profilTemizle({ ad: "x", alanKaydirma: { "a:b": 1, "a:c": 0, kotu: 2, "a:d": 99 } })?.alanKaydirma, { "a:b": 1, "a:d": 4 }, "alan kaydırma temizleme")
+  assert(!("alanKaydirma" in profilTemizle({ ad: "x" })!), "gönderilmeyen alan kaydırma korunur")
+  console.log("alan kaydırma testleri geçti")
+}
+alanKaydirmaTesti().catch((e) => {
+  console.error(e)
+  process.exit(1)
+})

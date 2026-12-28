@@ -115,11 +115,13 @@ export type YaziciProfili = {
   kaydirmaYMm: number
   olcekX: number
   olcekY: number
-  /** Sayfanın altına doğru artan yatay düzeltme: üst kenarda 0, alt kenarda bu değer (+ sağa) */
-  altKaydirmaMm: number
+  /** Yalnızca belirli kodlama alanlarına ek yatay düzeltme: alanKaydirmaAnahtari → mm (+ sağa) */
+  alanKaydirma?: Record<string, number>
 }
 
-export const VARSAYILAN_PROFIL: YaziciProfili = { ad: "Düzeltmesiz", kaydirmaXMm: 0, kaydirmaYMm: 0, olcekX: 1, olcekY: 1, altKaydirmaMm: 0 }
+export const alanKaydirmaAnahtari = (sablonAnahtari: string, alanId: string) => `${sablonAnahtari}:${alanId}`
+
+export const VARSAYILAN_PROFIL: YaziciProfili = { ad: "Düzeltmesiz", kaydirmaXMm: 0, kaydirmaYMm: 0, olcekX: 1, olcekY: 1 }
 
 export type Salon = { ad: string; kapasite: number }
 
@@ -167,5 +169,5 @@ export type BaskiBasvurusu = {
 /** Derslik sıralamasında bir öğrencinin yeri (Derslik ve Gözetmen ekranından) */
 export type DerslikYeri = { salonId: string; salonAd: string; salonSirasi: number; sira: number }
 
-export type Daire = { x: number; y: number; r: number }
+export type Daire = { x: number; y: number; r: number; /** Ait olduğu alanın id'si */ alan?: string }
 export type Yazi = { x: number; y: number; metin: string; punto: number; genislikMm: number }

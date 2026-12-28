@@ -17,6 +17,7 @@ import {
   VARSAYILAN_AYARLAR,
   VARSAYILAN_PROFIL,
   VERI_ETIKETI,
+  alanKaydirmaAnahtari,
   type BaskiAyarlari,
   type BaskiBasvurusu,
   type DerslikYeri,
@@ -237,7 +238,7 @@ export default function OptikBaskiView() {
 
   async function profilKaydet() {
     try {
-      const veri = { ad: profil.ad, kaydirmaXMm: profil.kaydirmaXMm, kaydirmaYMm: profil.kaydirmaYMm, olcekX: profil.olcekX, olcekY: profil.olcekY, altKaydirmaMm: profil.altKaydirmaMm }
+      const veri = { ad: profil.ad, kaydirmaXMm: profil.kaydirmaXMm, kaydirmaYMm: profil.kaydirmaYMm, olcekX: profil.olcekX, olcekY: profil.olcekY, alanKaydirma: profil.alanKaydirma ?? {} }
       const r = profil.id
         ? await gonder<{ profil: Profil }>(`/api/optik-baski/profiller/${profil.id}`, "PUT", veri)
         : await gonder<{ profil: Profil }>("/api/optik-baski/profiller", "POST", veri)
@@ -542,7 +543,6 @@ export default function OptikBaskiView() {
                     ["kaydirmaYMm", "Dikey kaydırma (mm, + aşağı)", 0.1],
                     ["olcekX", "Yatay ölçek", 0.001],
                     ["olcekY", "Dikey ölçek", 0.001],
-                    ["altKaydirmaMm", "Alt kısım kaydırması (mm, + sağa)", 0.1],
                   ] as const).map(([k, etiket, adim]) => (
                     <div key={k} className="space-y-1">
                       <Label className="text-xs">{etiket}</Label>
@@ -550,9 +550,32 @@ export default function OptikBaskiView() {
                     </div>
                   ))}
                 </div>
-                <p className="text-xs text-slate-500">
-                  Alt kısım kaydırması: üst alanlar doğru, alt alanlar yana kayıyorsa kullanın. Düzeltme sayfanın üstünde 0&apos;dır, alt kenarda bu değere ulaşır.
-                </p>
+                <details className="rounded-md border border-slate-200 p-2">
+                  <summary className="cursor-pointer text-xs font-medium">Tek alanı kaydır (diğer alanlar değişmez)</summary>
+                  <p className="mt-1 text-xs text-slate-500">Yalnızca kayan kodlama alanına yazın; mm, + sağa, − sola.</p>
+                  {kullanilanSablonlar.map((s) => (
+                    <div key={s.anahtar} className="mt-2 space-y-1">
+                      <div className="text-xs font-medium text-slate-700">{s.ad}</div>
+                      {s.alanlar.filter((a) => a.tur === "baloncuk").map((a) => {
+                        const k = alanKaydirmaAnahtari(s.anahtar, a.id)
+                        return (
+                          <label key={a.id} className="flex items-center justify-between gap-2 text-xs">
+                            <span>{a.etiket}</span>
+                            <Input
+                              type="number"
+                              step={0.1}
+                              min={-4}
+                              max={4}
+                              className="h-8 w-20"
+                              value={profil.alanKaydirma?.[k] ?? 0}
+                              onChange={(e) => setProfil({ ...profil, alanKaydirma: { ...profil.alanKaydirma, [k]: Number(e.target.value) } })}
+                            />
+                          </label>
+                        )
+                      })}
+                    </div>
+                  ))}
+                </details>
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" variant="outline" onClick={profilKaydet}><Save className="h-4 w-4 mr-1" />Profili kaydet</Button>
                   <Button size="sm" variant="outline" onClick={kalibrasyonIndir} disabled={calisiyor === "kalibrasyon"}><Ruler className="h-4 w-4 mr-1" />Kalibrasyon sayfası</Button>

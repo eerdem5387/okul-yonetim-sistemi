@@ -56,6 +56,15 @@ const sayi = (v: unknown, varsayilan: number, min: number, max: number) => {
 }
 const metin = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "")
 
+function alanKaydirmaTemizle(v: object): Record<string, number> {
+  const sonuc: Record<string, number> = {}
+  for (const [k, val] of Object.entries(v).slice(0, 200)) {
+    const mm = sayi(val, 0, -4, 4)
+    if (mm && /^[\w-]{1,80}:[\w-]{1,60}$/.test(k)) sonuc[k] = mm
+  }
+  return sonuc
+}
+
 export function profilTemizle(v: unknown): Omit<YaziciProfili, "id"> | null {
   if (!v || typeof v !== "object") return null
   const o = v as Record<string, unknown>
@@ -67,7 +76,8 @@ export function profilTemizle(v: unknown): Omit<YaziciProfili, "id"> | null {
     kaydirmaYMm: sayi(o.kaydirmaYMm, 0, -20, 20),
     olcekX: sayi(o.olcekX, 1, 0.9, 1.1),
     olcekY: sayi(o.olcekY, 1, 0.9, 1.1),
-    altKaydirmaMm: sayi(o.altKaydirmaMm, 0, -10, 10),
+    // Gönderilmediyse kayıtlı değer korunur
+    ...(o.alanKaydirma && typeof o.alanKaydirma === "object" ? { alanKaydirma: alanKaydirmaTemizle(o.alanKaydirma) } : {}),
   }
 }
 
