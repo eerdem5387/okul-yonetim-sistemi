@@ -15,6 +15,7 @@ const BOY = 841.89
 const KENAR = 36
 const SIYAH = rgb(0.1, 0.12, 0.16)
 const ALT_RENK = rgb(0.22, 0.25, 0.3)
+const VURGU_ZEMIN = rgb(0.91, 0.94, 0.99)
 const CIZGI = rgb(0.8, 0.83, 0.87)
 
 type Sutun = { baslik: string; en: number }
@@ -71,6 +72,8 @@ export async function derslikListesiPdf(p: {
   const tablo = (o: {
     baslik: string
     alt: string[]
+    /** Alt başlıkların altında renkli kutuda büyük yazı (ör. gözetmenler) */
+    vurgu?: string
     sutunlar: Sutun[]
     satirlar: string[][]
     satirBoyEnAz: number
@@ -83,7 +86,8 @@ export async function derslikListesiPdf(p: {
     const BASLIK = 26
     const ALT = 14
     const SUTUN_BASLIGI = 11
-    const ust = BASLIK + 10 + o.alt.length * (ALT + 7) + 12 + SUTUN_BASLIGI + 14
+    const VURGU = 34
+    const ust = BASLIK + 10 + o.alt.length * (ALT + 7) + (o.vurgu ? VURGU + 10 : 0) + 12 + SUTUN_BASLIGI + 14
     const kullanilir = BOY - 2 * KENAR - ust - (o.dip ? 60 : 16)
     const n = Math.max(1, o.satirlar.length)
     const satirBoy = Math.max(o.satirBoyEnAz, Math.min(o.satirBoyEnCok, kullanilir / n))
@@ -98,6 +102,11 @@ export async function derslikListesiPdf(p: {
       for (const a of o.alt) {
         y -= ALT + 7
         yaz(s, a, KENAR, y, ALT, ALT_RENK)
+      }
+      if (o.vurgu) {
+        y -= VURGU + 10
+        s.drawRectangle({ x: KENAR, y, width: EN - 2 * KENAR, height: VURGU, color: VURGU_ZEMIN })
+        yaz(s, o.vurgu, KENAR + 10, y + VURGU / 2 - 18 * 0.36, 18, SIYAH, EN - 2 * KENAR - 20, 11)
       }
       y -= 12
       const ciz = (hucre: string[], boy: number, pt: number, renk = SIYAH) => {
@@ -140,8 +149,9 @@ export async function derslikListesiPdf(p: {
         baslik: derslikBasligi(s.ad, s.kat),
         alt: [
           ortak,
-          [`${s.ogrenciler.length} öğrenci`, yoklama && s.gozetmenler.length ? `Gözetmen: ${s.gozetmenler.map((g) => g.ad).join(", ")}` : ""].filter(Boolean).join(" · "),
+          `${s.ogrenciler.length} öğrenci`,
         ],
+        vurgu: s.gozetmenler.length ? `${s.gozetmenler.length > 1 ? "Gözetmenler" : "Gözetmen"}: ${s.gozetmenler.map((g) => g.ad).join(", ")}` : undefined,
         sutunlar: yoklama
           ? [{ baslik: "Sıra", en: 34 }, { baslik: "Ad Soyad", en: 205 }, { baslik: "Sınıf", en: 38 }, { baslik: "TC son 4", en: 56 }, { baslik: "Okulu", en: 105 }, { baslik: "İmza", en: 85 }]
           : [{ baslik: "Sıra", en: 52 }, { baslik: "Ad Soyad", en: 415 }, { baslik: "Sınıf", en: 56 }],
