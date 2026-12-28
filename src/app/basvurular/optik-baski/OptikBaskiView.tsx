@@ -237,7 +237,7 @@ export default function OptikBaskiView() {
 
   async function profilKaydet() {
     try {
-      const veri = { ad: profil.ad, kaydirmaXMm: profil.kaydirmaXMm, kaydirmaYMm: profil.kaydirmaYMm, olcekX: profil.olcekX, olcekY: profil.olcekY }
+      const veri = { ad: profil.ad, kaydirmaXMm: profil.kaydirmaXMm, kaydirmaYMm: profil.kaydirmaYMm, olcekX: profil.olcekX, olcekY: profil.olcekY, altKaydirmaMm: profil.altKaydirmaMm }
       const r = profil.id
         ? await gonder<{ profil: Profil }>(`/api/optik-baski/profiller/${profil.id}`, "PUT", veri)
         : await gonder<{ profil: Profil }>("/api/optik-baski/profiller", "POST", veri)
@@ -542,6 +542,7 @@ export default function OptikBaskiView() {
                     ["kaydirmaYMm", "Dikey kaydırma (mm, + aşağı)", 0.1],
                     ["olcekX", "Yatay ölçek", 0.001],
                     ["olcekY", "Dikey ölçek", 0.001],
+                    ["altKaydirmaMm", "Alt kısım kaydırması (mm, + sağa)", 0.1],
                   ] as const).map(([k, etiket, adim]) => (
                     <div key={k} className="space-y-1">
                       <Label className="text-xs">{etiket}</Label>
@@ -549,6 +550,9 @@ export default function OptikBaskiView() {
                     </div>
                   ))}
                 </div>
+                <p className="text-xs text-slate-500">
+                  Alt kısım kaydırması: üst alanlar doğru, alt alanlar yana kayıyorsa kullanın. Düzeltme sayfanın üstünde 0&apos;dır, alt kenarda bu değere ulaşır.
+                </p>
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" variant="outline" onClick={profilKaydet}><Save className="h-4 w-4 mr-1" />Profili kaydet</Button>
                   <Button size="sm" variant="outline" onClick={kalibrasyonIndir} disabled={calisiyor === "kalibrasyon"}><Ruler className="h-4 w-4 mr-1" />Kalibrasyon sayfası</Button>

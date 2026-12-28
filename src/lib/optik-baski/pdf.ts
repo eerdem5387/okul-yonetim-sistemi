@@ -27,11 +27,15 @@ export type PdfSecenekleri = {
   taramaGetir?: (url: string) => Promise<ArrayBuffer>
 }
 
+/** Profilin sayfaya uyguladığı dönüşüm (pt; PDF ekseninde y aşağıdan yukarı) */
+export function profilMatrisi(hMm: number, p: YaziciProfili): [number, number, number, number, number, number] {
+  // Kağıt çekilirken yana kayıyorsa hata aşağı indikçe büyür: yatay düzeltme üstte 0, altta altKaydirmaMm
+  const alt = p.altKaydirmaMm || 0
+  return [p.olcekX, 0, -alt / hMm, p.olcekY, (p.kaydirmaXMm + alt) * PT, (hMm * (1 - p.olcekY) - p.kaydirmaYMm) * PT]
+}
+
 function profilUygula(page: PDFPage, hMm: number, p: YaziciProfili) {
-  page.pushOperators(
-    pushGraphicsState(),
-    concatTransformationMatrix(p.olcekX, 0, 0, p.olcekY, p.kaydirmaXMm * PT, (hMm * (1 - p.olcekY) - p.kaydirmaYMm) * PT)
-  )
+  page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...profilMatrisi(hMm, p)))
 }
 
 function yaziCiz(page: PDFPage, font: PDFFont, hMm: number, y: Yazi) {
@@ -123,9 +127,11 @@ export async function kalibrasyonPdfOlustur(profil: YaziciProfili, fontBytes: Ar
     "   Örn. 19 mm ise dikey kaydırma = +1 mm.",
     "4. Cetveller 100 / 150 mm değilse ölçek düzeltmesi gerekir",
     "   (ör. 99,5 mm → yatay ölçek 1,005).",
-    "5. Değerleri yazıcı profiline girip bu sayfayı tekrar basın.",
+    "5. Sol üst ve sol alt artının SOL kenara uzaklığı farklıysa kağıt kayarak çekiliyordur.",
+    "   Alttaki 1 mm daha soldaysa 'alt kısım kaydırması' = +1,2 mm.",
+    "6. Değerleri yazıcı profiline girip bu sayfayı tekrar basın.",
     "",
-    `Profil: ${profil.ad}  ·  kaydırma ${profil.kaydirmaXMm} / ${profil.kaydirmaYMm} mm  ·  ölçek ${profil.olcekX} / ${profil.olcekY}`,
+    `Profil: ${profil.ad}  ·  kaydırma ${profil.kaydirmaXMm} / ${profil.kaydirmaYMm} mm  ·  ölçek ${profil.olcekX} / ${profil.olcekY}  ·  alt ${profil.altKaydirmaMm || 0} mm`,
   ]
   satirlar.forEach((m, i) => yaz(55, 162 + i * 5.5, m, i === 0 ? 11 : 9))
   page.pushOperators(popGraphicsState())

@@ -115,9 +115,11 @@ export type YaziciProfili = {
   kaydirmaYMm: number
   olcekX: number
   olcekY: number
+  /** Sayfanın altına doğru artan yatay düzeltme: üst kenarda 0, alt kenarda bu değer (+ sağa) */
+  altKaydirmaMm: number
 }
 
-export const VARSAYILAN_PROFIL: YaziciProfili = { ad: "Düzeltmesiz", kaydirmaXMm: 0, kaydirmaYMm: 0, olcekX: 1, olcekY: 1 }
+export const VARSAYILAN_PROFIL: YaziciProfili = { ad: "Düzeltmesiz", kaydirmaXMm: 0, kaydirmaYMm: 0, olcekX: 1, olcekY: 1, altKaydirmaMm: 0 }
 
 export type Salon = { ad: string; kapasite: number }
 

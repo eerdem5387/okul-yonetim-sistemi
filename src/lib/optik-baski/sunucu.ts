@@ -67,6 +67,7 @@ export function profilTemizle(v: unknown): Omit<YaziciProfili, "id"> | null {
     kaydirmaYMm: sayi(o.kaydirmaYMm, 0, -20, 20),
     olcekX: sayi(o.olcekX, 1, 0.9, 1.1),
     olcekY: sayi(o.olcekY, 1, 0.9, 1.1),
+    altKaydirmaMm: sayi(o.altKaydirmaMm, 0, -10, 10),
   }
 }
 

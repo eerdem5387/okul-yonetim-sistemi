@@ -3354,14 +3354,16 @@ model OptikFormSablonu {
 
 /// Yazıcıya özel kaydırma / ölçek düzeltmesi
 model OptikYaziciProfili {
-  id          String   @id @default(cuid())
-  ad          String
-  kaydirmaXMm Float    @default(0)
-  kaydirmaYMm Float    @default(0)
-  olcekX      Float    @default(1)
-  olcekY      Float    @default(1)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id            String   @id @default(cuid())
+  ad            String
+  kaydirmaXMm   Float    @default(0)
+  kaydirmaYMm   Float    @default(0)
+  /// Sayfanın altına doğru artan yatay düzeltme: üst kenarda 0, alt kenarda bu değer (mm, + sağa)
+  altKaydirmaMm Float    @default(0)
+  olcekX        Float    @default(1)
+  olcekY        Float    @default(1)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   @@map("optik_yazici_profilleri")
 }

@@ -1,5 +1,6 @@
 import { EYOTEK_TURTEK_201, OZDEBIR_LGS_5_8 } from "../hazir-sablonlar"
 import { alanIcerigi, kodlanacakDizi } from "../isaretler"
+import { profilMatrisi } from "../pdf"
 import { baskiPlani, derslikPaketleri, planSuz } from "../plan"
 import { VARSAYILAN_AYARLAR, type BaloncukAlani, type BaskiBasvurusu, type OptikSablon } from "../tipler"
 import { adSoyadAyir, ogrenciDegerleri, sinifNo, telefon10 } from "../veri"
@@ -147,3 +148,20 @@ console.log("optik-baski testleri geçti")
   esit(planSuz(d, { salonId: "A", sinif: "4" }).sayfalar.length, 0, "derslik + sınıf süzme")
 }
 console.log("derslik sıralaması testleri geçti")
+
+{
+  // Alt kısım kaydırması: üst kenarda 0, ortada yarısı, altta tamamı; dikey konum değişmez
+  const PT = 72 / 25.4
+  const nokta = (alt: number, x: number, y: number) => {
+    const [a, , c, d, e, f] = profilMatrisi(297, { ad: "t", kaydirmaXMm: -6.3, kaydirmaYMm: -4, olcekX: 1.043, olcekY: 1.04, altKaydirmaMm: alt })
+    const px = x * PT, py = (297 - y) * PT
+    return { x: (a * px + c * py + e) / PT, y: 297 - (d * py + f) / PT }
+  }
+  for (const [y, fark] of [[0, 0], [148.5, 0.75], [297, 1.5]] as const) {
+    const o = nokta(0, 60, y), n = nokta(1.5, 60, y)
+    assert(Math.abs(n.x - o.x - fark) < 1e-9, `alt kaydırma y=${y}`)
+    assert(Math.abs(n.y - o.y) < 1e-9, "dikey değişmez")
+  }
+  assert(Math.abs(nokta(0, 60, 100).x - (60 * 1.043 - 6.3)) < 1e-9 && Math.abs(nokta(0, 60, 100).y - (100 * 1.04 - 4)) < 1e-9, "eski profil aynı")
+}
+console.log("alt kısım kaydırması testi geçti")
