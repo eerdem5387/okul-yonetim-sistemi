@@ -68,6 +68,7 @@ export async function derslikListesiPdf(p: {
   /**
    * Başlık + tablo. Satır yüksekliği sayfaya göre ayarlanır (en çok `satirBoyEnCok`):
    * az öğrencili listede yazılar büyür; sığmazsa yeni sayfada başlık yinelenir.
+   * `tekSayfa`: liste ne kadar uzun olursa olsun satırlar küçülerek tek sayfaya sığar.
    */
   const tablo = (o: {
     baslik: string
@@ -81,6 +82,7 @@ export async function derslikListesiPdf(p: {
     /** Satır yüksekliğine göre yazı boyu oranı */
     puntoOrani: number
     puntoEnCok: number
+    tekSayfa?: boolean
     dip?: string[]
   }) => {
     const BASLIK = 26
@@ -90,9 +92,11 @@ export async function derslikListesiPdf(p: {
     const ust = BASLIK + 10 + o.alt.length * (ALT + 7) + (o.vurgu ? VURGU + 10 : 0) + 12 + SUTUN_BASLIGI + 14
     const kullanilir = BOY - 2 * KENAR - ust - (o.dip ? 60 : 16)
     const n = Math.max(1, o.satirlar.length)
-    const satirBoy = Math.max(o.satirBoyEnAz, Math.min(o.satirBoyEnCok, kullanilir / n))
+    const satirBoy = o.tekSayfa
+      ? Math.min(o.satirBoyEnCok, kullanilir / n)
+      : Math.max(o.satirBoyEnAz, Math.min(o.satirBoyEnCok, kullanilir / n))
     const punto = Math.min(o.puntoEnCok, satirBoy * o.puntoOrani)
-    const adet = Math.max(1, Math.floor(kullanilir / satirBoy))
+    const adet = o.tekSayfa ? n : Math.max(1, Math.floor(kullanilir / satirBoy))
     const sayfaSayisi = Math.max(1, Math.ceil(o.satirlar.length / adet))
     for (let i = 0; i < sayfaSayisi; i++) {
       const s = doc.addPage([EN, BOY])
@@ -158,8 +162,9 @@ export async function derslikListesiPdf(p: {
         satirlar: sirali.map((o) => (yoklama ? [String(o.sira), o.adSoyad, o.sinif, o.tcSon4, okulAdi(o.okul), ""] : [String(o.sira), o.adSoyad, o.sinif])),
         satirBoyEnAz: yoklama ? 24 : 28,
         satirBoyEnCok: yoklama ? 30 : 46,
-        puntoOrani: yoklama ? 0.42 : 0.52,
+        puntoOrani: yoklama ? 0.55 : 0.62,
         puntoEnCok: yoklama ? 12 : 22,
+        tekSayfa: true,
         dip: yoklama ? ["Gelen: ........   Gelmeyen: ........", "Gözetmen imzası: ............................"] : undefined,
       })
     }
