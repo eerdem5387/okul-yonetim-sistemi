@@ -1,6 +1,7 @@
 "use client"
 import { notify } from "@/lib/notify"
 import { CopyAddressButton } from "@/components/registration/CopyAddressButton"
+import { BookPrice } from "@/components/registration/BookPrice"
 import { FormSectionNav } from "@/components/registration/FormSectionNav"
 import { isoDateTR } from "@/lib/dates"
 
@@ -164,97 +165,6 @@ export default function NewRegistrationPage() {
     paymentReceived: false,
     paymentNotReceived: false,
   })
-
-  // Sınıf bazlı kitap ve forma ücret tablosu (TL)
-  const bookAndUniformPrices: Record<string, Record<string, number>> = {
-    "5. Sınıf": {
-      "Şubat": 51348,
-      "Mart": 52883,
-      "Nisan": 54464,
-      "Mayıs": 56093,
-      "Haziran": 57770,
-      "Temmuz": 59497,
-      "Ağustos": 61276,
-      "Eylül": 63108,
-    },
-    "6. Sınıf": {
-      "Şubat": 48396,
-      "Mart": 49843,
-      "Nisan": 51333,
-      "Mayıs": 52868,
-      "Haziran": 54448,
-      "Temmuz": 56076,
-      "Ağustos": 57753,
-      "Eylül": 59480,
-    },
-    "7. Sınıf": {
-      "Şubat": 48396,
-      "Mart": 49843,
-      "Nisan": 51333,
-      "Mayıs": 52868,
-      "Haziran": 54448,
-      "Temmuz": 56076,
-      "Ağustos": 57753,
-      "Eylül": 59480,
-    },
-    "8. Sınıf": {
-      "Şubat": 48396,
-      "Mart": 49843,
-      "Nisan": 51333,
-      "Mayıs": 52868,
-      "Haziran": 54448,
-      "Temmuz": 56076,
-      "Ağustos": 57753,
-      "Eylül": 59480,
-    },
-    "9. Sınıf": {
-      "Şubat": 48444,
-      "Mart": 49892,
-      "Nisan": 51384,
-      "Mayıs": 52920,
-      "Haziran": 54502,
-      "Temmuz": 56132,
-      "Ağustos": 57810,
-      "Eylül": 59539,
-    },
-    "10. Sınıf": {
-      "Şubat": 45492,
-      "Mart": 46852,
-      "Nisan": 48253,
-      "Mayıs": 49695,
-      "Haziran": 51181,
-      "Temmuz": 52712,
-      "Ağustos": 54288,
-      "Eylül": 55911,
-    },
-    "11. Sınıf": {
-      "Şubat": 45492,
-      "Mart": 46852,
-      "Nisan": 48253,
-      "Mayıs": 49695,
-      "Haziran": 51181,
-      "Temmuz": 52712,
-      "Ağustos": 54288,
-      "Eylül": 55911,
-    },
-    "12. Sınıf": {
-      "Şubat": 48660,
-      "Mart": 50114,
-      "Nisan": 51613,
-      "Mayıs": 53156,
-      "Haziran": 54745,
-      "Temmuz": 56382,
-      "Ağustos": 58068,
-      "Eylül": 59805,
-    },
-  }
-
-  // Öğrencinin sınıfına göre fiyat tablosunu al
-  const getPriceTableForGrade = () => {
-    const grade = mainContractData.studentClass || studentFormData.grade
-    if (!grade) return null
-    return bookAndUniformPrices[grade] || null
-  }
 
   const formatDate = (date: string | Date | null | undefined) => {
     if (!date) return ""
@@ -1304,34 +1214,7 @@ export default function NewRegistrationPage() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
-                  {/* Sınıf Bazlı Fiyat Tablosu */}
-                  {getPriceTableForGrade() && (
-                    <div className="border rounded-lg p-4 bg-gray-50">
-                      <h4 className="font-semibold mb-3 text-gray-700">
-                        {mainContractData.studentClass || studentFormData.grade} - Kitap ve Forma Ücret Tablosu
-                      </h4>
-                      <div className="overflow-x-auto">
-                        <table className="w-full border-collapse">
-                          <thead>
-                            <tr className="bg-blue-100">
-                              <th className="border border-gray-300 px-3 py-2 text-left text-sm font-semibold">Ay</th>
-                              <th className="border border-gray-300 px-3 py-2 text-right text-sm font-semibold">Tutar (TL)</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {Object.entries(getPriceTableForGrade()!).map(([month, price]) => (
-                              <tr key={month} className="hover:bg-gray-100">
-                                <td className="border border-gray-300 px-3 py-2 text-sm">{month}</td>
-                                <td className="border border-gray-300 px-3 py-2 text-right text-sm font-medium">
-                                  {price.toLocaleString('tr-TR')} ₺
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  )}
+                  <BookPrice />
 
                   {/* Ödeme Linki Butonu */}
                   <div>
