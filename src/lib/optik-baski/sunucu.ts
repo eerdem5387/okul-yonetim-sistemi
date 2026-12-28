@@ -60,7 +60,7 @@ function alanKaydirmaTemizle(v: object): Record<string, number> {
   const sonuc: Record<string, number> = {}
   for (const [k, val] of Object.entries(v).slice(0, 200)) {
     const mm = sayi(val, 0, -4, 4)
-    if (mm && /^[\w-]{1,80}:[\w-]{1,60}$/.test(k)) sonuc[k] = mm
+    if (mm && /^[\w-]{1,80}:[\w-]{1,60}(:y)?$/.test(k)) sonuc[k] = mm
   }
   return sonuc
 }

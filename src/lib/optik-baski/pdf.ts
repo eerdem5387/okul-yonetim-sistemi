@@ -72,8 +72,8 @@ export async function baskiPdfOlustur(sayfalar: PdfSayfasi[], s: PdfSecenekleri)
     }
 
     for (const d of sayfa.daireler) {
-      const ek = (d.alan && s.profil.alanKaydirma?.[alanKaydirmaAnahtari(sayfa.sablon.anahtar, d.alan)]) || 0
-      daireCiz(page, hMm, ek ? { ...d, x: d.x + ek } : d)
+      const ek = (yon: "x" | "y") => (d.alan && s.profil.alanKaydirma?.[alanKaydirmaAnahtari(sayfa.sablon.anahtar, d.alan, yon)]) || 0
+      daireCiz(page, hMm, { ...d, x: d.x + ek("x"), y: d.y + ek("y") })
     }
     for (const y of sayfa.yazilar) yaziCiz(page, font, hMm, y)
     page.pushOperators(popGraphicsState())

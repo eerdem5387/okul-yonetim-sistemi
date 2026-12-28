@@ -182,6 +182,13 @@ async function alanKaydirmaTesti() {
     assert(Math.abs(sonra.ilk[i]![0]! - once.ilk[i]![0]! - beklenen) < 1e-6, `${d.alan} yatay ${beklenen} mm`)
     assert(sonra.ilk[i]![1] === once.ilk[i]![1], `${d.alan} dikey değişmez`)
   })
+  // Dikey: yalnızca soyad 0,5 mm aşağı (PDF ekseninde y azalır), yatayı ve diğer alanlar aynı
+  const dikey = await pdfDaireleri({ [`${E}:soyad:y`]: 0.5 })
+  once.daireler.forEach((d, i) => {
+    assert(Math.abs(once.ilk[i]![1]! - dikey.ilk[i]![1]! - (d.alan === "soyad" ? 0.5 : 0)) < 1e-6, `${d.alan} dikey kaydırma`)
+    assert(dikey.ilk[i]![0] === once.ilk[i]![0], `${d.alan} yatay değişmez`)
+  })
+  esit(profilTemizle({ ad: "x", alanKaydirma: { "a:b:y": 0.5, "a:b:z": 1 } })?.alanKaydirma, { "a:b:y": 0.5 }, "dikey anahtar")
   esit(profilTemizle({ ad: "x", alanKaydirma: { "a:b": 1, "a:c": 0, kotu: 2, "a:d": 99 } })?.alanKaydirma, { "a:b": 1, "a:d": 4 }, "alan kaydırma temizleme")
   assert(!("alanKaydirma" in profilTemizle({ ad: "x" })!), "gönderilmeyen alan kaydırma korunur")
   console.log("alan kaydırma testleri geçti")

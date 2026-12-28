@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
 import { AlertTriangle, ArrowLeft, ChevronLeft, ChevronRight, FileDown, Plus, Printer, Ruler, Save, Trash2 } from "lucide-react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -552,27 +552,36 @@ export default function OptikBaskiView() {
                 </div>
                 <details className="rounded-md border border-slate-200 p-2">
                   <summary className="cursor-pointer text-xs font-medium">Tek alanı kaydır (diğer alanlar değişmez)</summary>
-                  <p className="mt-1 text-xs text-slate-500">Yalnızca kayan kodlama alanına yazın; mm, + sağa, − sola.</p>
+                  <p className="mt-1 text-xs text-slate-500">Yalnızca kayan kodlama alanına yazın (mm). Yatay: + sağa, − sola. Dikey: + aşağı, − yukarı.</p>
                   {kullanilanSablonlar.map((s) => (
                     <div key={s.anahtar} className="mt-2 space-y-1">
                       <div className="text-xs font-medium text-slate-700">{s.ad}</div>
-                      {s.alanlar.filter((a) => a.tur === "baloncuk").map((a) => {
-                        const k = alanKaydirmaAnahtari(s.anahtar, a.id)
-                        return (
-                          <label key={a.id} className="flex items-center justify-between gap-2 text-xs">
+                      <div className="grid grid-cols-[1fr_4.5rem_4.5rem] items-center gap-x-2 gap-y-1 text-xs">
+                        <span />
+                        <span className="text-slate-500">Yatay</span>
+                        <span className="text-slate-500">Dikey</span>
+                        {s.alanlar.filter((a) => a.tur === "baloncuk").map((a) => (
+                          <Fragment key={a.id}>
                             <span>{a.etiket}</span>
-                            <Input
-                              type="number"
-                              step={0.1}
-                              min={-4}
-                              max={4}
-                              className="h-8 w-20"
-                              value={profil.alanKaydirma?.[k] ?? 0}
-                              onChange={(e) => setProfil({ ...profil, alanKaydirma: { ...profil.alanKaydirma, [k]: Number(e.target.value) } })}
-                            />
-                          </label>
-                        )
-                      })}
+                            {(["x", "y"] as const).map((yon) => {
+                              const k = alanKaydirmaAnahtari(s.anahtar, a.id, yon)
+                              return (
+                                <Input
+                                  key={yon}
+                                  type="number"
+                                  step={0.1}
+                                  min={-4}
+                                  max={4}
+                                  aria-label={`${a.etiket} ${yon === "x" ? "yatay" : "dikey"} kaydırma (mm)`}
+                                  className="h-8 px-2"
+                                  value={profil.alanKaydirma?.[k] ?? 0}
+                                  onChange={(e) => setProfil({ ...profil, alanKaydirma: { ...profil.alanKaydirma, [k]: Number(e.target.value) } })}
+                                />
+                              )
+                            })}
+                          </Fragment>
+                        ))}
+                      </div>
                     </div>
                   ))}
                 </details>

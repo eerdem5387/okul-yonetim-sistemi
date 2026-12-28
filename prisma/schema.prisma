@@ -3360,7 +3360,7 @@ model OptikYaziciProfili {
   kaydirmaYMm   Float    @default(0)
   /// Kullanılmıyor (yerine alanKaydirma)
   altKaydirmaMm Float    @default(0)
-  /// Yalnızca belirli alanlara yatay düzeltme: { "şablon:alan": mm } (+ sağa)
+  /// Yalnızca belirli alanlara düzeltme: { "şablon:alan": mm (+ sağa), "şablon:alan:y": mm (+ aşağı) }
   alanKaydirma  Json     @default("{}")
   olcekX        Float    @default(1)
   olcekY        Float    @default(1)

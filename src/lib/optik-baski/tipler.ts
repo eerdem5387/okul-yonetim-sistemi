@@ -115,11 +115,12 @@ export type YaziciProfili = {
   kaydirmaYMm: number
   olcekX: number
   olcekY: number
-  /** Yalnızca belirli kodlama alanlarına ek yatay düzeltme: alanKaydirmaAnahtari → mm (+ sağa) */
+  /** Yalnızca belirli kodlama alanlarına ek düzeltme: alanKaydirmaAnahtari → mm (yatay: + sağa, dikey: + aşağı) */
   alanKaydirma?: Record<string, number>
 }
 
-export const alanKaydirmaAnahtari = (sablonAnahtari: string, alanId: string) => `${sablonAnahtari}:${alanId}`
+export const alanKaydirmaAnahtari = (sablonAnahtari: string, alanId: string, yon: "x" | "y" = "x") =>
+  `${sablonAnahtari}:${alanId}${yon === "y" ? ":y" : ""}`
 
 export const VARSAYILAN_PROFIL: YaziciProfili = { ad: "Düzeltmesiz", kaydirmaXMm: 0, kaydirmaYMm: 0, olcekX: 1, olcekY: 1 }
 
