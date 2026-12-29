@@ -1,7 +1,8 @@
 "use client"
 
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { Download, Loader2, Maximize2, Minimize2, UserPen } from "lucide-react"
+import { createPortal } from "react-dom"
+import { Download, History, Loader2, UserPen, X } from "lucide-react"
 import { notify } from "@/lib/notify"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -12,6 +13,7 @@ import {
   buildTopicBoard,
   foldSearch,
   type TopicBoardGroup,
+  type TopicBoardRow,
   type TopicEntry,
   type TopicGroup,
 } from "@/lib/schedules/topic-history-board"
@@ -21,7 +23,7 @@ import { addIsoDays, formatIsoDay, formatWeek, mondayOfIso } from "@/lib/schedul
 
 type Payload = { today: string; firstDate: string | null; groups: TopicGroup[]; entries: TopicEntry[] }
 
-const GRADE_OPTIONS = [{ id: 0, label: "Tümü" }, ...CLUB_GRADE_LEVELS.map((n) => ({ id: n as number, label: `${n}.` }))]
+const GRADE_OPTIONS = [{ id: 0, label: "Tüm sınıflar" }, ...CLUB_GRADE_LEVELS.map((n) => ({ id: n as number, label: `${n}.` }))]
 /** Sunucu tek istekte en fazla 400 gün okur */
 const MAX_WEEKS = 56
 /** Tatil haftaları sütun olmaz; yine de istenen sayıda dolu hafta çıksın diye fazladan okunan hafta */
@@ -29,8 +31,9 @@ const SPARE_WEEKS = 4
 /** Sabit satır yükseklikleri: yapışkan başlıklar üst üste binmesin */
 const HEAD_H = 44
 const GRADE_H = 34
-/** 4 geçmiş hafta + bu hafta dizüstü ekranında yatay kaydırmadan sığar */
-const WEEK_W = 155
+/** Bundan dar hafta sütunu okunmaz; sığmazsa tablo yana kayar */
+const WEEK_W = 215
+const GROUP_W = 120
 
 const shortDate = (iso: string) =>
   new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${iso}T12:00:00Z`))
@@ -39,9 +42,15 @@ type Span = 4 | 8 | 12 | 0
 
 /**
  * ÖÇG konu geçmişi: tek tablo. Satır = ÖÇG'nin haftalık etüt saati, sütun = hafta, hücre = işlenen konu.
- * ÖÇG'ler sınıf düzeyine göre bölümlenir; grup adı, ders ve hafta başlıkları kaydırırken sabit kalır.
+ * Etüt saati, öğretmen ve derslik hücrenin içindedir. ÖÇG'ler sınıf düzeyine göre bölümlenir; grup adı,
+ * sınıf ve hafta başlıkları kaydırırken sabit kalır. Her zaman tam ekran açılır (Esc kapatır).
  */
-export function StudyTopicHistory() {
+export function StudyTopicHistory({ onClose }: { onClose: () => void }) {
+  const closeRef = useRef<HTMLButtonElement>(null)
+  const onCloseRef = useRef(onClose)
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
   const [span, setSpan] = useState<Span>(4)
   const [grade, setGrade] = useState<number>(0)
   const [search, setSearch] = useState("")
@@ -50,7 +59,6 @@ export function StudyTopicHistory() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [exporting, setExporting] = useState(false)
-  const [full, setFull] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -76,16 +84,18 @@ export function StudyTopicHistory() {
   }, [load])
 
   useEffect(() => {
-    if (!full) return
     const overflow = document.body.style.overflow
     document.body.style.overflow = "hidden"
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setFull(false)
+    closeRef.current?.focus({ preventScroll: true })
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) onCloseRef.current()
+    }
     window.addEventListener("keydown", onKey)
     return () => {
       document.body.style.overflow = overflow
       window.removeEventListener("keydown", onKey)
     }
-  }, [full])
+  }, [])
 
   const board = useMemo(
     () => (data ? buildTopicBoard(data.groups, data.entries, { today: data.today, pastWeeks: span, grade, query }) : null),
@@ -104,15 +114,14 @@ export function StudyTopicHistory() {
     }
   }
 
-  return (
-    <div
-      className={cn(
-        "flex flex-col overflow-hidden bg-white",
-        full ? "fixed inset-0 z-[75] !m-0" : "rounded-2xl shadow-sm"
-      )}
-    >
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-gray-200 p-2.5">
-        <span className="pl-1 text-xs font-semibold text-gray-600">Sınıf</span>
+  // Mobil üst çubuğun altında kalmaması için sayfanın en üst katmanında çizilir
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label="ÖÇG konu geçmişi" className="fixed inset-0 z-[75] flex flex-col bg-white">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-gray-200 px-3 py-2">
+        <h2 className="mr-1 inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-bold text-gray-900">
+          <History className="h-4 w-4 text-indigo-600" />
+          ÖÇG konu geçmişi
+        </h2>
         <Segmented label="Sınıf düzeyi" value={grade} onChange={setGrade} options={GRADE_OPTIONS} />
         <SearchField
           value={search}
@@ -129,7 +138,7 @@ export function StudyTopicHistory() {
               { id: 4, label: "4 hafta" },
               { id: 8, label: "8 hafta" },
               { id: 12, label: "12 hafta" },
-              { id: 0, label: "Tümü" },
+              { id: 0, label: "Tüm kayıtlar" },
             ]}
           />
           <Button
@@ -142,15 +151,16 @@ export function StudyTopicHistory() {
             {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
             Excel
           </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setFull((v) => !v)}
-            title={full ? "Küçült (Esc)" : "Tabloyu tüm ekrana yay"}
-            aria-label={full ? "Küçült" : "Tabloyu tüm ekrana yay"}
+          <button
+            ref={closeRef}
+            type="button"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-700"
+            title="Kapat (Esc)"
+            onClick={onClose}
           >
-            {full ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-          </Button>
+            <X className="h-4 w-4" />
+            Kapat (Esc)
+          </button>
         </div>
       </div>
 
@@ -168,9 +178,10 @@ export function StudyTopicHistory() {
       ) : board.groupCount === 0 ? (
         <EmptyState title={query ? "Aramaya uyan ÖÇG yok" : "Bu aralıkta kayıt yok"} />
       ) : (
-        <Board board={board} query={query} full={full} loading={loading} scrollKey={`${span}|${grade}|${query}`} />
+        <Board board={board} query={query} loading={loading} scrollKey={`${span}|${grade}|${query}`} />
       )}
-    </div>
+    </div>,
+    document.body
   )
 }
 
@@ -179,34 +190,15 @@ const stickyCell = "sticky z-10 bg-white"
 function Board({
   board,
   query,
-  full,
   loading,
   scrollKey,
 }: {
   board: ReturnType<typeof buildTopicBoard>
   query: string
-  full: boolean
   loading: boolean
   scrollKey: string
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  const [height, setHeight] = useState(560)
-
-  // Tablo pencerenin kalanını tam doldursun: sayfa değil, yalnızca tablo kayar
-  useLayoutEffect(() => {
-    if (full) return
-    const measure = () => {
-      const el = ref.current
-      if (!el) return
-      let scrolled = window.scrollY
-      for (let p = el.parentElement; p; p = p.parentElement) if (p !== document.documentElement) scrolled += p.scrollTop
-      setHeight(Math.max(420, Math.floor(window.innerHeight - el.getBoundingClientRect().top - scrolled - 20)))
-    }
-    measure()
-    window.addEventListener("resize", measure)
-    return () => window.removeEventListener("resize", measure)
-  }, [full])
-
   // En yeni haftalar sağda; sığmazsa onlar görünür açılsın. Filtre değişince başa dön.
   useLayoutEffect(() => {
     const el = ref.current
@@ -219,13 +211,11 @@ function Board({
       tabIndex={0}
       role="region"
       aria-label="ÖÇG konu geçmişi tablosu"
-      className={cn("overflow-auto focus-visible:outline-none", full && "min-h-0 flex-1", loading && "opacity-60")}
-      style={full ? undefined : { height }}
+      className={cn("min-h-0 flex-1 overflow-auto focus-visible:outline-none", loading && "opacity-60")}
     >
-      <table className="w-full table-fixed border-separate border-spacing-0 text-sm" style={{ minWidth: 280 + board.weeks.length * WEEK_W }}>
+      <table className="w-full table-fixed border-separate border-spacing-0 text-sm" style={{ minWidth: GROUP_W + board.weeks.length * WEEK_W }}>
         <colgroup>
-          <col style={{ width: 110 }} />
-          <col style={{ width: 170 }} />
+          <col style={{ width: GROUP_W }} />
           {board.weeks.map((w) => (
             <col key={w} />
           ))}
@@ -234,9 +224,6 @@ function Board({
           <tr style={{ height: HEAD_H }}>
             <th className="sticky left-0 top-0 z-40 border-b border-gray-300 bg-slate-800 px-3 text-left text-xs font-semibold text-white">
               ÖÇG
-            </th>
-            <th className="sticky top-0 z-30 border-b border-r border-gray-300 bg-slate-800 px-3 text-left text-xs font-semibold text-white sm:left-[110px] sm:z-40">
-              Etüt · Öğretmen
             </th>
             {board.weeks.map((w) => {
               const current = w === board.thisWeek
@@ -282,7 +269,7 @@ function SectionRows({
       <tbody>
         <tr style={{ height: GRADE_H }}>
           <th
-            colSpan={2 + weeks.length}
+            colSpan={1 + weeks.length}
             className="sticky z-20 border-b border-indigo-200 bg-indigo-100 p-0 text-left"
             style={{ top: HEAD_H }}
           >
@@ -317,23 +304,12 @@ function SectionRows({
                     </div>
                   </th>
                 )}
-                <td className={cn("border-r border-r-gray-300 bg-white px-3 py-1.5 sm:sticky sm:left-[110px] sm:z-10", line)}>
-                  <div className="flex flex-wrap items-baseline gap-x-2">
-                    <span className="shrink-0 text-xs font-semibold tabular-nums text-gray-900">
-                      {DAY_SHORT[row.dayOfWeek]} {row.startTime}
-                    </span>
-                    {row.room && <span className="text-[11px] text-gray-500">{row.room}</span>}
-                  </div>
-                  <div className="text-xs leading-snug text-gray-700">
-                    <Mark text={row.teacherName ?? "Öğretmen yok"} query={query} />
-                  </div>
-                </td>
                 {weeks.map((w) => (
                   <td
                     key={w}
                     className={cn("border-r border-r-gray-100 px-2.5 py-1.5", line, w === thisWeek && "bg-indigo-50/50")}
                   >
-                    <TopicCell entries={row.byWeek.get(w) ?? []} teacherName={row.teacherName} query={query} />
+                    <TopicCell row={row} entries={row.byWeek.get(w) ?? []} query={query} />
                   </td>
                 ))}
               </tr>
@@ -345,41 +321,47 @@ function SectionRows({
   )
 }
 
-function TopicCell({ entries, teacherName, query }: { entries: TopicEntry[]; teacherName: string | null; query: string }) {
-  if (entries.length === 0) return <span className="text-gray-300">—</span>
+function TopicCell({ row, entries, query }: { row: TopicBoardRow; entries: TopicEntry[]; query: string }) {
+  const slot = (muted: boolean) => (
+    <div className={cn("w-10 shrink-0 text-xs leading-snug tabular-nums", muted ? "text-gray-400" : "text-gray-600")}>
+      <div className={muted ? undefined : "font-bold text-gray-900"}>{DAY_SHORT[row.dayOfWeek]}</div>
+      {row.startTime}
+    </div>
+  )
+  if (entries.length === 0) {
+    return (
+      <div className="flex gap-2">
+        {slot(true)}
+        <span className="text-xs text-gray-400">Kayıt yok</span>
+      </div>
+    )
+  }
   return entries.map((e) => {
     const a = e.attendance
     const came = a ? a.present + a.late : 0
-    const title = [
-      `${DAY_NAMES[e.dayOfWeek % 7]}, ${formatIsoDay(e.date)} ${e.startTime}–${e.endTime}`,
-      e.teacherName,
-      e.room,
-      e.topicSetByName ? `Konuyu giren: ${e.topicSetByName}` : "",
-      a ? `Yoklama: ${came}/${came + a.absent + a.excused} geldi` : "",
-    ]
-      .filter(Boolean)
-      .join("\n")
     return (
-      <div key={`${e.sourceId}|${e.date}`} title={title} className="[&+&]:mt-1.5">
-        <div
-          className={cn(
-            "break-words text-[13px] leading-snug",
-            !e.topic ? "italic text-amber-700" : e.planned ? "italic text-gray-500" : "font-medium text-gray-900"
-          )}
-        >
-          <Mark text={e.topic ?? "Konu girilmemiş"} query={e.topic ? query : ""} />
-        </div>
-        {/* Öğretmen o hafta farklıysa hücrede belirt */}
-        {e.teacherName && e.teacherName !== teacherName && (
-          <div className="text-[11px] font-medium text-sky-800">
-            <Mark text={e.teacherName} query={query} />
+      <div
+        key={`${e.sourceId}|${e.date}`}
+        title={`${DAY_NAMES[e.dayOfWeek % 7]}, ${formatIsoDay(e.date)} ${e.startTime}–${e.endTime}`}
+        className="flex gap-2 [&+&]:mt-1.5"
+      >
+        {slot(false)}
+        <div className="min-w-0 flex-1">
+          <div
+            className={cn(
+              "break-words text-[13px] leading-snug",
+              !e.topic ? "italic text-amber-700" : e.planned ? "italic text-gray-500" : "font-semibold text-gray-900"
+            )}
+          >
+            <Mark text={e.topic ?? "Konu girilmemiş"} query={e.topic ? query : ""} />
           </div>
-        )}
-        {(e.planned || e.topicSetByName || a) && (
-          <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-gray-500">
-            {e.planned && <span className="rounded bg-gray-200 px-1 font-medium text-gray-700">Planlanan</span>}
+          <div className="flex flex-wrap items-center gap-x-2 text-[11px] leading-snug text-gray-500">
+            <span className="font-medium text-gray-700">
+              <Mark text={e.teacherName ?? "Öğretmen yok"} query={e.teacherName ? query : ""} />
+            </span>
+            {e.room && <span>{e.room}</span>}
             {e.topicSetByName && (
-              <span className="inline-flex items-center gap-1">
+              <span className="inline-flex items-center gap-1" title="Konuyu giren">
                 <UserPen className="h-3 w-3 shrink-0" aria-label="Konuyu giren" />
                 {e.topicSetByName}
               </span>
@@ -389,8 +371,9 @@ function TopicCell({ entries, teacherName, query }: { entries: TopicEntry[]; tea
                 {came}/{came + a.absent + a.excused} geldi
               </span>
             )}
+            {e.planned && <span className="rounded bg-gray-200 px-1 font-medium text-gray-700">Planlanan</span>}
           </div>
-        )}
+        </div>
       </div>
     )
   })

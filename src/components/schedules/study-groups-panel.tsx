@@ -213,10 +213,16 @@ export function StudyGroupsPanel({
   editSessionId?: string | null
   onEditSessionHandled?: () => void
 } = {}) {
-  const [view, setViewRaw] = useState<"groups" | "week" | "topics" | "history">("groups")
+  const [view, setViewRaw] = useState<"groups" | "week" | "topics">("groups")
+  /** Konu geçmişi tam ekran açılır; alttaki görünüm (ör. yarım kalan konu girişi) olduğu gibi kalır */
+  const [historyOpen, setHistoryOpen] = useState(false)
   // Konu girişinde kaydedilmemiş değişiklik varsa görünüm değiştirmeden önce sor
   const topicsDirty = useRef(false)
   const setView = (next: "groups" | "week" | "topics" | "history") => {
+    if (next === "history") {
+      setHistoryOpen(true)
+      return
+    }
     if (next === view) return
     if (view === "topics" && topicsDirty.current && !window.confirm("Kaydedilmemiş konu değişiklikleri kaybolacak. Devam edilsin mi?")) return
     topicsDirty.current = false
@@ -1052,7 +1058,7 @@ export function StudyGroupsPanel({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Segmented
             label="ÖÇG görünümü"
-            value={view}
+            value={view as "groups" | "week" | "topics" | "history"}
             onChange={setView}
             options={[
               {
@@ -1089,18 +1095,16 @@ export function StudyGroupsPanel({
               <CalendarDays className="h-4 w-4" />
               Öğrenci programı
             </Button>
-            {view !== "history" && (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={groups.length === 0}
-                onClick={() => setExportOpen(true)}
-                title="Gün seçerek ÖÇG programını Excel olarak indir"
-              >
-                <Download className="h-4 w-4" />
-                Excel
-              </Button>
-            )}
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={groups.length === 0}
+              onClick={() => setExportOpen(true)}
+              title="Gün seçerek ÖÇG programını Excel olarak indir"
+            >
+              <Download className="h-4 w-4" />
+              Excel
+            </Button>
             <Button size="sm" onClick={openCreateGroup}>
               <Plus className="h-4 w-4" />
               Yeni grup
@@ -1159,8 +1163,6 @@ export function StudyGroupsPanel({
             </Button>
           }
         />
-      ) : view === "history" ? (
-        <StudyTopicHistory />
       ) : view === "topics" ? (
         <StudyTopicsEditor
           onSaved={() => void load()}
@@ -1973,6 +1975,8 @@ export function StudyGroupsPanel({
           </div>
         </DialogContent>
       </Dialog>
+
+      {historyOpen && <StudyTopicHistory onClose={() => setHistoryOpen(false)} />}
 
       {weeklyOpen && <StudentWeeklyEtutDialog onClose={() => setWeeklyOpen(false)} />}
 
