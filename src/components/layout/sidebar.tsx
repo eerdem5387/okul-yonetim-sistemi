@@ -293,8 +293,8 @@ export function Sidebar() {
   useEffect(() => {
     try {
       const raw = localStorage.getItem(COLLAPSED_GROUPS_KEY)
-      // İlk açılışta gruplar kapalı gelir (aktif sayfanın grubu her zaman açık); sonrası kişinin tercihi
-      setCollapsedGroups(raw ? (JSON.parse(raw) as NavGroupId[]) : NAV_GROUPS.map((g) => g.id))
+      // İlk açılışta gruplar açık gelir; kişi bir başlığı açıp kapattıysa kendi düzeni geçerlidir
+      if (raw) setCollapsedGroups(JSON.parse(raw) as NavGroupId[])
     } catch {
       /* yoksay */
     }
