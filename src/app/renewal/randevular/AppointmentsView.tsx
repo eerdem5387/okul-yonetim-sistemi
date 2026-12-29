@@ -129,7 +129,9 @@ export default function AppointmentsView() {
     { label: "Randevusuz öğrenci", value: waiting.length, active: tab === "waiting", onClick: () => show("waiting") },
   ]
 
+  const inGrade = (x: { grade: string }) => !grade || String(parseStudentGradeLevel(x.grade)) === grade
   const inFilter = appointments.filter((a) => {
+    if (!inGrade(a)) return false
     const day = isoDateTR(a.appointmentAt)
     if (range === "today" && day !== today) return false
     if (range === "week" && (day < week.from || day > week.to)) return false
@@ -142,8 +144,9 @@ export default function AppointmentsView() {
   ).map((x) => x.a)
   const days = [...new Set(visible.map((a) => isoDateTR(a.appointmentAt)))]
 
-  const grades = [...new Set(waiting.map((s) => parseStudentGradeLevel(s.grade)))].filter((g) => g != null)
-  const visibleWaiting = matchStudents(grade ? waiting.filter((s) => String(parseStudentGradeLevel(s.grade)) === grade) : waiting, query)
+  // Seçim sekmeler arasında korunur: iki listenin sınıfları birlikte sunulur
+  const grades = [...new Set([...appointments, ...waiting].map((x) => parseStudentGradeLevel(x.grade)))].filter((g) => g != null).sort((a, b) => a - b)
+  const visibleWaiting = matchStudents(waiting.filter(inGrade), query)
 
   const actions = (a: AppointmentDto) => {
     const busy = busyId === a.id
@@ -256,7 +259,15 @@ export default function AppointmentsView() {
                     </button>
                   ))}
                 </div>
-                {tab === "appointments" ? (
+                <select aria-label="Sınıf" className={filterClass} value={grade} onChange={(e) => setGrade(e.target.value)}>
+                  <option value="">Tüm sınıflar</option>
+                  {grades.map((g) => (
+                    <option key={g} value={String(g)}>
+                      {g}. Sınıf
+                    </option>
+                  ))}
+                </select>
+                {tab === "appointments" && (
                   <>
                     <select aria-label="Tarih aralığı" className={filterClass} value={range} onChange={(e) => setRange(e.target.value as Range)}>
                       <option value="today">Bugün</option>
@@ -275,15 +286,6 @@ export default function AppointmentsView() {
                       <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> Benim verdiklerim
                     </label>
                   </>
-                ) : (
-                  <select aria-label="Sınıf" className={filterClass} value={grade} onChange={(e) => setGrade(e.target.value)}>
-                    <option value="">Tüm sınıflar</option>
-                    {grades.map((g) => (
-                      <option key={g} value={String(g)}>
-                        {g}. Sınıf
-                      </option>
-                    ))}
-                  </select>
                 )}
                 <div className="w-full sm:ml-auto sm:w-64">
                   <Input type="text" aria-label="Listede ara" placeholder={tab === "appointments" ? "Öğrenci veya veli ara" : "Öğrenci ara"} value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -292,7 +294,14 @@ export default function AppointmentsView() {
 
               {tab === "appointments" ? (
                 !days.length ? (
-                  <p className="p-8 text-center text-sm text-gray-600">{appointments.length ? "Bu seçime uyan randevu yok." : "Henüz randevu verilmedi."}</p>
+                  <div className="p-8 text-center text-sm text-gray-600">
+                    <p>{appointments.length ? "Bu seçime uyan randevu yok." : "Henüz randevu verilmedi."}</p>
+                    {appointments.length > 0 && range !== "all" && (
+                      <Button variant="outline" size="sm" className="mt-3" onClick={() => setRange("all")}>
+                        Tüm tarihlerde ara
+                      </Button>
+                    )}
+                  </div>
                 ) : (
                   days.map((day) => (
                     <section key={day}>
