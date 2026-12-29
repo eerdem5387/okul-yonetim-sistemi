@@ -1,242 +1,102 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
-import {
-  CalendarDays,
-  CalendarRange,
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-  Download,
-  Loader2,
-  MapPin,
-  UserPen,
-  UserRound,
-  Users,
-} from "lucide-react"
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { Download, Loader2, Maximize2, Minimize2, UserPen } from "lucide-react"
 import { notify } from "@/lib/notify"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
-import { EmptyState, LoadingState, SearchField, Segmented, normalizeSearch } from "@/components/schedules/schedule-ui"
-import { effectiveClubGradeLevels, formatClubGradeLevels } from "@/lib/club-grade-levels"
-import { DAY_NAMES } from "@/lib/schedules/lesson-slots"
+import { EmptyState, LoadingState, SearchField, Segmented } from "@/components/schedules/schedule-ui"
+import { CLUB_GRADE_LEVELS, formatClubGradeLevels } from "@/lib/club-grade-levels"
+import { DAY_NAMES, DAY_SHORT } from "@/lib/schedules/lesson-slots"
+import {
+  buildTopicBoard,
+  foldSearch,
+  type TopicBoardGroup,
+  type TopicEntry,
+  type TopicGroup,
+} from "@/lib/schedules/topic-history-board"
+import { downloadTopicHistoryExcel } from "@/lib/schedules/topic-history-excel"
+import { isoDateTR } from "@/lib/dates"
+import { addIsoDays, formatIsoDay, formatWeek, mondayOfIso } from "@/lib/schedules/weeks"
 
-type Attendance = { present: number; absent: number; late: number; excused: number }
+type Payload = { today: string; firstDate: string | null; groups: TopicGroup[]; entries: TopicEntry[] }
 
-type Entry = {
-  date: string
-  dayOfWeek: number
-  startTime: string
-  endTime: string
-  sourceId: string
-  groupKey: string
-  topic: string | null
-  /** Konuyu programa giren personel */
-  topicSetByName: string | null
-  teacherName: string | null
-  room: string | null
-  studentCount: number
-  attendance: Attendance | null
-  planned: boolean
-}
+const GRADE_OPTIONS = [{ id: 0, label: "Tümü" }, ...CLUB_GRADE_LEVELS.map((n) => ({ id: n as number, label: `${n}.` }))]
+/** Sunucu tek istekte en fazla 400 gün okur */
+const MAX_WEEKS = 56
+/** Tatil haftaları sütun olmaz; yine de istenen sayıda dolu hafta çıksın diye fazladan okunan hafta */
+const SPARE_WEEKS = 4
+/** Sabit satır yükseklikleri: yapışkan başlıklar üst üste binmesin */
+const HEAD_H = 44
+const GRADE_H = 34
+/** 4 geçmiş hafta + bu hafta dizüstü ekranında yatay kaydırmadan sığar */
+const WEEK_W = 155
 
-type Group = { key: string; name: string; gradeLevels: number[]; studentCount: number; active: boolean }
+const shortDate = (iso: string) =>
+  new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${iso}T12:00:00Z`))
 
-type Payload = {
-  from: string
-  to: string
-  today: string
-  firstDate: string | null
-  lastDate: string | null
-  groups: Group[]
-  entries: Entry[]
-}
-
-const GRADE_LEVELS = [5, 6, 7, 8, 9, 10, 11, 12]
-const DAY_MS = 24 * 60 * 60 * 1000
-
-/** ISO gün aritmetiği (saat dilimsiz, öğlen UTC) */
-const toDate = (iso: string) => new Date(`${iso}T12:00:00Z`)
-const addDays = (iso: string, n: number) => new Date(toDate(iso).getTime() + n * DAY_MS).toISOString().slice(0, 10)
-const isoDow = (iso: string) => {
-  const d = toDate(iso).getUTCDay()
-  return d === 0 ? 7 : d
-}
-const mondayOf = (iso: string) => addDays(iso, -(isoDow(iso) - 1))
-const todayTR = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(new Date())
-
-const DAY_MONTH = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "short", timeZone: "UTC" })
-const DAY_MONTH_YEAR = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
-const fmt = (iso: string) => DAY_MONTH.format(toDate(iso))
-const fmtLong = (iso: string) => DAY_MONTH_YEAR.format(toDate(iso))
-const weekLabel = (monday: string) => {
-  const sunday = addDays(monday, 6)
-  return `${fmt(monday)} – ${fmtLong(sunday)}`
-}
-const dayName = (dow: number) => DAY_NAMES[dow % 7]
-const shortDay = (dow: number) => dayName(dow).slice(0, 3)
-
-const attendanceText = (a: Attendance | null) => {
-  if (!a) return null
-  const came = a.present + a.late
-  const total = came + a.absent + a.excused
-  return { came, total }
-}
-
-type Mode = "week" | "group"
-type RangePreset = "4w" | "12w" | "all" | "custom"
+type Span = 4 | 8 | 12 | 0
 
 /**
- * ÖÇG konu geçmişi (analiz):
- * - Haftalık: seçilen haftada tüm ÖÇG'ler gün gün, hangi konu işlendi
- * - Grup bazında: tek grubun seçilen aralıkta işlediği tüm konular, haftalara bölünmüş
+ * ÖÇG konu geçmişi: tek tablo. Satır = ÖÇG'nin haftalık etüt saati, sütun = hafta, hücre = işlenen konu.
+ * ÖÇG'ler sınıf düzeyine göre bölümlenir; grup adı, ders ve hafta başlıkları kaydırırken sabit kalır.
  */
 export function StudyTopicHistory() {
-  const [mode, setMode] = useState<Mode>("week")
-  const today = useMemo(todayTR, [])
-  const [weekStart, setWeekStart] = useState(() => mondayOf(today))
-  const [groupKey, setGroupKey] = useState<string>("")
-  const [preset, setPreset] = useState<RangePreset>("12w")
-  const [customFrom, setCustomFrom] = useState(() => addDays(mondayOf(today), -7 * 11))
-  const [customTo, setCustomTo] = useState(() => addDays(mondayOf(today), 6))
+  const [span, setSpan] = useState<Span>(4)
+  const [grade, setGrade] = useState<number>(0)
   const [search, setSearch] = useState("")
-  const [groupSearch, setGroupSearch] = useState("")
-  const [level, setLevel] = useState<number | "all">("all")
-  const [showPlanned, setShowPlanned] = useState(true)
-
+  const query = useDeferredValue(foldSearch(search.trim()))
   const [data, setData] = useState<Payload | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [exporting, setExporting] = useState(false)
-  /** Grup listesi: mod değişse de korunur */
-  const [groups, setGroups] = useState<Group[]>([])
-  const [bounds, setBounds] = useState<{ first: string | null }>({ first: null })
-
-  const range = useMemo(() => {
-    if (mode === "week") return { from: weekStart, to: addDays(weekStart, 6) }
-    const end = addDays(mondayOf(today), 6)
-    if (preset === "4w") return { from: addDays(mondayOf(today), -21), to: end }
-    if (preset === "12w") return { from: addDays(mondayOf(today), -77), to: end }
-    if (preset === "all") {
-      const first = bounds.first ? mondayOf(bounds.first) : addDays(mondayOf(today), -77)
-      // Sunucu en fazla ~400 gün okur
-      const min = addDays(end, -399)
-      return { from: first < min ? min : first, to: end }
-    }
-    return customFrom <= customTo ? { from: customFrom, to: customTo } : { from: customTo, to: customFrom }
-  }, [mode, weekStart, preset, customFrom, customTo, today, bounds.first])
+  const [full, setFull] = useState(false)
 
   const load = useCallback(async () => {
-    if (mode === "group" && !groupKey) {
-      setLoading(false)
-      setData(null)
-      return
-    }
     setLoading(true)
     setError("")
     try {
-      const qs = new URLSearchParams({ from: range.from, to: range.to })
-      if (mode === "group") qs.set("group", groupKey)
-      const res = await fetch(`/api/study-groups/topic-history?${qs}`)
+      const thisWeek = mondayOfIso(isoDateTR())
+      const from = addIsoDays(thisWeek, -7 * (span ? span + SPARE_WEEKS : MAX_WEEKS))
+      const res = await fetch(`/api/study-groups/topic-history?from=${from}&to=${addIsoDays(thisWeek, 6)}`, {
+        cache: "no-store",
+      })
       const body = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error((body as { error?: string }).error || "Konu geçmişi alınamadı")
-      const payload = body as Payload
-      setData(payload)
-      setGroups((prev) => (mode === "week" || prev.length === 0 ? payload.groups : prev))
-      setBounds({ first: payload.firstDate })
+      setData(body as Payload)
     } catch (e) {
       setError(e instanceof Error ? e.message : "Konu geçmişi alınamadı")
     } finally {
       setLoading(false)
     }
-  }, [mode, groupKey, range.from, range.to])
+  }, [span])
 
   useEffect(() => {
     void load()
   }, [load])
 
-  const groupByKey = useMemo(() => new Map(groups.map((g) => [g.key, g])), [groups])
-  const levelOk = useCallback(
-    (g: Group | undefined) => level === "all" || (!!g && effectiveClubGradeLevels(g.gradeLevels).includes(level)),
-    [level]
+  useEffect(() => {
+    if (!full) return
+    const overflow = document.body.style.overflow
+    document.body.style.overflow = "hidden"
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setFull(false)
+    window.addEventListener("keydown", onKey)
+    return () => {
+      document.body.style.overflow = overflow
+      window.removeEventListener("keydown", onKey)
+    }
+  }, [full])
+
+  const board = useMemo(
+    () => (data ? buildTopicBoard(data.groups, data.entries, { today: data.today, pastWeeks: span, grade, query }) : null),
+    [data, span, grade, query]
   )
 
-  const openGroup = (key: string) => {
-    setGroupKey(key)
-    setMode("group")
-  }
-
-  const visibleEntries = useMemo(() => {
-    if (!data) return []
-    const q = normalizeSearch(search)
-    return data.entries.filter((e) => {
-      if (!showPlanned && e.planned) return false
-      const g = groupByKey.get(e.groupKey)
-      if (mode === "week" && !levelOk(g)) return false
-      if (!q) return true
-      return normalizeSearch([g?.name, e.topic, e.teacherName, e.room, e.topicSetByName].filter(Boolean).join(" ")).includes(q)
-    })
-  }, [data, search, showPlanned, groupByKey, levelOk, mode])
-
   const exportExcel = async () => {
-    if (visibleEntries.length === 0) return
+    if (!board) return
     setExporting(true)
     try {
-      const ExcelJS = (await import("exceljs")).default
-      const wb = new ExcelJS.Workbook()
-      wb.creator = "Okul Yönetim Sistemi"
-      const ws = wb.addWorksheet("Konu geçmişi", { views: [{ state: "frozen", ySplit: 1 }] })
-      ws.columns = [
-        { header: "Tarih", key: "date", width: 12 },
-        { header: "Gün", key: "day", width: 11 },
-        { header: "Saat", key: "time", width: 13 },
-        { header: "Grup", key: "group", width: 32 },
-        { header: "Düzey", key: "level", width: 16 },
-        { header: "Konu", key: "topic", width: 48 },
-        { header: "Konuyu giren", key: "author", width: 22 },
-        { header: "Öğretmen", key: "teacher", width: 24 },
-        { header: "Derslik", key: "room", width: 18 },
-        { header: "Öğrenci", key: "students", width: 9 },
-        { header: "Gelen", key: "came", width: 8 },
-        { header: "Gelmeyen", key: "absent", width: 10 },
-        { header: "Durum", key: "state", width: 12 },
-      ]
-      for (const e of visibleEntries) {
-        const g = groupByKey.get(e.groupKey)
-        const a = e.attendance
-        ws.addRow({
-          date: toDate(e.date),
-          day: dayName(e.dayOfWeek),
-          time: `${e.startTime}–${e.endTime}`,
-          group: g?.name ?? e.groupKey.replace(/^t:/, ""),
-          level: g ? formatClubGradeLevels(g.gradeLevels) : "",
-          topic: e.topic ?? "",
-          author: e.topicSetByName ?? "",
-          teacher: e.teacherName ?? "",
-          room: e.room ?? "",
-          students: e.studentCount,
-          came: a ? a.present + a.late : null,
-          absent: a ? a.absent + a.excused : null,
-          state: e.planned ? "Planlanan" : a ? "Yoklama alındı" : "İşlendi",
-        })
-      }
-      ws.getColumn("date").numFmt = "dd.mm.yyyy"
-      const header = ws.getRow(1)
-      header.font = { bold: true, color: { argb: "FFFFFFFF" } }
-      header.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E293B" } }
-      ws.autoFilter = { from: "A1", to: "M1" }
-      const buffer = await wb.xlsx.writeBuffer()
-      const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement("a")
-      const groupName = mode === "group" ? groupByKey.get(groupKey)?.name : null
-      const slug = (groupName ?? "tum-ogc").toLocaleLowerCase("tr").replace(/[^a-z0-9çğıöşü]+/g, "-").replace(/^-|-$/g, "")
-      a.href = url
-      a.download = `ogc-konu-gecmisi-${slug}-${range.from}_${range.to}.xlsx`
-      document.body.appendChild(a)
-      a.click()
-      a.remove()
-      URL.revokeObjectURL(url)
+      await downloadTopicHistoryExcel(board, grade ? `${grade}. sınıf` : "")
     } catch {
       notify("Excel oluşturulamadı")
     } finally {
@@ -245,636 +105,306 @@ export function StudyTopicHistory() {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="space-y-3 rounded-2xl bg-white p-3 shadow-sm sm:p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Segmented
-            label="Konu geçmişi görünümü"
-            value={mode}
-            onChange={setMode}
+    <div
+      className={cn(
+        "flex flex-col overflow-hidden bg-white",
+        full ? "fixed inset-0 z-[75] !m-0" : "rounded-2xl shadow-sm"
+      )}
+    >
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-gray-200 p-2.5">
+        <span className="pl-1 text-xs font-semibold text-gray-600">Sınıf</span>
+        <Segmented label="Sınıf düzeyi" value={grade} onChange={setGrade} options={GRADE_OPTIONS} />
+        <SearchField
+          value={search}
+          onChange={setSearch}
+          placeholder="ÖÇG, konu veya öğretmen ara"
+          className="min-w-48 flex-1 sm:max-w-72"
+        />
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <Segmented<Span>
+            label="Kaç haftalık geçmiş"
+            value={span}
+            onChange={setSpan}
             options={[
-              { id: "week" as const, label: "Haftalık", icon: <CalendarDays className="h-3.5 w-3.5" /> },
-              { id: "group" as const, label: "Grup bazında", icon: <Users className="h-3.5 w-3.5" /> },
+              { id: 4, label: "4 hafta" },
+              { id: 8, label: "8 hafta" },
+              { id: 12, label: "12 hafta" },
+              { id: 0, label: "Tümü" },
             ]}
           />
           <Button
             size="sm"
             variant="outline"
-            disabled={exporting || visibleEntries.length === 0}
+            disabled={exporting || !board?.groupCount}
             onClick={() => void exportExcel()}
-            title="Görünen kayıtları Excel olarak indir"
+            title="Görünen tabloyu Excel olarak indir"
           >
             {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
             Excel
           </Button>
-        </div>
-
-        {mode === "week" ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1 rounded-lg border border-gray-200 bg-white p-0.5">
-              <button
-                type="button"
-                aria-label="Önceki hafta"
-                className="rounded-md p-1.5 text-gray-600 hover:bg-gray-100"
-                onClick={() => setWeekStart((w) => addDays(w, -7))}
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <label className="relative cursor-pointer px-2 text-sm font-medium text-gray-800">
-                {weekLabel(weekStart)}
-                <input
-                  type="date"
-                  aria-label="Hafta seç"
-                  className="absolute inset-0 cursor-pointer opacity-0"
-                  value={weekStart}
-                  onChange={(e) => e.target.value && setWeekStart(mondayOf(e.target.value))}
-                />
-              </label>
-              <button
-                type="button"
-                aria-label="Sonraki hafta"
-                className="rounded-md p-1.5 text-gray-600 hover:bg-gray-100"
-                onClick={() => setWeekStart((w) => addDays(w, 7))}
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </div>
-            {weekStart !== mondayOf(today) && (
-              <Button size="sm" variant="ghost" onClick={() => setWeekStart(mondayOf(today))}>
-                Bu hafta
-              </Button>
-            )}
-            <SearchField
-              value={search}
-              onChange={setSearch}
-              placeholder="Grup, konu, öğretmen ara"
-              className="w-full sm:w-72"
-            />
-            <select
-              aria-label="Sınıf düzeyi"
-              className="h-9 !w-auto min-w-36 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700"
-              value={String(level)}
-              onChange={(e) => setLevel(e.target.value === "all" ? "all" : Number(e.target.value))}
-            >
-              <option value="all">Tüm düzeyler</option>
-              {GRADE_LEVELS.map((g) => (
-                <option key={g} value={g}>
-                  {g}. sınıf
-                </option>
-              ))}
-            </select>
-            <PlannedToggle value={showPlanned} onChange={setShowPlanned} />
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label="Tarih aralığı"
-              className="h-9 !w-auto min-w-40 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700"
-              value={preset}
-              onChange={(e) => setPreset(e.target.value as RangePreset)}
-            >
-              <option value="4w">Son 4 hafta</option>
-              <option value="12w">Son 12 hafta</option>
-              <option value="all">Tüm kayıtlar</option>
-              <option value="custom">Tarih aralığı seç…</option>
-            </select>
-            {preset === "custom" && (
-              <div className="flex items-center gap-1.5 text-sm">
-                <input
-                  type="date"
-                  aria-label="Başlangıç"
-                  className="h-9 rounded-lg border border-gray-200 px-2"
-                  value={customFrom}
-                  onChange={(e) => e.target.value && setCustomFrom(e.target.value)}
-                />
-                <span className="text-gray-400">–</span>
-                <input
-                  type="date"
-                  aria-label="Bitiş"
-                  className="h-9 rounded-lg border border-gray-200 px-2"
-                  value={customTo}
-                  onChange={(e) => e.target.value && setCustomTo(e.target.value)}
-                />
-              </div>
-            )}
-            <span className="inline-flex items-center gap-1 text-xs text-gray-500">
-              <CalendarRange className="h-3.5 w-3.5" />
-              {fmt(range.from)} – {fmtLong(range.to)}
-            </span>
-            <SearchField value={search} onChange={setSearch} placeholder="Konu, öğretmen ara" className="w-full sm:w-64" />
-            <PlannedToggle value={showPlanned} onChange={setShowPlanned} />
-          </div>
-        )}
-        {bounds.first && (
-          <p className="text-xs text-gray-500">
-            Kayıtlar {fmtLong(bounds.first)} tarihinden itibaren tutuluyor. Konu, etüt saati bittiği anda kayda geçer.
-          </p>
-        )}
-      </div>
-
-      {mode === "group" ? (
-        <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
-          <GroupList
-            groups={groups}
-            selected={groupKey}
-            onSelect={setGroupKey}
-            search={groupSearch}
-            onSearch={setGroupSearch}
-            level={level}
-            onLevel={setLevel}
-          />
-          <div className="min-w-0">
-            {!groupKey ? (
-              <EmptyState title="Bir grup seçin" hint="Soldaki listeden grubu seçince işlenen tüm konular burada görünür." />
-            ) : loading ? (
-              <LoadingState />
-            ) : error ? (
-              <ErrorState message={error} onRetry={() => void load()} />
-            ) : (
-              <GroupTimeline group={groupByKey.get(groupKey)} entries={visibleEntries} today={today} />
-            )}
-          </div>
-        </div>
-      ) : loading && !data ? (
-        <LoadingState />
-      ) : error ? (
-        <ErrorState message={error} onRetry={() => void load()} />
-      ) : (
-        <div className={cn("transition-opacity", loading && "opacity-60")}>
-          <WeekBoard
-            key={weekStart}
-            weekStart={weekStart}
-            today={today}
-            entries={visibleEntries}
-            groupByKey={groupByKey}
-            onOpenGroup={openGroup}
-          />
-        </div>
-      )}
-    </div>
-  )
-}
-
-function PlannedToggle({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <label className="inline-flex cursor-pointer items-center gap-1.5 text-sm text-gray-600">
-      <input type="checkbox" className="h-4 w-4 rounded" checked={value} onChange={(e) => onChange(e.target.checked)} />
-      Planlananları göster
-    </label>
-  )
-}
-
-function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
-  return (
-    <EmptyState
-      title={message}
-      action={
-        <Button size="sm" variant="outline" onClick={onRetry}>
-          Yeniden dene
-        </Button>
-      }
-    />
-  )
-}
-
-function AttendancePill({ a }: { a: Attendance | null }) {
-  const t = attendanceText(a)
-  if (!t) return null
-  return (
-    <span
-      className="inline-flex shrink-0 items-center whitespace-nowrap rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700"
-      title="Yoklamada gelen / toplam"
-    >
-      {t.came}/{t.total} geldi
-    </span>
-  )
-}
-
-/** Konuyu programa giren personel (ör. rehberlik öğretmeni) */
-function TopicAuthor({ name }: { name: string }) {
-  return (
-    <span className="inline-flex min-w-0 items-center gap-1 truncate text-[11px] text-indigo-700" title="Konuyu giren">
-      <UserPen className="h-3 w-3 shrink-0" />
-      <span className="truncate">Giren: {name}</span>
-    </span>
-  )
-}
-
-function Meta({ icon, children }: { icon: ReactNode; children: ReactNode }) {
-  return (
-    <span className="inline-flex min-w-0 items-center gap-1 truncate">
-      {icon}
-      <span className="truncate">{children}</span>
-    </span>
-  )
-}
-
-/** Haftalık görünüm: gün seçici + gün gün sıkı tablo (her ÖÇG bir blok, her etüt saati bir satır) */
-function WeekBoard({
-  weekStart,
-  today,
-  entries,
-  groupByKey,
-  onOpenGroup,
-}: {
-  weekStart: string
-  today: string
-  entries: Entry[]
-  groupByKey: Map<string, Group>
-  onOpenGroup: (key: string) => void
-}) {
-  const days = useMemo(() => {
-    const list = [1, 2, 3, 4, 5, 6, 7].map((dow) => {
-      const date = addDays(weekStart, dow - 1)
-      return { dow, date, count: entries.filter((e) => e.date === date).length }
-    })
-    // Hafta sonu yalnızca etüt varsa
-    return list.filter((d) => d.dow <= 5 || d.count > 0)
-  }, [entries, weekStart])
-  // Seçim yapılana kadar: bu haftaysa ve bugün etüt varsa bugün, yoksa tüm hafta
-  const [picked, setDay] = useState<string | null>(null)
-  const day = picked ?? (days.some((d) => d.date === today && d.count > 0) ? today : "all")
-
-  const sections = useMemo(() => {
-    const groupName = (k: string) => groupByKey.get(k)?.name ?? k.replace(/^t:/, "")
-    return days
-      .filter((d) => day === "all" || d.date === day)
-      .map((d) => {
-        const byGroup = new Map<string, Entry[]>()
-        for (const e of entries) {
-          if (e.date !== d.date) continue
-          byGroup.set(e.groupKey, [...(byGroup.get(e.groupKey) ?? []), e])
-        }
-        const blocks = [...byGroup.entries()]
-          .map(([key, list]) => ({ key, list: list.sort((a, b) => a.startTime.localeCompare(b.startTime)) }))
-          .sort(
-            (a, b) =>
-              a.list[0].startTime.localeCompare(b.list[0].startTime) ||
-              groupName(a.key).localeCompare(groupName(b.key), "tr", { numeric: true })
-          )
-        return { ...d, blocks }
-      })
-      .filter((d) => d.blocks.length > 0)
-  }, [days, day, entries, groupByKey])
-
-  const done = entries.filter((e) => !e.planned)
-  const topics = new Set(done.map((e) => e.topic).filter(Boolean))
-
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap gap-2 text-sm">
-        <Stat label="Grup" value={new Set(entries.map((e) => e.groupKey)).size} />
-        <Stat label="İşlenen etüt" value={done.length} />
-        <Stat label="Farklı konu" value={topics.size} />
-        {entries.length > done.length && <Stat label="Planlanan" value={entries.length - done.length} muted />}
-      </div>
-
-      <div role="tablist" aria-label="Gün" className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-        <DayChip active={day === "all"} onClick={() => setDay("all")} title="Tüm hafta" sub={`${fmt(weekStart)} – ${fmt(addDays(weekStart, 6))}`} count={entries.length} />
-        {days.map((d) => (
-          <DayChip
-            key={d.date}
-            active={day === d.date}
-            onClick={() => setDay(d.date)}
-            title={dayName(d.dow)}
-            sub={fmt(d.date)}
-            count={d.count}
-            isToday={d.date === today}
-            disabled={d.count === 0}
-          />
-        ))}
-      </div>
-
-      {sections.length === 0 ? (
-        <EmptyState title="Bu haftada kayıt yok" hint="Önceki haftalara oklarla geçebilirsiniz." />
-      ) : (
-        sections.map((s) => (
-          <section key={s.date} className="overflow-hidden rounded-2xl bg-white shadow-sm">
-            <header className="flex flex-wrap items-center gap-2 border-b bg-gray-50 px-4 py-2.5">
-              <h3 className={cn("text-sm font-semibold", s.date === today ? "text-indigo-800" : "text-gray-900")}>
-                {dayName(s.dow)}, {fmtLong(s.date)}
-              </h3>
-              {s.date === today && (
-                <span className="rounded-full bg-indigo-600 px-1.5 py-px text-[10px] font-semibold text-white">Bugün</span>
-              )}
-              <span className="text-xs text-gray-500">
-                {s.blocks.length} ÖÇG · {s.blocks.reduce((n, b) => n + b.list.length, 0)} etüt saati
-              </span>
-            </header>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[860px] table-fixed text-sm">
-                <thead>
-                  <tr className="text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500">
-                    <th className="w-[22%] px-4 py-2">Grup</th>
-                    <th className="w-16 px-2 py-2">Saat</th>
-                    <th className="px-2 py-2">Konu</th>
-                    <th className="w-[15%] px-2 py-2">Öğretmen</th>
-                    <th className="w-[13%] px-2 py-2">Derslik</th>
-                    <th className="w-[13%] px-2 py-2">Konuyu giren</th>
-                    <th className="w-28 px-4 py-2 text-right">Yoklama</th>
-                  </tr>
-                </thead>
-                {s.blocks.map((b) => {
-                  const g = groupByKey.get(b.key)
-                  return (
-                    <tbody key={b.key} className="border-t border-gray-100">
-                      {b.list.map((e, i) => (
-                        <tr key={e.sourceId} className={cn("align-top", e.planned && "bg-gray-50/70 text-gray-500")}>
-                          {i === 0 && (
-                            <td rowSpan={b.list.length} className="px-4 py-2.5">
-                              <button
-                                type="button"
-                                className="text-left font-semibold text-gray-900 hover:text-indigo-700 hover:underline"
-                                onClick={() => onOpenGroup(b.key)}
-                                title="Grubun tüm konu geçmişini aç"
-                              >
-                                {g?.name ?? b.key.replace(/^t:/, "")}
-                              </button>
-                              <div className="mt-0.5 text-xs text-gray-500">
-                                {g ? `${formatClubGradeLevels(g.gradeLevels)} · ${g.studentCount} öğrenci` : "Silinmiş grup"}
-                              </div>
-                            </td>
-                          )}
-                          <td className="whitespace-nowrap px-2 py-2.5 tabular-nums text-gray-500">{e.startTime}</td>
-                          <td className="px-2 py-2.5">
-                            <span className={cn("font-medium", e.planned ? "text-gray-500" : "text-gray-900")}>
-                              {e.topic ?? <span className="italic text-gray-400">Konu girilmemiş</span>}
-                            </span>
-                          </td>
-                          <td className="px-2 py-2.5 text-gray-600">{e.teacherName ?? "—"}</td>
-                          <td className="px-2 py-2.5 text-gray-600">{e.room ?? "—"}</td>
-                          <td className="px-2 py-2.5 text-gray-600">
-                            {e.topicSetByName ?? <span className="text-gray-300">—</span>}
-                          </td>
-                          <td className="px-4 py-2.5 text-right">
-                            {e.planned ? (
-                              <span className="rounded bg-gray-200 px-1.5 py-0.5 text-[11px] font-medium text-gray-600">Planlanan</span>
-                            ) : e.attendance ? (
-                              <AttendancePill a={e.attendance} />
-                            ) : (
-                              <span className="text-xs text-gray-300">—</span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  )
-                })}
-              </table>
-            </div>
-          </section>
-        ))
-      )}
-    </div>
-  )
-}
-
-function DayChip({
-  active,
-  onClick,
-  title,
-  sub,
-  count,
-  isToday,
-  disabled,
-}: {
-  active: boolean
-  onClick: () => void
-  title: string
-  sub: string
-  count: number
-  isToday?: boolean
-  disabled?: boolean
-}) {
-  return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={active}
-      disabled={disabled}
-      onClick={onClick}
-      className={cn(
-        "flex min-h-[3.5rem] flex-col items-start justify-center rounded-xl border px-3 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50",
-        active ? "border-indigo-500 bg-indigo-50 ring-1 ring-indigo-500" : "border-gray-200 bg-white hover:bg-gray-50"
-      )}
-    >
-      <span className="flex w-full items-center justify-between gap-2">
-        <span className={cn("text-sm font-semibold", active ? "text-indigo-900" : "text-gray-900")}>{title}</span>
-        <span className={cn("text-xs tabular-nums", active ? "text-indigo-700" : "text-gray-400")}>{count}</span>
-      </span>
-      <span className={cn("mt-0.5 flex items-center gap-1.5 text-xs", active ? "text-indigo-700" : "text-gray-500")}>
-        {sub}
-        {isToday && <span className="rounded-full bg-indigo-600 px-1.5 py-px text-[10px] font-semibold text-white">Bugün</span>}
-      </span>
-    </button>
-  )
-}
-
-function Stat({ label, value, muted }: { label: string; value: number; muted?: boolean }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex items-baseline gap-1.5 rounded-lg bg-white px-3 py-1.5 shadow-sm",
-        muted && "text-gray-500"
-      )}
-    >
-      <span className="text-base font-semibold tabular-nums">{value}</span>
-      <span className="text-xs text-gray-500">{label}</span>
-    </span>
-  )
-}
-
-function GroupList({
-  groups,
-  selected,
-  onSelect,
-  search,
-  onSearch,
-  level,
-  onLevel,
-}: {
-  groups: Group[]
-  selected: string
-  onSelect: (key: string) => void
-  search: string
-  onSearch: (v: string) => void
-  level: number | "all"
-  onLevel: (v: number | "all") => void
-}) {
-  const q = normalizeSearch(search)
-  const list = groups.filter(
-    (g) =>
-      (level === "all" || effectiveClubGradeLevels(g.gradeLevels).includes(level)) &&
-      (!q || normalizeSearch(g.name).includes(q))
-  )
-  return (
-    <div className="space-y-2 rounded-2xl bg-white p-3 shadow-sm lg:sticky lg:top-4 lg:max-h-[calc(100vh-6rem)] lg:overflow-hidden lg:flex lg:flex-col">
-      <SearchField value={search} onChange={onSearch} placeholder="Grup ara" />
-      <select
-        aria-label="Sınıf düzeyi"
-        className="h-9 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700"
-        value={String(level)}
-        onChange={(e) => onLevel(e.target.value === "all" ? "all" : Number(e.target.value))}
-      >
-        <option value="all">Tüm düzeyler</option>
-        {GRADE_LEVELS.map((g) => (
-          <option key={g} value={g}>
-            {g}. sınıf
-          </option>
-        ))}
-      </select>
-      <div className="max-h-64 space-y-0.5 overflow-y-auto lg:max-h-none lg:flex-1">
-        {list.length === 0 && <p className="px-2 py-4 text-center text-xs text-gray-500">Grup bulunamadı</p>}
-        {list.map((g) => (
-          <button
-            key={g.key}
-            type="button"
-            onClick={() => onSelect(g.key)}
-            className={cn(
-              "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm",
-              g.key === selected ? "bg-blue-600 text-white" : "text-gray-800 hover:bg-gray-100"
-            )}
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setFull((v) => !v)}
+            title={full ? "Küçült (Esc)" : "Tabloyu tüm ekrana yay"}
+            aria-label={full ? "Küçült" : "Tabloyu tüm ekrana yay"}
           >
-            <span className="min-w-0 truncate font-medium">{g.name}</span>
-            <span className={cn("shrink-0 text-xs", g.key === selected ? "text-blue-100" : "text-gray-500")}>
-              {g.active ? formatClubGradeLevels(g.gradeLevels) : "pasif"}
-            </span>
-          </button>
-        ))}
+            {full ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+          </Button>
+        </div>
       </div>
+
+      {error ? (
+        <EmptyState
+          title={error}
+          action={
+            <Button size="sm" variant="outline" onClick={() => void load()}>
+              Yeniden dene
+            </Button>
+          }
+        />
+      ) : !board ? (
+        <LoadingState />
+      ) : board.groupCount === 0 ? (
+        <EmptyState title={query ? "Aramaya uyan ÖÇG yok" : "Bu aralıkta kayıt yok"} />
+      ) : (
+        <Board board={board} query={query} full={full} loading={loading} scrollKey={`${span}|${grade}|${query}`} />
+      )}
     </div>
   )
 }
 
-/** Tek grubun konu geçmişi: haftalara bölünmüş zaman çizelgesi + konu özeti */
-function GroupTimeline({ group, entries, today }: { group: Group | undefined; entries: Entry[]; today: string }) {
-  const weeks = useMemo(() => {
-    const map = new Map<string, Entry[]>()
-    for (const e of entries) {
-      const w = mondayOf(e.date)
-      const list = map.get(w) ?? []
-      list.push(e)
-      map.set(w, list)
-    }
-    // En yeni hafta üstte; hafta içinde gün sırası
-    return [...map.entries()].sort((a, b) => b[0].localeCompare(a[0]))
-  }, [entries])
+const stickyCell = "sticky z-10 bg-white"
 
-  const done = entries.filter((e) => !e.planned)
-  const topicCounts = useMemo(() => {
-    const m = new Map<string, { count: number; last: string }>()
-    for (const e of done) {
-      if (!e.topic) continue
-      const cur = m.get(e.topic) ?? { count: 0, last: e.date }
-      cur.count += 1
-      if (e.date > cur.last) cur.last = e.date
-      m.set(e.topic, cur)
+function Board({
+  board,
+  query,
+  full,
+  loading,
+  scrollKey,
+}: {
+  board: ReturnType<typeof buildTopicBoard>
+  query: string
+  full: boolean
+  loading: boolean
+  scrollKey: string
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [height, setHeight] = useState(560)
+
+  // Tablo pencerenin kalanını tam doldursun: sayfa değil, yalnızca tablo kayar
+  useLayoutEffect(() => {
+    if (full) return
+    const measure = () => {
+      const el = ref.current
+      if (!el) return
+      let scrolled = window.scrollY
+      for (let p = el.parentElement; p; p = p.parentElement) if (p !== document.documentElement) scrolled += p.scrollTop
+      setHeight(Math.max(420, Math.floor(window.innerHeight - el.getBoundingClientRect().top - scrolled - 20)))
     }
-    return [...m.entries()].sort((a, b) => b[1].last.localeCompare(a[1].last))
-  }, [done])
-  const att = done.reduce(
-    (acc, e) => {
-      const t = attendanceText(e.attendance)
-      if (t) {
-        acc.came += t.came
-        acc.total += t.total
-      }
-      return acc
-    },
-    { came: 0, total: 0 }
-  )
+    measure()
+    window.addEventListener("resize", measure)
+    return () => window.removeEventListener("resize", measure)
+  }, [full])
+
+  // En yeni haftalar sağda; sığmazsa onlar görünür açılsın. Filtre değişince başa dön.
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (el) el.scrollTo({ top: 0, left: el.scrollWidth })
+  }, [scrollKey, board.weeks.length])
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-2xl bg-white p-4 shadow-sm">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="text-lg font-semibold text-gray-900">{group?.name ?? "Grup"}</h3>
-          {group && (
-            <span className="text-sm text-gray-500">
-              {formatClubGradeLevels(group.gradeLevels)} · {group.studentCount} öğrenci
-            </span>
-          )}
-        </div>
-        <div className="mt-3 flex flex-wrap gap-2 text-sm">
-          <Stat label="İşlenen etüt" value={done.length} />
-          <Stat label="Farklı konu" value={topicCounts.length} />
-          {att.total > 0 && (
-            <span className="inline-flex items-baseline gap-1.5 rounded-lg bg-white px-3 py-1.5 shadow-sm">
-              <span className="text-base font-semibold tabular-nums">%{Math.round((att.came / att.total) * 100)}</span>
-              <span className="text-xs text-gray-500">katılım</span>
-            </span>
-          )}
-        </div>
-        {topicCounts.length > 0 && (
-          <div className="mt-3">
-            <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-gray-500">İşlenen konular</p>
-            <div className="flex flex-wrap gap-1.5">
-              {topicCounts.map(([topic, info]) => (
-                <span
-                  key={topic}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-indigo-100 bg-indigo-50 px-2.5 py-1 text-xs text-indigo-800"
-                  title={`Son: ${fmtLong(info.last)}`}
+    <div
+      ref={ref}
+      tabIndex={0}
+      role="region"
+      aria-label="ÖÇG konu geçmişi tablosu"
+      className={cn("overflow-auto focus-visible:outline-none", full && "min-h-0 flex-1", loading && "opacity-60")}
+      style={full ? undefined : { height }}
+    >
+      <table className="w-full table-fixed border-separate border-spacing-0 text-sm" style={{ minWidth: 280 + board.weeks.length * WEEK_W }}>
+        <colgroup>
+          <col style={{ width: 110 }} />
+          <col style={{ width: 170 }} />
+          {board.weeks.map((w) => (
+            <col key={w} />
+          ))}
+        </colgroup>
+        <thead>
+          <tr style={{ height: HEAD_H }}>
+            <th className="sticky left-0 top-0 z-40 border-b border-gray-300 bg-slate-800 px-3 text-left text-xs font-semibold text-white">
+              ÖÇG
+            </th>
+            <th className="sticky top-0 z-30 border-b border-r border-gray-300 bg-slate-800 px-3 text-left text-xs font-semibold text-white sm:left-[110px] sm:z-40">
+              Etüt · Öğretmen
+            </th>
+            {board.weeks.map((w) => {
+              const current = w === board.thisWeek
+              return (
+                <th
+                  key={w}
+                  title={formatWeek(w)}
+                  className={cn(
+                    "sticky top-0 z-30 whitespace-nowrap border-b border-r border-gray-300 px-2.5 text-left text-xs font-semibold text-white",
+                    current ? "bg-indigo-600" : "bg-slate-800"
+                  )}
                 >
-                  {topic}
-                  <span className="rounded-full bg-white px-1.5 text-[10px] font-semibold tabular-nums text-indigo-700">
-                    {info.count}
-                  </span>
-                </span>
-              ))}
-            </div>
+                  {shortDate(w)} – {shortDate(addIsoDays(w, 4))}
+                  {current && <span className="ml-1 rounded-full bg-white/20 px-1.5 py-px text-[10px]">Bu hafta</span>}
+                </th>
+              )
+            })}
+          </tr>
+        </thead>
+        {board.sections.map((s) => (
+          <SectionRows key={s.key} title={s.title} groups={s.groups} weeks={board.weeks} thisWeek={board.thisWeek} query={query} />
+        ))}
+      </table>
+    </div>
+  )
+}
+
+function SectionRows({
+  title,
+  groups,
+  weeks,
+  thisWeek,
+  query,
+}: {
+  title: string
+  groups: TopicBoardGroup[]
+  weeks: string[]
+  thisWeek: string
+  query: string
+}) {
+  return (
+    <>
+      <tbody>
+        <tr style={{ height: GRADE_H }}>
+          <th
+            colSpan={2 + weeks.length}
+            className="sticky z-20 border-b border-indigo-200 bg-indigo-100 p-0 text-left"
+            style={{ top: HEAD_H }}
+          >
+            <span className="sticky left-0 inline-flex items-baseline gap-2 px-3 text-sm font-bold text-indigo-950">
+              {title}
+              <span className="text-xs font-medium text-indigo-700">{groups.length} ÖÇG</span>
+            </span>
+          </th>
+        </tr>
+      </tbody>
+      {groups.map((g) => (
+        <tbody key={g.key} className="group/ocg">
+          {g.rows.map((row, i) => {
+            const last = i === g.rows.length - 1
+            const line = last ? "border-b-2 border-b-slate-300" : "border-b border-b-gray-100"
+            return (
+              <tr key={row.key} className="align-top">
+                {i === 0 && (
+                  <th
+                    rowSpan={g.rows.length}
+                    scope="rowgroup"
+                    className={cn(stickyCell, "left-0 border-b-2 border-r border-b-slate-300 border-r-gray-200 px-3 py-1.5 text-left font-normal")}
+                  >
+                    <div className="sticky" style={{ top: HEAD_H + GRADE_H + 8 }}>
+                      <div className="break-words text-base font-bold leading-tight text-gray-900">
+                        <Mark text={g.name} query={query} />
+                      </div>
+                      <div className="mt-0.5 text-[11px] leading-snug text-gray-500">
+                        {g.showLevels && <div>{formatClubGradeLevels(g.gradeLevels)}</div>}
+                        {g.studentCount > 0 ? `${g.studentCount} öğrenci` : g.active ? "" : "Silinmiş grup"}
+                      </div>
+                    </div>
+                  </th>
+                )}
+                <td className={cn("border-r border-r-gray-300 bg-white px-3 py-1.5 sm:sticky sm:left-[110px] sm:z-10", line)}>
+                  <div className="flex flex-wrap items-baseline gap-x-2">
+                    <span className="shrink-0 text-xs font-semibold tabular-nums text-gray-900">
+                      {DAY_SHORT[row.dayOfWeek]} {row.startTime}
+                    </span>
+                    {row.room && <span className="text-[11px] text-gray-500">{row.room}</span>}
+                  </div>
+                  <div className="text-xs leading-snug text-gray-700">
+                    <Mark text={row.teacherName ?? "Öğretmen yok"} query={query} />
+                  </div>
+                </td>
+                {weeks.map((w) => (
+                  <td
+                    key={w}
+                    className={cn("border-r border-r-gray-100 px-2.5 py-1.5", line, w === thisWeek && "bg-indigo-50/50")}
+                  >
+                    <TopicCell entries={row.byWeek.get(w) ?? []} teacherName={row.teacherName} query={query} />
+                  </td>
+                ))}
+              </tr>
+            )
+          })}
+        </tbody>
+      ))}
+    </>
+  )
+}
+
+function TopicCell({ entries, teacherName, query }: { entries: TopicEntry[]; teacherName: string | null; query: string }) {
+  if (entries.length === 0) return <span className="text-gray-300">—</span>
+  return entries.map((e) => {
+    const a = e.attendance
+    const came = a ? a.present + a.late : 0
+    const title = [
+      `${DAY_NAMES[e.dayOfWeek % 7]}, ${formatIsoDay(e.date)} ${e.startTime}–${e.endTime}`,
+      e.teacherName,
+      e.room,
+      e.topicSetByName ? `Konuyu giren: ${e.topicSetByName}` : "",
+      a ? `Yoklama: ${came}/${came + a.absent + a.excused} geldi` : "",
+    ]
+      .filter(Boolean)
+      .join("\n")
+    return (
+      <div key={`${e.sourceId}|${e.date}`} title={title} className="[&+&]:mt-1.5">
+        <div
+          className={cn(
+            "break-words text-[13px] leading-snug",
+            !e.topic ? "italic text-amber-700" : e.planned ? "italic text-gray-500" : "font-medium text-gray-900"
+          )}
+        >
+          <Mark text={e.topic ?? "Konu girilmemiş"} query={e.topic ? query : ""} />
+        </div>
+        {/* Öğretmen o hafta farklıysa hücrede belirt */}
+        {e.teacherName && e.teacherName !== teacherName && (
+          <div className="text-[11px] font-medium text-sky-800">
+            <Mark text={e.teacherName} query={query} />
+          </div>
+        )}
+        {(e.planned || e.topicSetByName || a) && (
+          <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-gray-500">
+            {e.planned && <span className="rounded bg-gray-200 px-1 font-medium text-gray-700">Planlanan</span>}
+            {e.topicSetByName && (
+              <span className="inline-flex items-center gap-1">
+                <UserPen className="h-3 w-3 shrink-0" aria-label="Konuyu giren" />
+                {e.topicSetByName}
+              </span>
+            )}
+            {a && (
+              <span className="whitespace-nowrap text-emerald-700">
+                {came}/{came + a.absent + a.excused} geldi
+              </span>
+            )}
           </div>
         )}
       </div>
+    )
+  })
+}
 
-      {weeks.length === 0 ? (
-        <EmptyState title="Bu aralıkta kayıt yok" hint="Tarih aralığını genişletmeyi deneyin." />
-      ) : (
-        weeks.map(([monday, list]) => (
-          <section key={monday} className="overflow-hidden rounded-2xl bg-white shadow-sm">
-            <header className="flex items-center justify-between border-b bg-gray-50 px-4 py-2">
-              <span className="text-sm font-semibold text-gray-800">{weekLabel(monday)}</span>
-              {monday === mondayOf(today) && (
-                <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[11px] font-medium text-blue-700">Bu hafta</span>
-              )}
-            </header>
-            <ul className="divide-y">
-              {list.map((e) => (
-                <li
-                  key={`${e.sourceId}|${e.date}`}
-                  className={cn("grid gap-x-4 gap-y-1 px-4 py-2.5 sm:grid-cols-[150px_1fr_auto]", e.planned && "bg-gray-50/60")}
-                >
-                  <div className="text-sm">
-                    <span className={cn("font-medium", e.date === today ? "text-blue-700" : "text-gray-800")}>
-                      {shortDay(e.dayOfWeek)} {fmt(e.date)}
-                    </span>
-                    <span className="ml-2 inline-flex items-center gap-1 text-xs tabular-nums text-gray-500">
-                      <Clock className="h-3 w-3" />
-                      {e.startTime}
-                    </span>
-                  </div>
-                  <div className="min-w-0">
-                    <div className={cn("font-medium", e.planned ? "text-gray-600" : "text-gray-900")}>
-                      {e.topic ?? <span className="italic text-gray-400">Konu girilmemiş</span>}
-                    </div>
-                    <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-gray-500">
-                      {e.teacherName && <Meta icon={<UserRound className="h-3 w-3" />}>{e.teacherName}</Meta>}
-                      {e.room && <Meta icon={<MapPin className="h-3 w-3" />}>{e.room}</Meta>}
-                      {e.topicSetByName && <TopicAuthor name={e.topicSetByName} />}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 sm:justify-end">
-                    {e.planned ? (
-                      <span className="rounded bg-gray-200 px-1.5 py-0.5 text-[11px] font-medium text-gray-600">Planlanan</span>
-                    ) : (
-                      <AttendancePill a={e.attendance} />
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))
-      )}
-    </div>
+/** Aranan metni işaretler */
+function Mark({ text, query }: { text: string; query: string }) {
+  const at = query ? foldSearch(text).indexOf(query) : -1
+  if (at < 0) return text
+  return (
+    <>
+      {text.slice(0, at)}
+      <mark className="rounded-sm bg-yellow-200 text-inherit">{text.slice(at, at + query.length)}</mark>
+      {text.slice(at + query.length)}
+    </>
   )
 }
