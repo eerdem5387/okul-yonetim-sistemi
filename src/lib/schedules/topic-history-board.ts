@@ -43,6 +43,12 @@ export type TopicBoard = {
   sections: Array<{ key: string; title: string; groups: TopicBoardGroup[] }>
 }
 
+/**
+ * Tabloda gösterilen ilk hafta. 7–11 Aralık 2026 kayıtları eksik tutulduğu için okulun isteğiyle
+ * gösterilmez; veriler silinmedi.
+ */
+const FIRST_SHOWN_WEEK = "2026-12-14"
+
 /** Arama için küçük harf; I/ı/İ/i aynı sayılır. Harf sayısı değişmez (eşleşme konumu metinde kullanılabilsin). */
 export const foldSearch = (s: string | null) =>
   Array.from((s ?? "").replace(/[Iıİ]/g, "i"), (c) => {
@@ -61,7 +67,7 @@ export function buildTopicBoard(
   opts: { today: string; pastWeeks: number; grade: number; query: string }
 ): TopicBoard {
   const thisWeek = mondayOfIso(opts.today)
-  const past = [...new Set(entries.map((e) => mondayOfIso(e.date)))].filter((w) => w < thisWeek).sort()
+  const past = [...new Set(entries.map((e) => mondayOfIso(e.date)))].filter((w) => w >= FIRST_SHOWN_WEEK && w < thisWeek).sort()
   const weeks = [...(opts.pastWeeks ? past.slice(-opts.pastWeeks) : past), thisWeek]
   const shown = new Set(weeks)
 
