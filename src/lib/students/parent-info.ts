@@ -4,6 +4,7 @@ import { formatPhoneInput } from "@/lib/registration-form-validation"
 export const PARENT_INFO_GROUPS = [
   {
     title: "Anne",
+    deceasedKey: "motherDeceased",
     fields: [
       { key: "motherName", label: "Anne adı soyadı", kind: "text" },
       { key: "motherTc", label: "Anne TC Kimlik No", kind: "tc" },
@@ -14,6 +15,7 @@ export const PARENT_INFO_GROUPS = [
   },
   {
     title: "Baba",
+    deceasedKey: "fatherDeceased",
     fields: [
       { key: "fatherName", label: "Baba adı soyadı", kind: "text" },
       { key: "fatherTc", label: "Baba TC Kimlik No", kind: "tc" },
@@ -25,7 +27,11 @@ export const PARENT_INFO_GROUPS = [
 ] as const
 
 export type ParentInfoKey = (typeof PARENT_INFO_GROUPS)[number]["fields"][number]["key"]
-export type ParentInfo = Partial<Record<ParentInfoKey, string | null>> & { tcNumber?: string | null }
+export type ParentDeceasedKey = (typeof PARENT_INFO_GROUPS)[number]["deceasedKey"]
+/** Formun öğrenci kaydına yazdığı değerler */
+export type ParentInfoValues = Record<ParentInfoKey, string> & Record<ParentDeceasedKey, boolean>
+export type ParentInfo = Partial<Record<ParentInfoKey, string | null>> &
+  Partial<Record<ParentDeceasedKey, boolean | null>> & { tcNumber?: string | null }
 
 /** Boş bırakmamak için yazılmış metinler gerçek bilgi sayılmaz */
 const FILLER = /^(bilgi yok|yok|bilinmiyor|belirtilmemiş|girilmemiş|boş)$/
@@ -46,16 +52,17 @@ function isFilled(kind: "text" | "tc" | "phone", raw: string | null | undefined)
   return kind === "tc" ? /^[1-9]\d{10}$/.test(digits) : /^[1-9]\d{9}$/.test(digits)
 }
 
-/** Eksik ya da geçersiz alanlar, ekrandaki sırayla */
+/** Eksik ya da geçersiz alanlar, ekrandaki sırayla; vefat eden velinin bilgileri istenmez */
 export function missingParentInfo(student: ParentInfo): { key: ParentInfoKey; label: string }[] {
   const missing: { key: ParentInfoKey; label: string }[] = []
-  for (const { fields } of PARENT_INFO_GROUPS) {
+  for (const { fields, deceasedKey } of PARENT_INFO_GROUPS) {
+    if (student[deceasedKey]) continue
     for (const { key, label, kind } of fields) {
       const value = student[key]
       // Öğrencinin ya da diğer velinin TC'si yazılmışsa gerçek değildir
       const copied =
         kind === "tc" &&
-        (value?.trim() === student.tcNumber?.trim() || (key === "fatherTc" && value?.trim() === student.motherTc?.trim()))
+        (value?.trim() === student.tcNumber?.trim() || (key === "fatherTc" && !student.motherDeceased && value?.trim() === student.motherTc?.trim()))
       if (copied || !isFilled(kind, value)) missing.push({ key, label })
     }
   }

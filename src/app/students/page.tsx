@@ -75,6 +75,8 @@ interface Student {
   fatherPhone: string
   fatherAddress: string
   fatherOccupation: string
+  motherDeceased?: boolean
+  fatherDeceased?: boolean
   feeMeb?: string | null
   feeTransfer?: string | null
   feeCreditCard?: string | null
@@ -239,6 +241,8 @@ function StudentManagement() {
     fatherPhone: "",
     fatherAddress: "",
     fatherOccupation: "",
+    motherDeceased: false,
+    fatherDeceased: false,
     feeMeb: "",
     feeTransfer: "",
     feeCreditCard: "",
@@ -591,6 +595,8 @@ function StudentManagement() {
       fatherPhone: student.fatherPhone,
       fatherAddress: student.fatherAddress,
       fatherOccupation: student.fatherOccupation,
+      motherDeceased: student.motherDeceased === true,
+      fatherDeceased: student.fatherDeceased === true,
       feeMeb: formatFee(student.feeMeb),
       feeTransfer: formatFee(student.feeTransfer),
       feeCreditCard: formatFee(student.feeCreditCard),
@@ -1524,6 +1530,16 @@ function StudentManagement() {
 
               <div className="border-t pt-3 sm:pt-4">
                 <h3 className="text-base sm:text-lg font-semibold mb-3 sm:mb-4">Öğrenci Anne Bilgileri</h3>
+                <label className="mb-3 inline-flex cursor-pointer items-center gap-2 text-xs sm:text-sm font-medium">
+                  <input
+                    type="checkbox"
+                    aria-label="Anne vefat"
+                    className="h-4 w-4"
+                    checked={formData.motherDeceased}
+                    onChange={(e) => setFormData({ ...formData, motherDeceased: e.target.checked })}
+                  />
+                  Vefat
+                </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                   <div>
                     <Label htmlFor="motherName" className="text-xs sm:text-sm">Ad Soyad</Label>
@@ -1603,6 +1619,16 @@ function StudentManagement() {
                     Anne Bilgilerini Kopyala
                   </Button>
                 </div>
+                <label className="mb-3 inline-flex cursor-pointer items-center gap-2 text-xs sm:text-sm font-medium">
+                  <input
+                    type="checkbox"
+                    aria-label="Baba vefat"
+                    className="h-4 w-4"
+                    checked={formData.fatherDeceased}
+                    onChange={(e) => setFormData({ ...formData, fatherDeceased: e.target.checked })}
+                  />
+                  Vefat
+                </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                   <div>
                     <Label htmlFor="fatherName" className="text-xs sm:text-sm">Ad Soyad</Label>

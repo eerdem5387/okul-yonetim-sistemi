@@ -15,10 +15,9 @@ import {
   PARENT_INFO_GROUPS,
   type ParentInfo,
   type ParentInfoKey,
+  type ParentInfoValues,
 } from "@/lib/students/parent-info"
 import { cn } from "@/lib/utils"
-
-type Values = Record<ParentInfoKey, string>
 
 /** Kayıt yenilemede sözleşmeden önce eksik anne ve baba bilgilerini tamamlatır; öğrenci kaydına yazar. */
 export function ParentInfoForm({
@@ -26,16 +25,17 @@ export function ParentInfoForm({
   onSaved,
 }: {
   student: ParentInfo & { id: string; address: string }
-  onSaved: (values: Values) => void
+  onSaved: (values: ParentInfoValues) => void
 }) {
   // Yalnızca eksiği olan velinin bilgileri istenir; form açıkken alanlar kaybolmasın diye başta belirlenir
   const [groups] = useState(() => {
     const missing = new Set(missingParentInfo(student).map((m) => m.key))
     return PARENT_INFO_GROUPS.filter((g) => g.fields.some((f) => missing.has(f.key)))
   })
-  const [values, setValues] = useState<Values>(() => {
-    const initial = {} as Values
-    for (const { fields } of PARENT_INFO_GROUPS) {
+  const [values, setValues] = useState<ParentInfoValues>(() => {
+    const initial = {} as ParentInfoValues
+    for (const { fields, deceasedKey } of PARENT_INFO_GROUPS) {
+      initial[deceasedKey] = student[deceasedKey] === true
       for (const { key, kind } of fields) {
         initial[key] = kind === "phone" ? normalizeParentPhone(student[key]) : (student[key] ?? "").trim()
       }
@@ -60,7 +60,7 @@ export function ParentInfoForm({
     }
     setSaving(true)
     try {
-      const trimmed = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.trim()])) as Values
+      const trimmed = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, typeof v === "string" ? v.trim() : v])) as ParentInfoValues
       const res = await fetch(`/api/students/${student.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -92,9 +92,19 @@ export function ParentInfoForm({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6 pt-6">
-        {groups.map(({ title, fields }) => (
+        {groups.map(({ title, fields, deceasedKey }) => (
           <fieldset key={title}>
-            <legend className="mb-3 text-lg font-semibold text-gray-900">{title} Bilgileri</legend>
+            <legend className="mb-2 text-lg font-semibold text-gray-900">{title} Bilgileri</legend>
+            <label className="mb-3 inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-gray-800">
+              <input
+                type="checkbox"
+                aria-label={`${title} vefat`}
+                className="h-4 w-4"
+                checked={values[deceasedKey]}
+                onChange={(e) => setValues((v) => ({ ...v, [deceasedKey]: e.target.checked }))}
+              />
+              Vefat
+            </label>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {fields.map(({ key, label, kind }) => {
                 const isMissing = missingKeys.has(key)
@@ -102,7 +112,7 @@ export function ParentInfoForm({
                 return (
                   <div key={key} className={cn("space-y-1", isAddress && "sm:col-span-2")}>
                     <div className="flex items-center justify-between gap-2">
-                      <Label htmlFor={`veli-${key}`}>{label} *</Label>
+                      <Label htmlFor={`veli-${key}`}>{label}{!values[deceasedKey] && " *"}</Label>
                       {isAddress && <CopyAddressButton source={student.address} onCopy={(v) => change(key, kind, v)} />}
                     </div>
                     <Input

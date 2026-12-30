@@ -19,6 +19,12 @@ for (const tc of ["", "1234", "11111111111", "01234567890", "10000000146", "1234
 assert.equal(miss({ fatherTc: full.motherTc }), "fatherTc")
 for (const tel of ["", "532", "5555555555", "0000000000"]) assert.equal(miss({ motherPhone: tel }), "motherPhone", tel)
 assert.equal(missingParentInfo({}).length, 10)
+// Vefat eden velinin bilgileri istenmez; onun yerine yazılmış TC diğer veliyi de engellemez
+assert.equal(missingParentInfo({ motherDeceased: true }).length, 5)
+assert.equal(missingParentInfo({ motherDeceased: true, fatherDeceased: true }).length, 0)
+assert.equal(miss({ motherDeceased: true, motherName: "", motherTc: "", motherPhone: "", motherOccupation: "", motherAddress: "" }), "")
+assert.equal(miss({ motherDeceased: true, motherTc: full.fatherTc }), "")
+assert.equal(miss({ fatherDeceased: true, fatherTc: "", motherPhone: "" }), "motherPhone")
 assert.equal(normalizeParentPhone("90 532 111 22 33"), "5321112233")
 
 // --- tutar okuma

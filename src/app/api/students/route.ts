@@ -298,6 +298,8 @@ export async function POST(request: NextRequest) {
                 fatherPhone: text(fatherPhone),
                 fatherAddress: text(fatherAddress),
                 fatherOccupation: text(fatherOccupation),
+                motherDeceased: body.motherDeceased === true,
+                fatherDeceased: body.fatherDeceased === true,
                 // Opsiyonel alanlar
                 phone: text(body.phone) || null,
                 email: text(body.email) || null,

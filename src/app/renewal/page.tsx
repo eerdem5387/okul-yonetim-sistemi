@@ -63,6 +63,8 @@ interface Student {
   fatherPhone: string
   fatherAddress: string
   fatherOccupation: string
+  motherDeceased?: boolean
+  fatherDeceased?: boolean
   bookPaymentPaid?: boolean | null
 }
 
@@ -737,14 +739,14 @@ export default function RenewalPage() {
                 <p><strong>Adres:</strong> {selectedStudent.address}</p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3">
                   <div>
-                    <h4 className="font-medium">Öğrenci Anne Bilgileri</h4>
+                    <h4 className="font-medium">Öğrenci Anne Bilgileri{selectedStudent.motherDeceased && " (Vefat)"}</h4>
                     <p className="text-sm text-gray-600">{selectedStudent.motherName} • TC: {selectedStudent.motherTc}</p>
                     <p className="text-sm text-gray-600">Tel: {selectedStudent.motherPhone}</p>
                     <p className="text-sm text-gray-600">Adres: {selectedStudent.motherAddress}</p>
                     <p className="text-sm text-gray-600">Meslek: {selectedStudent.motherOccupation}</p>
                   </div>
                   <div>
-                    <h4 className="font-medium">Öğrenci Baba Bilgileri</h4>
+                    <h4 className="font-medium">Öğrenci Baba Bilgileri{selectedStudent.fatherDeceased && " (Vefat)"}</h4>
                     <p className="text-sm text-gray-600">{selectedStudent.fatherName} • TC: {selectedStudent.fatherTc}</p>
                     <p className="text-sm text-gray-600">Tel: {selectedStudent.fatherPhone}</p>
                     <p className="text-sm text-gray-600">Adres: {selectedStudent.fatherAddress}</p>

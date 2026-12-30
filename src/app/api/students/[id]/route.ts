@@ -70,6 +70,7 @@ export async function PUT(
             firstName, lastName, tcNumber, birthDate, grade, address,
             motherName, motherTc, motherPhone, motherAddress, motherOccupation,
             fatherName, fatherTc, fatherPhone, fatherAddress, fatherOccupation,
+            motherDeceased, fatherDeceased,
             registrationStatusOverride,
             bookPaymentPaid,
         } = body
@@ -98,6 +99,8 @@ export async function PUT(
         if (fatherPhone !== undefined) updateData.fatherPhone = fatherPhone
         if (fatherAddress !== undefined) updateData.fatherAddress = fatherAddress
         if (fatherOccupation !== undefined) updateData.fatherOccupation = fatherOccupation
+        if (typeof motherDeceased === "boolean") updateData.motherDeceased = motherDeceased
+        if (typeof fatherDeceased === "boolean") updateData.fatherDeceased = fatherDeceased
 
         // TC: yalnızca gerçekten değişiyorsa doğrula ve yaz. Boş gelirse mevcut TC korunur.
         if (tcNumber !== undefined && tcNumber !== null && String(tcNumber).trim() !== "") {
