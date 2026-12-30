@@ -85,6 +85,7 @@ export default function DersProgramiPage() {
   const [search, setSearch] = useState("")
   const [selectedClassId, setSelectedClassId] = useState<string | null>(null)
   const [viewMode, setViewMode] = useState<ViewMode>("class")
+  const [topicHistoryOpen, setTopicHistoryOpen] = useState(false)
   const [selectedTeacherId, setSelectedTeacherId] = useState<string>("")
   const [userRole, setUserRole] = useState<string | null>(null)
   const [hoursOpen, setHoursOpen] = useState(false)
@@ -593,7 +594,11 @@ export default function DersProgramiPage() {
       <Segmented<ViewMode>
         label="Program görünümü"
         value={viewMode}
-        onChange={setViewMode}
+        onChange={(next) => {
+          setViewMode(next)
+          // Kurucunun ÖÇG'de baktığı ekran konu geçmişi: fazladan tıklamadan açılsın
+          if (next === "study" && localStorage.getItem("staff_department") === "KURUCU") setTopicHistoryOpen(true)
+        }}
         className="w-full sm:w-auto"
         options={[
           { id: "class", label: "Sınıf", icon: <School className="h-4 w-4" /> },
@@ -618,6 +623,8 @@ export default function DersProgramiPage() {
           refreshKey={refreshKey}
           editSessionId={editSessionId}
           onEditSessionHandled={clearEditSession}
+          historyOpen={topicHistoryOpen}
+          onHistoryOpenChange={setTopicHistoryOpen}
         />
       ) : (
         <ClubGroupsPanel refreshKey={refreshKey} />

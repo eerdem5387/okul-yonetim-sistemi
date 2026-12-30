@@ -207,20 +207,23 @@ export function StudyGroupsPanel({
   refreshKey = 0,
   editSessionId = null,
   onEditSessionHandled,
+  historyOpen,
+  onHistoryOpenChange,
 }: {
   refreshKey?: number
   /** Dışarıdan (tam ekran tablosu) düzenlenmesi istenen oturum */
   editSessionId?: string | null
   onEditSessionHandled?: () => void
-} = {}) {
-  const [view, setViewRaw] = useState<"groups" | "week" | "topics">("groups")
   /** Konu geçmişi tam ekran açılır; alttaki görünüm (ör. yarım kalan konu girişi) olduğu gibi kalır */
-  const [historyOpen, setHistoryOpen] = useState(false)
+  historyOpen: boolean
+  onHistoryOpenChange: (open: boolean) => void
+}) {
+  const [view, setViewRaw] = useState<"groups" | "week" | "topics">("groups")
   // Konu girişinde kaydedilmemiş değişiklik varsa görünüm değiştirmeden önce sor
   const topicsDirty = useRef(false)
   const setView = (next: "groups" | "week" | "topics" | "history") => {
     if (next === "history") {
-      setHistoryOpen(true)
+      onHistoryOpenChange(true)
       return
     }
     if (next === view) return
@@ -1976,7 +1979,7 @@ export function StudyGroupsPanel({
         </DialogContent>
       </Dialog>
 
-      {historyOpen && <StudyTopicHistory onClose={() => setHistoryOpen(false)} />}
+      {historyOpen && <StudyTopicHistory onClose={() => onHistoryOpenChange(false)} />}
 
       {weeklyOpen && <StudentWeeklyEtutDialog onClose={() => setWeeklyOpen(false)} />}
 
