@@ -89,6 +89,9 @@ export async function PUT(
         if (lastName !== undefined) updateData.lastName = lastName
         if (grade !== undefined) updateData.grade = grade
         if (address !== undefined) updateData.address = address
+        // İsteğe bağlı alanlar; boş bırakılırsa silinir
+        if (body.phone !== undefined) updateData.phone = String(body.phone ?? "").trim() || null
+        if (body.email !== undefined) updateData.email = String(body.email ?? "").trim() || null
         if (motherName !== undefined) updateData.motherName = motherName
         if (motherTc !== undefined) updateData.motherTc = motherTc
         if (motherPhone !== undefined) updateData.motherPhone = motherPhone
