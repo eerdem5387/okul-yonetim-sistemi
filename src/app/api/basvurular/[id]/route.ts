@@ -2,6 +2,9 @@ import { requireStaff, requireStaffAccess } from "@/lib/auth/api-guard"
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { basvuruDuzeltmesi } from "@/lib/basvuru-duzenleme"
+import { AKTIF_BURSLULUK_DONEM, AKTIF_OTURUMLAR, KONTENJAN_DOLU_MESAJI, OTURUM_KONTENJANLARI, oturumKalanYerleri } from "@/lib/bursluluk"
+
+class KontenjanDolu extends Error {}
 
 // Başvuru silme bilerek yok: başvurular yalnızca veritabanından, yönetici isteğiyle silinir.
 
@@ -95,16 +98,34 @@ export async function PUT(
       }
     }
 
-    const basvuru = await prisma.basvuru.update({
-      where: { id },
-      data: {
-        ...sonuc.degisen,
-        duzenlenmeTarihi: new Date(),
-        duzenleyen: `${auth.value.firstName} ${auth.value.lastName}`,
-      },
-    })
+    const veri = {
+      ...sonuc.degisen,
+      duzenlenmeTarihi: new Date(),
+      duzenleyen: `${auth.value.firstName} ${auth.value.lastName}`,
+    }
+    // Kontenjanı sınırlı bir oturuma taşınıyorsa sayım ve kayıt kilit altında yapılır
+    const oturumDegisti = sonuc.degisen.sinavGunu !== undefined || sonuc.degisen.oturum !== undefined
+    const hedef = AKTIF_OTURUMLAR.find(
+      (o) => o.gun === (sonuc.degisen.sinavGunu ?? mevcut.sinavGunu) && o.oturum === (sonuc.degisen.oturum ?? mevcut.oturum)
+    )
+    const sinirli = oturumDegisti && mevcut.donem === AKTIF_BURSLULUK_DONEM && hedef && OTURUM_KONTENJANLARI[hedef.key] !== undefined
+    let basvuru
+    try {
+      basvuru = sinirli
+        ? await prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT pg_advisory_xact_lock(920270109)::text`
+            if (((await oturumKalanYerleri(tx, id))[hedef.key] ?? 1) <= 0) throw new KontenjanDolu()
+            return tx.basvuru.update({ where: { id }, data: veri })
+          })
+        : await prisma.basvuru.update({ where: { id }, data: veri })
+    } catch (e) {
+      if (e instanceof KontenjanDolu) {
+        return NextResponse.json({ error: KONTENJAN_DOLU_MESAJI, alanlar: { sinavGunu: KONTENJAN_DOLU_MESAJI } }, { status: 409 })
+      }
+      throw e
+    }
     // Oturumu değişen öğrencinin eski oturumdaki derslik yeri boşalır
-    if (sonuc.degisen.sinavGunu !== undefined || sonuc.degisen.oturum !== undefined) {
+    if (oturumDegisti) {
       await prisma.burslulukYerlestirme.deleteMany({ where: { basvuruId: id } })
     }
     console.info(`[basvuru] Düzeltildi: id=${id} yapan=${auth.value.staffId} alanlar=${alanlar.join(",")}`)

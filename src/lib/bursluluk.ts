@@ -84,6 +84,35 @@ export const AKTIF_OTURUMLAR = [
   { key: "10-ocak-1", gun: "10 Ocak - Pazar", oturum: "1. Oturum - 09.30", tarih: "2027-01-10" },
 ] as const
 
+/**
+ * Kontenjanı sınırlı oturumlar (oturum anahtarı → aktif dönemde en çok başvuru).
+ * Yalnızca okul sisteminden oturum değiştirmeyi sınırlar; webhook/sync ile gelen başvurular
+ * başvuru sitesindeki kendi kontenjanından geçtiği için engellenmez.
+ * 9 Ocak 2. oturum (2 Ocak 2027): sitede 357 başvuruya son 5 yer (362) açıldı; okul sisteminde
+ * 370 kayıt vardı (taşımalar ve yalnız okulda olan kayıtlar) ve taşıma bu sayıda kapatıldı.
+ */
+export const OTURUM_KONTENJANLARI: Readonly<Record<string, number>> = {
+  "9-ocak-2": 370,
+}
+
+export const KONTENJAN_DOLU_MESAJI = "Bu oturum için kontenjanımız dolmuştur."
+
+type BasvuruSayaci = { basvuru: { count: (a: { where: Prisma.BasvuruWhereInput }) => Promise<number> } }
+
+/** Sınırlı oturumların aktif dönemdeki kalan yerleri; `haric` başvuru sayılmaz */
+export async function oturumKalanYerleri(db: BasvuruSayaci, haric?: string): Promise<Record<string, number>> {
+  const out: Record<string, number> = {}
+  for (const [key, kontenjan] of Object.entries(OTURUM_KONTENJANLARI)) {
+    const o = AKTIF_OTURUMLAR.find((x) => x.key === key)
+    if (!o) continue
+    const sayi = await db.basvuru.count({
+      where: { donem: AKTIF_BURSLULUK_DONEM, sinavGunu: o.gun, oturum: o.oturum, ...(haric ? { id: { not: haric } } : {}) },
+    })
+    out[key] = Math.max(0, kontenjan - sayi)
+  }
+  return out
+}
+
 /** "9 Ocak Cumartesi · 1. Oturum - 09.30" — oturum yoksa yalnızca gün. */
 export function sinavOturumuEtiketi(sinavGunu: string | null | undefined, oturum?: string | null): string {
   const gun = sinavGunu && sinavGunu !== "Belirtilmedi" ? sinavGunu.replace(" - ", " ") : ""

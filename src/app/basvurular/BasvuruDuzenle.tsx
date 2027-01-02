@@ -1,12 +1,12 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Save, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { notify } from "@/lib/notify"
-import { AKTIF_BURSLULUK_DONEM, AKTIF_OTURUMLAR, sinavOturumuEtiketi } from "@/lib/bursluluk"
+import { AKTIF_BURSLULUK_DONEM, AKTIF_OTURUMLAR, OTURUM_KONTENJANLARI, sinavOturumuEtiketi } from "@/lib/bursluluk"
 import {
   BASVURU_ALANLARI,
   BASVURU_SINIFLARI,
@@ -38,6 +38,18 @@ export function BasvuruDuzenle<T extends Kayit>({
   const [hatalar, setHatalar] = useState<BasvuruHatalari>({})
   const [genelHata, setGenelHata] = useState("")
   const [kaydediyor, setKaydediyor] = useState(false)
+  // Kontenjanı sınırlı oturumların kalan yerleri (bu başvuru hariç)
+  const [kalanYer, setKalanYer] = useState<Record<string, number>>({})
+
+  useEffect(() => {
+    if (kayit.donem !== AKTIF_BURSLULUK_DONEM) return
+    let iptal = false
+    fetch(`/api/basvurular/kontenjan?haric=${encodeURIComponent(kayit.id)}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (!iptal && d?.kalan) setKalanYer(d.kalan) })
+      .catch(() => {})
+    return () => { iptal = true }
+  }, [kayit.id, kayit.donem])
 
   const degisti = BASVURU_ALANLARI.some((a) => deger[a] !== ilk[a])
   const aktifDonem = kayit.donem === AKTIF_BURSLULUK_DONEM
@@ -180,9 +192,16 @@ export function BasvuruDuzenle<T extends Kayit>({
                   {AKTIF_OTURUMLAR.some((o) => o.gun === ilk.sinavGunu && o.oturum === ilk.oturum) ? null : (
                     <option value="">{sinavOturumuEtiketi(ilk.sinavGunu, ilk.oturum)}</option>
                   )}
-                  {AKTIF_OTURUMLAR.map((o) => (
-                    <option key={o.key} value={o.key}>{sinavOturumuEtiketi(o.gun, o.oturum)}</option>
-                  ))}
+                  {AKTIF_OTURUMLAR.map((o) => {
+                    const kalan = OTURUM_KONTENJANLARI[o.key] !== undefined ? kalanYer[o.key] : undefined
+                    const kendisi = o.gun === ilk.sinavGunu && o.oturum === ilk.oturum
+                    return (
+                      <option key={o.key} value={o.key} disabled={kalan === 0 && !kendisi}>
+                        {sinavOturumuEtiketi(o.gun, o.oturum)}
+                        {kalan === undefined ? "" : kalan === 0 ? " — kontenjan dolu" : ` — son ${kalan} kontenjan`}
+                      </option>
+                    )
+                  })}
                 </select>
                 {hatalar.sinavGunu ? <p className="mt-1 text-xs text-red-600">{hatalar.sinavGunu}</p> : null}
               </div>
